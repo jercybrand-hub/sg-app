@@ -79,7 +79,18 @@ function weekStart(){ // week runs Thursday → Wednesday
 }
 function h(html){ app.innerHTML = html; }
 function msg(el, text, kind){ if(!el) return; el.className = "msg " + kind; el.textContent = text; el.classList.remove("hide"); }
-function errText(e){ return (e && (e.message || e.error_description || e.details)) || "Something went wrong"; }
+function errText(e){
+  const t = (e && (e.message || e.error_description || e.details)) || "Something went wrong";
+  if (/failed to fetch|networkerror|load failed|typeerror/i.test(t)) return "Connection dropped. Check the internet and tap again. (" + t + ")";
+  return t;
+}
+function showCrash(t){
+  let b = document.getElementById("crash");
+  if (!b){ b = document.createElement("div"); b.id = "crash"; b.style.cssText = "position:fixed;left:8px;right:8px;bottom:8px;z-index:99;background:#b42318;color:#fff;padding:12px;border-radius:12px;font-size:14px"; document.body.appendChild(b); }
+  b.innerHTML = "Something went wrong: " + esc(String(t)).slice(0, 300) + '<br><button class="sm" style="margin-top:8px" onclick="location.reload()">Reload</button>';
+}
+window.addEventListener("error", e => showCrash(e.message));
+window.addEventListener("unhandledrejection", e => showCrash(e.reason && (e.reason.stack || e.reason.message) || e.reason));
 
 /* ---------- login ---------- */
 function loginView(mode = "login"){
