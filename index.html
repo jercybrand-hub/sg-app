@@ -360,28 +360,71 @@ async function paneStaff(){
 }
 
 /* styles */
+let OPEN_STYLE = null;
 async function paneStyles(){
-  const [{ data: styles }, { data: groups }] = await Promise.all([
-    db.from("styles").select("id,style_no,colour,group_id,rate_groups(name)").order("style_no"),
-    db.from("rate_groups").select("id,name").order("name")]);
+  const [{ data: styles }, { data: groups }, { data: sizes }, { data: prog }] = await Promise.all([
+    db.from("styles").select("id,style_no,colour,group_id").order("style_no"),
+    db.from("rate_groups").select("id,name").order("name"),
+    db.from("style_sizes").select("id,style_id,size,qty").order("size"),
+    db.rpc("style_size_progress")]);
+  const n0 = v => Number(v || 0).toLocaleString("en-IN");
+  const P = {}; (prog || []).forEach(r => P[r.style_id + "|" + r.size] = r);
+  const sizeRows = sid => (sizes || []).filter(z => z.style_id === sid);
+  const card = st => {
+    const rows = sizeRows(st.id);
+    const extra = (prog || []).filter(r => r.style_id === st.id && !rows.some(z => z.size === r.size));
+    let tO = 0, tI = 0, tD = 0;
+    const line = (size, qty, id) => { const r = P[st.id + "|" + size] || {}; const inn = Number(r.received || 0), done = Number(r.finished || 0);
+      tO += qty || 0; tI += inn; tD += done;
+      return `<tr><td><b>${esc(size || "—")}</b></td><td>${qty != null ? n0(qty) : "—"}</td><td>${n0(inn)}</td><td>${n0(done)}</td><td>${qty != null ? n0(Math.max(qty - done, 0)) : "—"}</td>
+        <td>${id ? `<button class="sm" data-ez="${id}" data-q="${qty}">Edit</button> <button class="sm danger" data-dz="${id}">✕</button>` : ""}</td></tr>`; };
+    const body = rows.map(z => line(z.size, z.qty, z.id)).join("") + extra.map(r => line(r.size, null, null)).join("");
+    const open = OPEN_STYLE === st.id;
+    return `<div class="card" style="gap:8px">
+      <div class="row" style="align-items:flex-start"><div><div style="font-weight:700">${esc(st.style_no)}</div><div class="mut">${esc(st.colour || "")}</div>
+        <div class="mut">Order ${n0(tO)} · In ${n0(tI)} · Done ${n0(tD)} · <b>Balance ${n0(Math.max(tO - tD, 0))}</b></div></div>
+        <button class="sm" data-open="${st.id}">${open ? "Close" : "Sizes"}</button></div>
+      <label>Rate group<select data-s="${st.id}"><option value="">— rate not given yet —</option>${(groups||[]).map(g => `<option value="${g.id}" ${g.id === st.group_id ? "selected" : ""}>${esc(g.name)}</option>`).join("")}</select></label>
+      ${open ? `<div style="overflow-x:auto"><table style="width:100%;font-size:14px;border-collapse:collapse"><tr class="mut"><td>Size</td><td>Order</td><td>In</td><td>Done</td><td>Balance</td><td></td></tr>${body || `<tr><td colspan="6" class="mut">No sizes yet</td></tr>`}</table></div>
+        <div class="grid3"><label>Size<input id="zs" placeholder="M"></label><label>Order pcs<input id="zq" inputmode="numeric" placeholder="1200"></label><label>&nbsp;<button class="pri" id="za">Add size</button></label></div>
+        <div id="zm" class="hide"></div>` : ""}
+    </div>`;
+  };
   pane(`<div class="card"><h2>Add a style</h2>
-      <div class="grid2"><label>Style no.<input id="sn" placeholder="BWNS2710-0112"></label><label>Colour<input id="co" placeholder="Redcanteen Stripes"></label></div>
+      <div class="grid2"><label>Style no.<input id="sn" placeholder="Walmart 10101"></label><label>Colour<input id="co" placeholder="Red"></label></div>
       <label>Rate group<select id="gr"><option value="">— rate not given yet —</option>${(groups||[]).map(g => `<option value="${g.id}">${esc(g.name)}</option>`).join("")}</select></label>
       <button class="pri" id="add">Add style</button><div id="m" class="hide"></div>
-      <div class="mut">Spaces, dashes and small letters don't matter: "bwns 2710 0112" is the same style.</div>
+      <div class="mut">After adding, tap "Sizes" on the style to add each size and its order quantity.</div>
     </div>
-    <div class="card"><h2>Styles</h2>
-      ${(styles||[]).map(s => `<div class="item"><div><div>${esc(s.style_no)}</div><div class="mut">${esc(s.colour || "")}</div></div>
-        <select data-s="${s.id}" style="width:auto;height:40px"><option value="">rate not given</option>${(groups||[]).map(g => `<option value="${g.id}" ${g.id === s.group_id ? "selected" : ""}>${esc(g.name)}</option>`).join("")}</select></div>`).join("") || `<div class="mut">No styles yet</div>`}
-    </div>`);
+    ${(styles||[]).map(card).join("") || `<div class="card mut">No styles yet</div>`}
+    <div class="mut" style="padding:0 4px">In = pieces scanned in. Done = pieces past the last operation. Balance = order − done.</div>`);
   const m = document.getElementById("m");
   document.getElementById("add").onclick = async () => {
     const style_no = document.getElementById("sn").value.trim(), colour = document.getElementById("co").value.trim(), group_id = document.getElementById("gr").value || null;
     if (!style_no) return msg(m, "Type the style no.", "err");
-    const { error } = await db.from("styles").insert({ style_no, colour, group_id, style_key: styleKey(style_no) });
+    const { data, error } = await db.from("styles").insert({ style_no, colour, group_id, style_key: styleKey(style_no) }).select("id").single();
     if (error) return msg(m, /duplicate/i.test(errText(error)) ? "This style is already saved" : errText(error), "err");
+    OPEN_STYLE = data.id; paneStyles();
+  };
+  document.querySelectorAll("[data-open]").forEach(b => b.onclick = () => { OPEN_STYLE = OPEN_STYLE === b.dataset.open ? null : b.dataset.open; paneStyles(); });
+  const za = document.getElementById("za");
+  if (za) za.onclick = async () => {
+    const zm = document.getElementById("zm"), size = document.getElementById("zs").value.trim(), qv = document.getElementById("zq").value.trim(), qty = parseInt(qv, 10);
+    if (!size) return msg(zm, "Type the size", "err");
+    if (!(qty >= 0)) return msg(zm, "Type the order pieces for this size", "err");
+    const { error } = await db.from("style_sizes").insert({ style_id: OPEN_STYLE, size, qty });
+    if (error) return msg(zm, /duplicate/i.test(errText(error)) ? "This size is already added. Use Edit." : errText(error), "err");
     paneStyles();
   };
+  document.querySelectorAll("[data-ez]").forEach(b => b.onclick = async () => {
+    const v = prompt("New order pieces for this size", b.dataset.q); if (v === null) return;
+    const q = parseInt(v, 10); if (!(q >= 0)) return alert("Type a number");
+    const { error } = await db.from("style_sizes").update({ qty: q }).eq("id", b.dataset.ez); if (error) alert(errText(error)); else paneStyles();
+  });
+  document.querySelectorAll("[data-dz]").forEach(b => b.onclick = async () => {
+    if (!confirm("Remove this size from the order?")) return;
+    const { error } = await db.from("style_sizes").delete().eq("id", b.dataset.dz); if (error) alert(errText(error)); else paneStyles();
+  });
   document.querySelectorAll("[data-s]").forEach(sel => sel.onchange = async () => {
     const { error } = await db.from("styles").update({ group_id: sel.value || null }).eq("id", sel.dataset.s);
     if (error) return alert(errText(error));
