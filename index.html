@@ -45,6 +45,11 @@ button:disabled{opacity:.45}
 .pill{display:inline-block;padding:3px 9px;border-radius:999px;font-size:12px;font-weight:600;background:var(--bg)}
 table{width:100%;border-collapse:collapse;font-size:14px}td,th{padding:8px 6px;border-bottom:1px solid var(--line);text-align:left}
 @media print{body.sg-printing #app,body.sg-printing #scanbox,body.sg-printing #photoin{display:none!important}body.sg-printing #sg-print{display:block!important}#sg-print button,#sg-print a{display:none!important}#sg-print{background:#fff;color:#111;padding:12pt;font:11pt Arial,sans-serif}#sg-print table{border-collapse:collapse;width:100%}#sg-print td,#sg-print th{border:1px solid #ccc;padding:6pt}}
+.bottom-nav{position:fixed;z-index:20;left:50%;transform:translateX(-50%);bottom:0;width:100%;max-width:720px;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:3px;padding:6px 5px calc(6px + env(safe-area-inset-bottom,0px));background:#fff;border-top:1px solid #E2E8F0;box-shadow:0 -4px 18px rgba(15,23,42,.07)}
+.bottom-nav button{height:auto;min-height:49px;padding:4px 2px;border:0;font-size:11px;font-weight:600;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;color:#64748B;white-space:nowrap}.bottom-nav button b{font-size:18px}.bottom-nav button.on{color:#2563EB;background:#EFF6FF}
+.style-menu{position:relative;flex:none}.style-menu summary{list-style:none;border:1px solid #CBD5E1;border-radius:10px;width:34px;height:36px;display:grid;place-items:center;font-size:23px;cursor:pointer}.style-menu summary::-webkit-details-marker{display:none}.style-menu-list{position:absolute;right:0;top:40px;z-index:5;display:grid;gap:4px;padding:6px;background:white;border:1px solid #CBD5E1;border-radius:12px;box-shadow:0 4px 16px rgba(15,23,42,.12);min-width:140px}.style-menu-list button{text-align:left;white-space:nowrap}
+@media(max-width:400px){.wrap{padding:12px 10px 105px}.grid2>.card{padding:11px;gap:7px}.grid2>.card .num{font-size:clamp(18px,6vw,28px);overflow-wrap:anywhere}.grid2>.card h2{font-size:15px}}
+@media print{.bottom-nav,.style-menu{display:none!important}}
 </style>
 </head>
 <body>
@@ -344,16 +349,27 @@ async function tailorView(){
 /* ---------- helper (view only, shifts come in a later version) ---------- */
 async function helperView(){const worker=ME?.id;const card=await sgMySalaryCard();if(ME?.id===worker)h(`${header("Helper")}${card}`);}
 
+function styleMenu(id,dashboard=false){const attr=dashboard?"data-dashboard-style":"data-style-action";return `<details class="style-menu"><summary aria-label="Style options" title="Style options">⋮</summary><div class="style-menu-list">${[["details","Style details"],["sizes","Order sizes"],["lines","Order line"]].map(([k,l])=>`<button class="sm" ${attr}="${esc(id)}" data-style-mode="${k}">${l}</button>`).join("")}</div></details>`;}
+async function sgDashboardStyles(){const sr=await db.from("styles").select("id,style_no,colour").order("style_no").limit(12);if(sr.error)return `<div class="card msg warn">Styles unavailable: ${esc(errText(sr.error))}</div>`;return `<div class="card"><div class="row"><h2>Styles</h2><button class="sm" data-open-board="styles">All styles</button></div>${(sr.data||[]).map(s=>`<div class="item"><div><strong>${esc(s.style_no)}</strong><div class="mut">${esc(s.colour||"")}</div></div>${styleMenu(s.id,true)}</div>`).join("")||'<div class="mut">No styles yet</div>'}</div>`;}
+async function paneRolePeople(role){
+ const tab=role==="tailor"?"tailors":"helpers",week=sgWeek(),last=sgAddDays(week,6);
+ const res=await db.rpc("staff_production_summary",{p_week:week});
+ if(TAB!==tab||!ME)return;
+ if(res.error){pane(`<div class="card msg err">${esc(errText(res.error))}</div>`);return;}
+ const rows=(res.data||[]).filter(x=>x.role===role),label=role==="tailor"?"Tailor":"Helper",total=rows.reduce((a,x)=>a+Number(role==="tailor"?x.piece_qty:x.shift_count),0);
+ pane(`<div class="card"><h2>${label} Dashboard</h2><div class="mut">This week · ${week} to ${last}</div><div class="grid2"><div class="card dark">${label}s<div class="num">${rows.length}</div></div><div class="card blue">${role==="tailor"?"Stitched pieces":"Shifts"}<div class="num">${total}</div></div></div>${ME.role==="owner"?'<button class="pri" data-open-board="salary">Weekly salary</button><button data-open-board="staff">Manage staff accounts</button>':role==="helper"?'<button class="pri" data-open-board="shifts">Record shifts</button>':""}</div><div class="card"><h2>${label} work</h2>${rows.map(x=>`<div class="item"><strong>${esc(x.name)}</strong><span>${role==="tailor"?`${x.piece_qty} pcs`:`${x.shift_count} shifts`}</span></div>`).join("")||'<div class="mut">No staff accounts yet</div>'}</div>`);document.querySelectorAll("[data-open-board]").forEach(b=>b.onclick=()=>{TAB=b.dataset.openBoard;bossView();});
+}
 /* ---------- supervisor + owner ---------- */
 function bossView(){
   const tabs = [["scanin","Scan bundles in"],["today",ME.role==="owner"?"Dashboard":"Today"],["dc","DC"],["shifts","Shifts"]];
-  if (ME.role === "owner") tabs.push(["staff","Staff"],["styles","Styles"],["rates","Rate groups"],["ops","Operations"],["billing","Earnings"],["salary","Salary"]);
-  else tabs.push(["styles","Styles"],["rates","Rate groups"],["ops","Operations"]);
+  if (ME.role === "owner") tabs.push(["staff","Staff"],["styles","Styles"],["rates","Rate groups"],["ops","Operations"],["billing","Earnings"],["salary","Salary"],["tailors","Tailors"],["helpers","Helpers"]);
+  else tabs.push(["styles","Styles"],["rates","Rate groups"],["ops","Operations"],["tailors","Tailors"],["helpers","Helpers"]);
+  const nav=[["today","Dashboard","⌂"],["styles","Styles","▤"],["tailors","Tailors","♙"],["helpers","Helpers","♧"],[ME.role==="owner"?"staff":"scanin",ME.role==="owner"?"Staff":"Intake","＋"]];
   h(`${header(ME.role === "owner" ? "Owner" : "Supervisor")}
     <div class="tabs">${tabs.map(([k,l]) => `<button class="${TAB === k ? "on" : ""}" data-t="${k}">${l}</button>`).join("")}</div>
-    <div id="pane"></div>`);
+    <div id="pane"></div><nav class="bottom-nav" aria-label="Main navigation">${nav.map(([k,l,i])=>`<button class="${TAB===k?"on":""}" data-t="${k}" ${TAB===k?'aria-current="page"':""}><b aria-hidden="true">${i}</b>${l}</button>`).join("")}</nav>`);
   app.querySelectorAll("[data-t]").forEach(b => b.onclick = () => { TAB = b.dataset.t; bossView(); });
-  ({ scanin: paneScanIn, today: paneToday, staff: paneStaff, styles: paneStyles, rates: paneRates, ops: paneOps, dc: paneDC, billing: paneBilling, shifts: paneShifts, salary: paneSalary }[TAB] || paneToday)();
+  ({ scanin: paneScanIn, today: paneToday, staff: paneStaff, styles: paneStyles, rates: paneRates, ops: paneOps, dc: paneDC, billing: paneBilling, shifts: paneShifts, salary: paneSalary, tailors:()=>paneRolePeople("tailor"), helpers:()=>paneRolePeople("helper") }[TAB] || paneToday)();
 }
 const pane = html => document.getElementById("pane").innerHTML = html;
 
@@ -554,6 +570,7 @@ let salaryUIWeek="";
 /* today */
 async function paneToday(){
   const overview=ME.role==="owner"?await sgOwnerOverview():await sgMySalaryCard();
+  const styleOverview=await sgDashboardStyles();
   if(TAB!=="today"||!ME)return;
   const { data } = await db.from("work")
     .select("id,qty,rate,done_at,how,staff(name),operations(name,line,seq),bundles(bundle_no,barcode,size,styles(style_no))")
@@ -567,13 +584,14 @@ async function paneToday(){
       <div class="card dark"><span style="color:#CBD5E1;font-size:13px">Tailor wages today</span><div class="num">${rs(wages)}</div></div>
       <div class="card"><span class="mut">Entries today</span><div class="num">${rows.length}</div>${pending ? `<span class="pill" style="background:#FEF3C7;color:#92400E">${pending} waiting for rate</span>` : ""}</div>
     </div>
-    <div class="card"><h2>By tailor</h2>
+    ${styleOverview}<div class="card"><h2>By tailor</h2>
       ${Object.keys(byStaff).length ? `<table><tr><th>Name</th><th>Pieces</th><th>Amount</th></tr>${Object.entries(byStaff).map(([n,x]) => `<tr><td>${esc(n)}</td><td>${x.pcs}</td><td>${rs(x.amt)}</td></tr>`).join("")}</table>` : `<div class="mut">No work yet today</div>`}
     </div>
     <div class="card"><h2>Latest entries</h2>
       ${rows.slice(0, 40).map(r => `<div class="item"><div><div>${esc(r.staff?.name)} · ${esc(r.operations?.name)}</div><div class="mut">${esc(r.bundles?.bundle_no || r.bundles?.barcode)} · ${esc(r.bundles?.styles?.style_no)} · ${r.qty} pcs · ${r.how}${r.how !== "scan" ? " ⚑" : ""}</div></div><button class="sm danger" data-u="${r.id}">Undo</button></div>`).join("") || `<div class="mut">—</div>`}
     </div>`);
   document.querySelectorAll("[data-open-board]").forEach(b=>b.onclick=()=>{TAB=b.dataset.openBoard;bossView();});
+  document.querySelectorAll("[data-dashboard-style]").forEach(b=>b.onclick=()=>{OPEN_STYLE=b.dataset.dashboardStyle;STYLE_MODE=b.dataset.styleMode;TAB="styles";bossView();});
   document.querySelectorAll("[data-u]").forEach(b => b.onclick = async () => {
     if (!confirm("Remove this entry? It will be logged.")) return;
     const { error } = await db.rpc("undo_work", { p_work: b.dataset.u });
@@ -613,13 +631,15 @@ async function paneStaff(){
 }
 
 /* styles */
-let OPEN_STYLE = null;
+let OPEN_STYLE = null, STYLE_MODE="sizes";
 async function paneStyles(){
   const [{ data: styles }, { data: groups }, { data: sizes }, { data: prog }] = await Promise.all([
     db.from("styles").select("id,style_no,colour,group_id").order("style_no"),
     db.from("rate_groups").select("id,name").order("name"),
     db.from("style_sizes").select("id,style_id,size,qty").order("size"),
     db.rpc("style_size_progress")]);
+  const lineResult=OPEN_STYLE&&STYLE_MODE==="lines"?await db.rpc("style_line_progress",{p_style:OPEN_STYLE}):{data:[]};
+  if(TAB!=="styles"||!ME)return;
   const n0 = v => Number(v || 0).toLocaleString("en-IN");
   const P = new Map();
   for (const r of prog || []) {
@@ -646,9 +666,11 @@ async function paneStyles(){
     return `<div class="card" style="gap:8px">
       <div class="row" style="align-items:flex-start"><div><div style="font-weight:700">${esc(st.style_no)}</div><div class="mut">${esc(st.colour || "")}</div>
         <div class="mut">Order ${n0(tO)} · In ${n0(tI)} · Done ${n0(tD)} · <b>Balance ${n0(Math.max(tO - tD, 0))}</b></div></div>
-        <button class="sm" data-open="${st.id}">${open ? "Close" : "Sizes"}</button></div>
+        <div class="row"><button class="sm" data-open="${st.id}">${open ? "Close" : "Sizes"}</button>${styleMenu(st.id)}</div></div>
       <label>Rate group<select data-s="${st.id}"><option value="">— rate not given yet —</option>${(groups||[]).map(g => `<option value="${g.id}" ${g.id === st.group_id ? "selected" : ""}>${esc(g.name)}</option>`).join("")}</select></label>
-      ${open ? `<div style="overflow-x:auto"><table style="width:100%;font-size:14px;border-collapse:collapse"><tr class="mut"><td>Size</td><td>Order</td><td>In</td><td>Done</td><td>Balance</td><td></td></tr>${body || `<tr><td colspan="6" class="mut">No sizes yet</td></tr>`}</table></div>
+      ${open&&STYLE_MODE==="details"?`<div class="card" style="background:#F1F5F9"><h2>Style details</h2><div>Style Number: <b>${esc(st.style_no)}</b></div><div>Colour: <b>${esc(st.colour||"—")}</b></div><div>Order pieces: ${rows.length?n0(tO):"Not set"} · Received: ${n0(tI)} · Finished: ${n0(tD)}</div><div>Balance: ${rows.length?n0(Math.max(tO-tD,0)):"—"}</div><button class="sm" data-style-action="${esc(st.id)}" data-style-mode="sizes">Order sizes</button><button class="sm" data-style-action="${esc(st.id)}" data-style-mode="lines">Order line</button></div>`:""}
+      ${open&&STYLE_MODE==="lines"?`<div class="card"><h2>Order line</h2>${lineResult.error?`<div class="msg err">${esc(errText(lineResult.error))}</div>`:`<div style="overflow-x:auto"><table><tr><th>Line</th><th>Received</th><th>Finished</th><th>DC pcs</th><th>Output</th></tr>${(lineResult.data||[]).map(l=>`<tr><td>${l.line}</td><td>${n0(l.received)}</td><td>${n0(l.finished)}</td><td>${n0(l.dc_pieces)}</td><td>${esc(l.output_operation||"Not set")}</td></tr>`).join("")||'<tr><td colspan="5">No configured lines.</td></tr>'}</table></div>`}</div>`:""}
+      ${open&&STYLE_MODE==="sizes" ? `<div style="overflow-x:auto"><table style="width:100%;font-size:14px;border-collapse:collapse"><tr class="mut"><td>Size</td><td>Order</td><td>In</td><td>Done</td><td>Balance</td><td></td></tr>${body || `<tr><td colspan="6" class="mut">No sizes yet</td></tr>`}</table></div>
         <div class="grid3"><label>Size<input id="zs" placeholder="M"></label><label>Order pcs<input id="zq" inputmode="numeric" placeholder="1200"></label><label>&nbsp;<button class="pri" id="za">Add size</button></label></div>
         <div id="zm" class="hide"></div>` : ""}
     </div>`;
@@ -667,9 +689,10 @@ async function paneStyles(){
     if (!style_no) return msg(m, "Type the style no.", "err");
     const { data, error } = await db.from("styles").insert({ style_no, colour, group_id, style_key: styleKey(style_no) }).select("id").single();
     if (error) return msg(m, /duplicate/i.test(errText(error)) ? "This style is already saved" : errText(error), "err");
-    OPEN_STYLE = data.id; paneStyles();
+    OPEN_STYLE = data.id; STYLE_MODE="sizes"; paneStyles();
   };
-  document.querySelectorAll("[data-open]").forEach(b => b.onclick = () => { OPEN_STYLE = OPEN_STYLE === b.dataset.open ? null : b.dataset.open; paneStyles(); });
+  document.querySelectorAll("[data-open]").forEach(b => b.onclick = () => { OPEN_STYLE = OPEN_STYLE === b.dataset.open ? null : b.dataset.open; STYLE_MODE="sizes"; paneStyles(); });
+  document.querySelectorAll("[data-style-action]").forEach(b=>b.onclick=()=>{OPEN_STYLE=b.dataset.styleAction;STYLE_MODE=b.dataset.styleMode;paneStyles();});
   const za = document.getElementById("za");
   if (za) za.onclick = async () => {
     const zm = document.getElementById("zm"), size = sizeKey(document.getElementById("zs").value), qty = wholeNumber(document.getElementById("zq").value);
