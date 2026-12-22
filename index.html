@@ -263,7 +263,8 @@ async function tailorView(){
   const opKey = "sg_op_" + worker;
   const savedOp = localStorage.getItem(opKey) || localStorage.getItem("sg_op");
   const opId = OPS.some(o => o.id === savedOp) ? savedOp : OPS[0]?.id;
-  const hidden = localStorage.getItem("sg_hide") === "1";
+  const salaryCard=await sgMySalaryCard();
+  const hidden = localStorage.getItem("sg_hide") === "1" || salaryCard.includes("Amount hidden");
   const { data: rows, error: workError } = await db.from("work")
     .select("id,qty,rate,done_at,how,bundles(bundle_no,barcode,size,styles(style_no,colour)),operations(name)")
     .eq("staff_id", worker).gte("done_at", weekStart().toISOString()).order("done_at", { ascending: false });
@@ -275,7 +276,7 @@ async function tailorView(){
   const pending = all.filter(r => r.rate == null).length;
   const saved = getQ(), q = saved.filter(it => it.worker === worker);
   const syncError = q.find(it => it.error)?.error;
-  h(`${header("Tailor")}
+  h(`${header("Tailor")}${salaryCard}
     ${q.length ? `<div class="msg warn"><div>${q.length} scan(s) waiting to sync</div>
       ${syncError ? `<div>${esc(syncError)}</div>` : ""}<button class="sm" id="sync">Retry sync</button></div>` : ""}
     ${saved.some(it => !it.worker) ? `<div class="msg warn">Some older scans have no worker recorded. Ask the supervisor to verify the work before scanning again.</div>` : ""}
@@ -338,20 +339,18 @@ async function tailorView(){
 }
 
 /* ---------- helper (view only, shifts come in a later version) ---------- */
-function helperView(){
-  h(`${header("Helper")}<div class="card"><h2>Your shifts &amp; pay</h2><div class="mut">Shifts and weekly pay will show here in the next version.</div></div>`);
-}
+async function helperView(){const worker=ME?.id;const card=await sgMySalaryCard();if(ME?.id===worker)h(`${header("Helper")}${card}`);}
 
 /* ---------- supervisor + owner ---------- */
 function bossView(){
-  const tabs = [["scanin","Scan bundles in"],["today","Today"],["dc","DC"]];
-  if (ME.role === "owner") tabs.push(["staff","Staff"],["styles","Styles"],["rates","Rate groups"],["ops","Operations"],["billing","Billing"]);
+  const tabs = [["scanin","Scan bundles in"],["today",ME.role==="owner"?"Dashboard":"Today"],["dc","DC"],["shifts","Shifts"]];
+  if (ME.role === "owner") tabs.push(["staff","Staff"],["styles","Styles"],["rates","Rate groups"],["ops","Operations"],["billing","Earnings"],["salary","Salary"]);
   else tabs.push(["styles","Styles"],["rates","Rate groups"],["ops","Operations"]);
   h(`${header(ME.role === "owner" ? "Owner" : "Supervisor")}
     <div class="tabs">${tabs.map(([k,l]) => `<button class="${TAB === k ? "on" : ""}" data-t="${k}">${l}</button>`).join("")}</div>
     <div id="pane"></div>`);
   app.querySelectorAll("[data-t]").forEach(b => b.onclick = () => { TAB = b.dataset.t; bossView(); });
-  ({ scanin: paneScanIn, today: paneToday, staff: paneStaff, styles: paneStyles, rates: paneRates, ops: paneOps, dc: paneDC, billing: paneBilling }[TAB] || paneToday)();
+  ({ scanin: paneScanIn, today: paneToday, staff: paneStaff, styles: paneStyles, rates: paneRates, ops: paneOps, dc: paneDC, billing: paneBilling, shifts: paneShifts, salary: paneSalary }[TAB] || paneToday)();
 }
 const pane = html => document.getElementById("pane").innerHTML = html;
 
@@ -477,8 +476,76 @@ async function paneBilling(){
     document.querySelectorAll("[data-dcrate]").forEach(b=>b.onclick=async()=>{if(!confirm("Use the current style company rate for this pending DC?"))return;b.disabled=true;const {error}=await db.rpc("resolve_dc_pending_rate",{p_dc:b.dataset.dcrate});if(error){alert(errText(error));b.disabled=false;}else paneBilling();});
   };el("billfrom").onchange=render;el("billto").onchange=render;el("billall").onclick=()=>{el("billfrom").value="";el("billto").value="";render();};render();
 }
+function sgIndiaDate(d=new Date()){
+ const p=new Intl.DateTimeFormat("en-GB",{timeZone:"Asia/Kolkata",year:"numeric",month:"2-digit",day:"2-digit"}).formatToParts(d);
+ const v=t=>p.find(x=>x.type===t).value;return v("year")+"-"+v("month")+"-"+v("day");
+}
+function sgAddDays(day,n){const d=new Date(day+"T12:00:00Z");d.setUTCDate(d.getUTCDate()+n);return d.toISOString().slice(0,10);}
+function sgWeek(day=sgIndiaDate()){const d=new Date(day+"T12:00:00Z");return sgAddDays(day,-((d.getUTCDay()-4+7)%7));}
+function sgPayLink(upi,name,amount,method){
+ if(!/^[A-Za-z0-9._-]+@[A-Za-z0-9._-]+$/.test(upi)||!Number.isFinite(Number(amount))||Number(amount)<=0)return "";
+ return (method==="GPay"?"gpay://upi/pay?":"upi://pay?")+new URLSearchParams({pa:upi,pn:name,am:Number(amount).toFixed(2),cu:"INR",tn:"Saravana Garments weekly salary"}).toString();
+}
+function sgDashboardTotals(bills,salary){
+ const sum=(arr,get)=>arr.reduce((a,r)=>a+Number(get(r)||0),0);
+ return {revenue:sum(bills,r=>r.amount),gross:sum(bills,r=>r.gross_value),gst:sum(bills,r=>Number(r.cgst||0)+Number(r.sgst||0)),salary:sum(salary,r=>Number(r.piece_pay||0)+Number(r.shift_pay||0)+Number(r.extra_pay||0)-Number(r.deduction||0)),balance:sum(salary,r=>r.closed?0:Math.max(0,Number(r.net_pay||0))),paid:sum(salary,r=>r.closed?Number(r.net_pay||0):0),advance:sum(salary,r=>r.advance),pending:bills.some(r=>r.company_rate==null)||salary.some(r=>Number(r.pending_count)>0)};
+}
+async function sgOwnerOverview(){
+ const week=sgWeek(),end=sgAddDays(week,6);
+ const [bill,sal]=await Promise.all([db.from("delivery_challan_bills").select("amount,company_rate,gross_value,cgst,sgst,delivery_challans!inner(output_date)").gte("delivery_challans.output_date",week).lte("delivery_challans.output_date",end),db.rpc("weekly_salary_summary",{p_week:week})]);
+ if(bill.error||sal.error)return `<div class="card msg warn">Weekly totals unavailable: ${esc(errText(bill.error||sal.error))}</div>`;
+ const t=sgDashboardTotals(bill.data||[],sal.data||[]);
+ const margin=t.revenue-t.salary;return `<div class="mut">This week · ${week} to ${end}</div><div class="grid2"><div class="card blue"><h2>Earnings</h2><div class="num">${rs(t.gross)}</div><div>GST included · ${rs(t.gst)}</div><button class="sm" data-open-board="billing">Open Earnings</button></div><div class="card dark"><h2>This Week Salary</h2><div class="num">${rs(t.salary)}</div><div>Balance to pay · <b style="color:#86EFAC">${rs(t.balance)}</b></div><div>Paid ${rs(t.paid)} · Advance ${rs(t.advance)}</div><button class="sm" data-open-board="salary">Open Salary</button></div></div><div class="card"><div class="row"><span>Revenue (excluding GST)</span><b>${rs(t.revenue)}</b></div><div class="row"><span>Salary cost</span><b>${rs(t.salary)}</b></div><div class="row"><strong>Margin after salary</strong><strong style="color:${margin>=0?"#166534":"#B91C1C"}">${rs(margin)}${t.revenue>0?` (${(100*margin/t.revenue).toFixed(1)}%)`:""}</strong></div><div class="mut">Other production costs are not included. ${t.pending?"Some rates are pending; figures are provisional.":""}</div></div>`;
+}
+async function paneShifts(){
+ const week=sgWeek();
+ const [st,shift]=await Promise.all([db.from("staff").select("id,name,role,active").in("role",ME.role==="owner"?["helper","supervisor"]:["helper"]).eq("active",true).order("name"),db.rpc("weekly_shift_counts",{p_week:week})]);if(TAB!=="shifts")return;const error=st.error||shift.error;
+ if(error){pane(`<div class="card msg err">${esc(errText(error))}</div>`);return;}
+ const rows=st.data||[];
+ pane(`<div class="card"><h2>Record shift</h2><label>Staff<select id="shiftstaff">${rows.map(s=>`<option value="${esc(s.id)}">${esc(s.name)} · ${esc(s.role)}</option>`).join("")}</select></label><div class="grid2"><label>Date<input id="shiftdate" type="date" value="${sgIndiaDate()}"></label><label>Shifts<input id="shiftcount" type="number" min="0.5" step="0.5" value="1"></label></div><button id="shiftsave" class="pri">Save shift</button><div id="shiftmsg" class="hide"></div><div class="mut">Save replaces the existing count for that staff and date. Rates are owner-controlled.</div></div><div class="card"><h2>This week's shifts</h2>${(shift.data||[]).map(x=>`<div class="item"><span>${esc(x.name)}<div class="mut">${esc(x.shift_date)} · ${esc(x.role)}</div></span><strong>${x.shift_count}</strong></div>`).join("")||"No shifts yet"}</div>`);
+ const el=id=>document.getElementById(id),b=el("shiftsave");b.onclick=async()=>{b.disabled=true;try{const {error}=await db.rpc("record_staff_shift",{p_staff:el("shiftstaff").value,p_date:el("shiftdate").value,p_count:Number(el("shiftcount").value)});if(error)return msg(el("shiftmsg"),errText(error),"err");await paneShifts();msg(el("shiftmsg"),"Shift saved to weekly salary","ok");}finally{if(b.isConnected)b.disabled=false;}};
+}
+async function paneSalary(){
+ const week=salaryUIWeek||sgWeek();salaryUIWeek=week;const last=sgAddDays(week,6);
+ const [summary,people,prefs,adj,points]=await Promise.all([db.rpc("weekly_salary_summary",{p_week:week}),db.from("staff").select("id,name,role,phone").in("role",["tailor","helper","supervisor"]),db.from("staff_pay_settings").select("*"),db.from("salary_adjustments").select("*").eq("week_start",week).order("created_at",{ascending:false}),db.from("staff_bonus_points").select("*").order("recorded_at",{ascending:false})]);
+ if(TAB!=="salary"||ME?.role!=="owner")return;
+ const error=[summary,people,prefs,adj,points].find(r=>r.error)?.error;if(error){pane(`<div class="card msg err">${esc(errText(error))}</div>`);return;}
+ const rows=summary.data||[],persons=people.data||[],settings=prefs.data||[],adjustments=adj.data||[],bonus=points.data||[];
+ const totals=sgDashboardTotals([],rows),ended=sgAddDays(week,7)<=sgIndiaDate(),staffBy=id=>persons.find(s=>s.id===id),settingBy=id=>settings.find(s=>s.staff_id===id)||{};
+ const safeId=id=>esc(id),currency=v=>v==null?"—":rs(v),staffCards=rows.map(r=>{
+ const id=r.staff_id,s=settingBy(id),person=staffBy(id),list=adjustments.filter(a=>a.staff_id===id),ps=bonus.filter(a=>a.staff_id===id),pt=ps.filter(a=>!a.voided_at).reduce((a,p)=>a+Number(p.points),0);
+ const payable=Number(r.net_pay),canClose=ended&&!r.closed&&!Number(r.pending_count)&&payable>=0;
+ const link=canClose&&payable>0?sgPayLink(s.upi_id||"",r.name,payable,"GPay"):"";
+ const body=r.closed?`Paid for ${week} to ${last} · ${currency(r.net_pay)} · ${esc(r.payment_method||"")}`:r.pending_count?`Rates pending: ${r.pending_count}`:!ended?"Salary can close after Wednesday.":"Confirm payment before marking paid.";
+ const receipt=r.closed&&person?.phone?`https://wa.me/91${phoneKey(person.phone)}?text=${encodeURIComponent("Saravana Garments — Salary Receipt\nName: "+r.name+"\nWeek: "+week+" to "+last+"\nSalary paid: "+rs(r.net_pay)+"\nPayment: "+(r.payment_method||"")+"\nThank you.")}`:"";
+ return `<div class="card" data-paycard="${safeId(id)}"><div class="row"><div><h2>${esc(r.name)}</h2><span class="mut">${esc(r.role)}</span></div><strong style="color:#166534">${currency(r.net_pay)}</strong></div><div class="grid2"><div>Pieces ${r.piece_qty}<br>Piece salary ${currency(r.piece_pay)}</div><div>Shifts ${r.shift_count}<br>Shift salary ${currency(r.shift_pay)}</div></div><div class="row"><span>Bonus / credits ${currency(r.extra_pay)}</span><span>Advance ${currency(r.advance)}</span><span>Deduction ${currency(r.deduction)}</span></div><div class="msg ${r.closed?"ok":"warn"}">${esc(body)}</div>
+ <details><summary>Pay settings / UPI</summary><label>Shift rate ₹<input data-p-rate type="number" min="0" step="0.01" value="${esc(s.shift_rate??"")}"></label><label>UPI ID<input data-p-upi value="${esc(s.upi_id||"")}" placeholder="name@bank"></label><label>Payment mobile (optional)<input data-p-phone value="${esc(s.payment_phone||"")}" inputmode="tel"></label><label class="row"><input data-p-visible type="checkbox" style="width:22px;height:22px" ${s.show_pay!==false?"checked":""}>Show salary amount to staff</label><button data-save-pay="${safeId(id)}" class="sm">Save settings</button></details>
+ ${!r.closed?`<details><summary>Salary adjustments (Admin only)</summary><label>Type<select data-a-kind><option value="bonus">Monetary bonus (+)</option><option value="credit">Add amount (+)</option><option value="advance">Advance paid (−)</option><option value="deduction">Deduction (−)</option></select></label><label>Amount ₹<input data-a-amt type="number" min="0.01" step="0.01"></label><label>Reason<input data-a-note></label><button class="sm" data-add-adjustment="${safeId(id)}">Save adjustment</button>${list.map(a=>`<div class="item"><div>${esc(a.kind)} ${rs(a.amount)} <div class="mut">${esc(a.note)}${a.voided_at?" · Cancelled":""}</div></div>${a.voided_at?"":`<button class="sm danger" data-void-a="${safeId(a.id)}">Cancel</button>`}</div>`).join("")}</details>`:""}
+ <details><summary>Private Bonus Points · ${pt}</summary><div class="mut">Points are not money. Staff see only the total if permitted.</div><label>Points (+ or −)<input type="number" data-points step="1"></label><label>Reason<input data-points-note></label><button class="sm" data-add-points="${safeId(id)}">Add / subtract points</button><label class="row"><input type="checkbox" style="width:22px;height:22px" data-show-points="${safeId(id)}" ${s.show_bonus_points?"checked":""}>Show point total to staff</label>${ps.map(p=>`<div class="item"><span>${p.points>0?"+":""}${p.points} · ${esc(p.note)}${p.voided_at?" (cancelled)":""}</span>${p.voided_at?"":`<button class="sm danger" data-void-p="${safeId(p.id)}">Cancel</button>`}</div>`).join("")}</details>
+ ${link?`<a class="btn pri" style="display:flex;align-items:center;justify-content:center;text-decoration:none" href="${esc(link)}">Pay with GPay · ${rs(payable)}</a>`:""}
+ ${canClose?`<div class="grid2"><label>Paid through<select data-p-method><option>Cash</option><option>GPay</option><option>PhonePe</option><option>UPI</option></select></label><button class="pri" data-close-pay="${safeId(id)}">Mark as Paid</button></div>`:""}
+ ${receipt?`<a class="btn" target="_blank" rel="noopener noreferrer" style="display:flex;align-items:center;justify-content:center;text-decoration:none" href="${esc(receipt)}">WhatsApp salary receipt</a>`:""}<div data-pay-msg class="hide"></div></div>`;
+ }).join("");
+ pane(`<div class="card"><h2>Weekly Salary</h2><div class="row"><button class="sm" id="salaryprev">Previous week</button><strong>${week} to ${last}</strong><button class="sm" id="salarynext" ${week>=sgWeek()?"disabled":""}>Next week</button></div><div class="grid2"><div class="card dark">Salary cost<div class="num">${rs(totals.salary)}</div></div><div class="card blue">Balance to Pay<div class="num">${rs(totals.balance)}</div></div></div><div class="mut">Paid ${rs(totals.paid)} · Advances ${rs(totals.advance)}${totals.pending?" · rates pending":""}</div></div>${staffCards||'<div class="card mut">No staff accounts yet.</div>'}`);
+ const el=id=>document.getElementById(id),card=b=>b.closest("[data-paycard]"),q=(c,s)=>c.querySelector(s),val=(c,s)=>q(c,s).value;
+ const call=async(b,rpc,args)=>{const c=card(b),m=c&&q(c,"[data-pay-msg]");b.disabled=true;try{const {error}=await db.rpc(rpc,args);if(error){if(m)msg(m,errText(error),"err");else alert(errText(error));return;}await paneSalary();}finally{if(b.isConnected)b.disabled=false;}};
+ el("salaryprev").onclick=()=>{salaryUIWeek=sgAddDays(week,-7);paneSalary();};el("salarynext").onclick=()=>{salaryUIWeek=sgAddDays(week,7);paneSalary();};
+ document.querySelectorAll("[data-save-pay]").forEach(b=>b.onclick=()=>{const c=card(b),rate=val(c,"[data-p-rate]");call(b,"set_staff_pay_settings",{p_staff:b.dataset.savePay,p_rate:rate===""?null:Number(rate),p_show:q(c,"[data-p-visible]").checked,p_upi:val(c,"[data-p-upi]").trim()||null,p_phone:val(c,"[data-p-phone]").trim()||null});});
+ document.querySelectorAll("[data-add-adjustment]").forEach(b=>b.onclick=()=>{const c=card(b);call(b,"add_salary_adjustment",{p_staff:b.dataset.addAdjustment,p_week:week,p_kind:val(c,"[data-a-kind]"),p_amount:Number(val(c,"[data-a-amt]")),p_note:val(c,"[data-a-note]").trim()});});
+ document.querySelectorAll("[data-void-a]").forEach(b=>b.onclick=()=>{if(confirm("Cancel this adjustment? The history remains."))call(b,"void_salary_adjustment",{p_id:b.dataset.voidA});});
+ document.querySelectorAll("[data-add-points]").forEach(b=>b.onclick=()=>{const c=card(b);call(b,"add_bonus_points",{p_staff:b.dataset.addPoints,p_points:Number(val(c,"[data-points]")),p_note:val(c,"[data-points-note]").trim()});});
+ document.querySelectorAll("[data-void-p]").forEach(b=>b.onclick=()=>{if(confirm("Cancel these bonus points?"))call(b,"void_bonus_points",{p_id:b.dataset.voidP});});
+ document.querySelectorAll("[data-show-points]").forEach(b=>b.onchange=()=>call(b,"set_bonus_visibility",{p_staff:b.dataset.showPoints,p_show:b.checked}));
+ document.querySelectorAll("[data-close-pay]").forEach(b=>b.onclick=()=>{const r=rows.find(x=>x.staff_id===b.dataset.closePay),method=val(card(b),"[data-p-method]");if(confirm(`Have you actually paid ${r.name} ${rs(r.net_pay)} through ${method}? This closes the salary week. No money is sent by this action.`))call(b,"close_weekly_salary",{p_staff:r.staff_id,p_week:week,p_method:method});});
+}
+async function sgMySalaryCard(){
+ const [pay,pts]=await Promise.all([db.rpc("weekly_salary_summary",{p_week:sgWeek()}),db.rpc("my_visible_bonus_points")]);if(pay.error)return `<div class="card msg warn">Weekly salary unavailable: ${esc(errText(pay.error))}</div>`;const r=(pay.data||[])[0];if(!r)return '<div class="card mut">No weekly salary record.</div>';return `<div class="card"><h2>This Week Salary</h2><div class="row"><span>${r.role==="tailor"?`Pieces ${r.piece_qty}`:`Shifts ${r.shift_count}`}</span><strong>${r.pay_visible?rs(r.net_pay):"Amount hidden"}</strong></div>${r.pay_visible?`<div class="mut">Advance ${rs(r.advance)} · ${r.closed?"Paid":"Balance "+rs(r.net_pay)}</div>`:""}${pts.error||pts.data==null?"":`<div>Bonus Points: ${esc(pts.data)}</div>`}${r.pending_count?'<div class="mut">Rates pending</div>':""}</div>`;
+}
+let salaryUIWeek="";
 /* today */
 async function paneToday(){
+  const overview=ME.role==="owner"?await sgOwnerOverview():await sgMySalaryCard();
+  if(TAB!=="today"||!ME)return;
   const { data } = await db.from("work")
     .select("id,qty,rate,done_at,how,staff(name),operations(name,line,seq),bundles(bundle_no,barcode,size,styles(style_no))")
     .gte("done_at", today().toISOString()).order("done_at", { ascending: false }).limit(500);
@@ -487,7 +554,7 @@ async function paneToday(){
   rows.forEach(r => { const n = r.staff?.name || "?"; byStaff[n] = byStaff[n] || { pcs: 0, amt: 0 }; byStaff[n].pcs += r.qty; byStaff[n].amt += r.rate == null ? 0 : r.rate * r.qty; });
   const wages = Object.values(byStaff).reduce((a, x) => a + x.amt, 0);
   const pending = rows.filter(r => r.rate == null).length;
-  pane(`<div class="grid2">
+  pane(`${overview}<div class="grid2">
       <div class="card dark"><span style="color:#CBD5E1;font-size:13px">Tailor wages today</span><div class="num">${rs(wages)}</div></div>
       <div class="card"><span class="mut">Entries today</span><div class="num">${rows.length}</div>${pending ? `<span class="pill" style="background:#FEF3C7;color:#92400E">${pending} waiting for rate</span>` : ""}</div>
     </div>
@@ -497,6 +564,7 @@ async function paneToday(){
     <div class="card"><h2>Latest entries</h2>
       ${rows.slice(0, 40).map(r => `<div class="item"><div><div>${esc(r.staff?.name)} · ${esc(r.operations?.name)}</div><div class="mut">${esc(r.bundles?.bundle_no || r.bundles?.barcode)} · ${esc(r.bundles?.styles?.style_no)} · ${r.qty} pcs · ${r.how}${r.how !== "scan" ? " ⚑" : ""}</div></div><button class="sm danger" data-u="${r.id}">Undo</button></div>`).join("") || `<div class="mut">—</div>`}
     </div>`);
+  document.querySelectorAll("[data-open-board]").forEach(b=>b.onclick=()=>{TAB=b.dataset.openBoard;bossView();});
   document.querySelectorAll("[data-u]").forEach(b => b.onclick = async () => {
     if (!confirm("Remove this entry? It will be logged.")) return;
     const { error } = await db.rpc("undo_work", { p_work: b.dataset.u });
@@ -511,7 +579,7 @@ async function paneStaff(){
       <label>Name<input id="nm"></label>
       <div class="grid2"><label>Phone<input id="ph" inputmode="tel"></label>
       <label>Role<select id="rl"><option value="tailor">Tailor</option><option value="helper">Helper</option><option value="supervisor">Supervisor</option></select></label></div>
-      <button class="pri" id="add">Add</button><div id="m" class="hide"></div>
+      <label>UPI ID (optional)<input id="upi" placeholder="name@bank"></label><label>Payment mobile (optional)<input id="payphone" inputmode="tel"></label><button class="pri" id="add">Add</button><div id="m" class="hide"></div>
       <div class="mut">They open the app link, tap "First time? Make password" and make their own password.</div>
     </div>
     <div class="card"><h2>People</h2>
@@ -522,7 +590,7 @@ async function paneStaff(){
   document.getElementById("add").onclick = async () => {
     const name = document.getElementById("nm").value.trim(), phone = phoneKey(document.getElementById("ph").value), role = document.getElementById("rl").value;
     if (!name || phone.length !== 10) return msg(m, "Type the name and a 10-digit phone number", "err");
-    const { error } = await db.from("staff").insert({ name, phone, role });
+    const { error } = await db.rpc("create_staff_with_payment",{p_name:name,p_phone:phone,p_role:role,p_upi:document.getElementById("upi").value.trim()||null,p_payment_phone:document.getElementById("payphone").value.trim()||null});
     if (error) return msg(m, /duplicate/i.test(errText(error)) ? "This phone is already added" : errText(error), "err");
     paneStaff();
   };
