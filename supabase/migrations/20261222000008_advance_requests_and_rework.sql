@@ -1,4 +1,15 @@
 begin;
+alter table public.staff_pay_settings add column advance_enabled boolean not null default false;
+create function public.set_advance_permission(p_staff uuid,p_enabled boolean) returns void
+language plpgsql security definer set search_path=public,pg_temp as $
+begin if public.my_role() is distinct from 'owner' or p_enabled is null then raise exception 'Only owner changes advance access';end if;
+ if not exists(select 1 from public.staff where id=p_staff and role in ('tailor','helper','supervisor')) then raise exception 'Choose staff';end if;
+ insert into public.staff_pay_settings(staff_id,advance_enabled) values(p_staff,p_enabled) on conflict(staff_id) do update set advance_enabled=excluded.advance_enabled;
+end $;
+create function public.my_advance_enabled() returns boolean language sql stable security definer set search_path=public,pg_temp as $select coalesce((select advance_enabled from public.staff_pay_settings where staff_id=(public.me()).id),false)$;
+revoke execute on function public.set_advance_permission(uuid,boolean),public.my_advance_enabled() from public,anon,authenticated;
+grant execute on function public.set_advance_permission(uuid,boolean),public.my_advance_enabled() to authenticated;
+
 create table public.advance_requests(
  id uuid primary key default gen_random_uuid(),staff_id uuid not null references public.staff(id),
  amount numeric(12,2) not null check(amount>0),reason text not null check(btrim(reason)<>''),
@@ -16,6 +27,7 @@ language plpgsql security definer set search_path=public,pg_temp as $$
 declare req uuid;
 begin
  if coalesce(public.my_role(),'') not in ('tailor','helper','supervisor') then raise exception 'Only staff can request advances';end if;
+ if not public.my_advance_enabled() then raise exception 'Advance requests are disabled by owner';end if;
  if p_amount is null or p_amount<=0 or p_amount<>round(p_amount,2) or nullif(btrim(p_reason),'') is null then raise exception 'Enter amount and reason';end if;
  insert into public.advance_requests(staff_id,amount,reason) values((public.me()).id,p_amount,btrim(p_reason)) returning id into req;return req;
 end $$;
@@ -129,5 +141,14 @@ language sql stable security definer set search_path=public,pg_temp as $$
 $$;
 revoke execute on function public.request_advance(numeric,text),public.cancel_advance_request(uuid),public.review_advance_request(uuid,boolean),public.mark_advance_paid(uuid,text,text),public.set_rework_permission(uuid,boolean),public.find_rework_bundle(text),public.record_rework(uuid,integer,text),public.complete_rework(uuid),public.record_rework_deduction(uuid,date,numeric,text) from public,anon,authenticated;
 grant execute on function public.request_advance(numeric,text),public.cancel_advance_request(uuid),public.review_advance_request(uuid,boolean),public.mark_advance_paid(uuid,text,text),public.set_rework_permission(uuid,boolean),public.find_rework_bundle(text),public.record_rework(uuid,integer,text),public.complete_rework(uuid),public.record_rework_deduction(uuid,date,numeric,text) to authenticated;
+create or replace function public.set_supervisor_access(p_staff uuid,p_earnings boolean,p_salary boolean,p_tailor_rate boolean,p_company_rate boolean,p_shift_approval boolean) returns void
+language plpgsql security definer set search_path=public,pg_temp as $$
+begin
+ if public.my_role() is distinct from 'owner' then raise exception 'Only owner grants access';end if;
+ if not exists(select 1 from public.staff where id=p_staff and role='supervisor') then raise exception 'Choose a supervisor';end if;
+ insert into public.supervisor_access(staff_id,earnings_view,salary_view,tailor_rate_proposal,company_rate_proposal,require_shift_approval) values(p_staff,p_earnings,p_salary,p_tailor_rate,p_company_rate,p_shift_approval)
+ on conflict(staff_id) do update set earnings_view=excluded.earnings_view,salary_view=excluded.salary_view,tailor_rate_proposal=excluded.tailor_rate_proposal,company_rate_proposal=excluded.company_rate_proposal,require_shift_approval=excluded.require_shift_approval;
+ insert into public.activity_log(staff_id,action,detail) values((public.me()).id,'supervisor_access_changed',jsonb_build_object('supervisor',p_staff,'earnings',p_earnings,'salary',p_salary,'tailor_rate',p_tailor_rate,'company_rate',p_company_rate,'shift_approval',p_shift_approval));
+end $$;
 notify pgrst,'reload schema';
 commit;
