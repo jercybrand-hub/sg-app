@@ -6,6 +6,7 @@ create table public.staff_pay_settings (
  staff_id uuid primary key references public.staff(id),
  shift_rate numeric(10,2) check(shift_rate>=0),
  show_pay boolean not null default true,
+ show_bonus_points boolean not null default false,
  upi_id text check(upi_id is null or upi_id ~ '^[A-Za-z0-9._-]+@[A-Za-z0-9._-]+$'),
  payment_phone text check(payment_phone is null or payment_phone ~ '^[0-9]{10}$')
 );
@@ -231,6 +232,22 @@ begin
 end $$;
 revoke execute on function public.add_bonus_points(uuid,integer,text),public.void_bonus_points(uuid),public.void_salary_adjustment(uuid),public.create_staff_with_payment(text,text,text,text,text) from public,anon,authenticated;
 grant execute on function public.add_bonus_points(uuid,integer,text),public.void_bonus_points(uuid),public.void_salary_adjustment(uuid),public.create_staff_with_payment(text,text,text,text,text) to authenticated;
+
+create function public.set_bonus_visibility(p_staff uuid,p_show boolean) returns void
+language plpgsql security definer set search_path=public,pg_temp as $$
+begin
+ if public.my_role() is distinct from 'owner' then raise exception 'Only the owner controls bonus visibility'; end if;
+ if p_show is null or not exists(select 1 from public.staff where id=p_staff and role in ('tailor','helper','supervisor')) then raise exception 'Choose a staff account'; end if;
+ insert into public.staff_pay_settings(staff_id,show_bonus_points) values(p_staff,p_show)
+ on conflict(staff_id) do update set show_bonus_points=excluded.show_bonus_points;
+end $$;
+create function public.my_visible_bonus_points() returns bigint
+language sql stable security definer set search_path=public,pg_temp as $$
+ select case when coalesce(ps.show_bonus_points,false) then coalesce((select sum(bp.points) from public.staff_bonus_points bp where bp.staff_id=(public.me()).id and bp.voided_at is null),0) end
+ from public.staff_pay_settings ps where ps.staff_id=(public.me()).id
+$$;
+revoke execute on function public.set_bonus_visibility(uuid,boolean),public.my_visible_bonus_points() from public,anon,authenticated;
+grant execute on function public.set_bonus_visibility(uuid,boolean),public.my_visible_bonus_points() to authenticated;
 
 notify pgrst,'reload schema';
 commit;
