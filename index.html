@@ -72,6 +72,8 @@ const esc = v => String(v ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt
 const rs = n => "₹" + Number(n || 0).toLocaleString("en-IN", {maximumFractionDigits: 2});
 const phoneKey = p => String(p || "").replace(/\D/g, "").slice(-10);
 const styleKey = s => String(s || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+const sizeKey = s => String(s || "").trim().toUpperCase();
+const wholeNumber = v => /^\d+$/.test(v.trim()) && Number(v) <= 2147483647 ? Number(v) : NaN;
 const emailOf = p => phoneKey(p) + "@" + EMAIL_DOMAIN;
 const today = () => { const d = new Date(); d.setHours(0,0,0,0); return d; };
 function weekStart(){ // week runs Thursday → Wednesday
@@ -83,6 +85,12 @@ function errText(e){
   const t = (e && (e.message || e.error_description || e.details)) || "Something went wrong";
   if (/failed to fetch|networkerror|load failed|typeerror/i.test(t)) return "Connection dropped. Check the internet and tap again. (" + t + ")";
   return t;
+}
+function workflowError(e, rpc){
+  if (e.code === "PGRST202" || (e.code === "42883" && errText(e).includes(rpc))) {
+    return "The bundle workflow database update is required.";
+  }
+  return errText(e);
 }
 function showCrash(t){
   let b = document.getElementById("crash");
@@ -135,8 +143,10 @@ async function boot(){
   ME = data;
   const o = await db.from("operations").select("*").order("line").order("seq");
   OPS = o.data || [];
-  flushQueue();
-  if (ME.role === "tailor") return tailorView();
+  if (ME.role === "tailor") {
+    await tailorView();
+    return flushQueue();
+  }
   if (ME.role === "helper") return helperView();
   TAB = TAB || (ME.role === "owner" ? "today" : "scanin");
   bossView();
@@ -178,37 +188,101 @@ function readPhoto(onCode, onFail){
 const QK = "sg_queue";
 const getQ = () => JSON.parse(localStorage.getItem(QK) || "[]");
 const setQ = q => localStorage.setItem(QK, JSON.stringify(q));
+const completeWork = (code, op, how, worker) =>
+  db.rpc("complete_bundle_for_worker", { p_barcode: code, p_operation: op, p_how: how, p_staff: worker });
+let syncing = false;
+function queueWork(code, op, how, worker){
+  const q = getQ();
+  if (q.some(it => it.worker === worker && it.code === code && it.op === op && it.how === how)) return;
+  setQ([...q, { id: crypto.randomUUID(), worker, code, op, how }]);
+}
 async function flushQueue(){
-  const q = getQ(); if (!q.length || !navigator.onLine) return;
-  const left = [];
-  for (const it of q){
-    const { error } = await db.rpc("complete_bundle", { p_barcode: it.code, p_operation: it.op, p_how: it.how });
-    if (error && /fetch|network/i.test(errText(error))) left.push(it);
+  if (syncing || !navigator.onLine || ME?.role !== "tailor") return;
+  const worker = ME.id;
+  const q = getQ().filter(it => it.worker === worker);
+  if (!q.length) return;
+
+  syncing = true;
+  try {
+    for (const it of q){
+      if (ME?.id !== worker || !navigator.onLine) break;
+      const { error } = await completeWork(it.code, it.op, it.how, worker);
+      if (error && /fetch|network/i.test(errText(error))) break;
+      const remaining = getQ();
+      if (!error || /^Already done:/.test(errText(error))) {
+        setQ(remaining.filter(entry => entry.id !== it.id));
+      } else {
+        const current = remaining.find(entry => entry.id === it.id);
+        if (current) {
+          current.error = workflowError(error, "complete_bundle_for_worker");
+          setQ(remaining);
+        }
+      }
+    }
+  } finally {
+    syncing = false;
+    if (ME?.id === worker) await tailorView();
   }
-  setQ(left);
-  if (ME && ME.role === "tailor") tailorView();
 }
 window.addEventListener("online", flushQueue);
 
 /* ---------- tailor ---------- */
+async function refreshReady(){
+  const select = document.getElementById("op"), list = document.getElementById("ready-list");
+  if (ME?.role !== "tailor" || !select || !list) return;
+  const op = select.value;
+  if (!op) {
+    list.textContent = "Ask the supervisor to add operations.";
+    return;
+  }
+  if (!navigator.onLine) {
+    list.textContent = "Reconnect to check which bundles are ready.";
+    return;
+  }
+  const { data, error } = await db.rpc("ready_bundles", { p_operation: op });
+  if (!list.isConnected || select.value !== op) return;
+  if (error) {
+    list.textContent = workflowError(error, "ready_bundles");
+    return;
+  }
+  const ready = data || [];
+  list.innerHTML = ready.length ? ready.slice(0, 20).map(b => `<div class="item">
+    <div><div>${esc(b.bundle_no || b.barcode)} · ${esc(b.style_no)}</div>
+    <div class="mut">${esc([b.colour, b.size, b.qty + " pcs"].filter(Boolean).join(" · "))}</div></div>
+    ${b.manual ? `<button class="sm" data-ready-code="${esc(b.barcode)}">Mark done</button>` : `<span class="pill">Scan sticker</span>`}
+  </div>`).join("") + (ready.length > 20 ? `<div class="mut">Showing the first 20. You can still scan any ready bundle.</div>` : "") :
+    "No bundles ready for this operation.";
+}
+setInterval(() => {
+  if (document.visibilityState === "visible") refreshReady();
+}, 15000);
+
 async function tailorView(){
-  const opId = localStorage.getItem("sg_op") || (OPS[0] && OPS[0].id) || "";
+  const worker = ME?.id;
+  if (!worker) return;
+  const opKey = "sg_op_" + worker;
+  const savedOp = localStorage.getItem(opKey) || localStorage.getItem("sg_op");
+  const opId = OPS.some(o => o.id === savedOp) ? savedOp : OPS[0]?.id;
   const hidden = localStorage.getItem("sg_hide") === "1";
-  const { data: rows } = await db.from("work")
+  const { data: rows, error: workError } = await db.from("work")
     .select("id,qty,rate,done_at,how,bundles(bundle_no,barcode,size,styles(style_no,colour)),operations(name)")
-    .eq("staff_id", ME.id).gte("done_at", weekStart().toISOString()).order("done_at", { ascending: false });
+    .eq("staff_id", worker).gte("done_at", weekStart().toISOString()).order("done_at", { ascending: false });
+  if (ME?.id !== worker) return;
   const all = rows || [];
   const t0 = today().getTime();
   const todays = all.filter(r => new Date(r.done_at).getTime() >= t0);
   const sum = list => list.reduce((a, r) => a + (r.rate == null ? 0 : r.rate * r.qty), 0);
   const pending = all.filter(r => r.rate == null).length;
-  const q = getQ();
+  const saved = getQ(), q = saved.filter(it => it.worker === worker);
+  const syncError = q.find(it => it.error)?.error;
   h(`${header("Tailor")}
-    ${q.length ? `<div class="msg warn">No net · ${q.length} scan(s) saved on this phone · they send by themselves when net comes</div>` : ""}
+    ${q.length ? `<div class="msg warn"><div>${q.length} scan(s) waiting to sync</div>
+      ${syncError ? `<div>${esc(syncError)}</div>` : ""}<button class="sm" id="sync">Retry sync</button></div>` : ""}
+    ${saved.some(it => !it.worker) ? `<div class="msg warn">Some older scans have no worker recorded. Ask the supervisor to verify the work before scanning again.</div>` : ""}
     <div class="card blue">
       <div class="row"><span style="color:#DBEAFE;font-size:13px">Today's earnings</span><button class="sm" id="hide" style="background:#DBEAFE;border:none;color:#1E40AF">${hidden ? "Show" : "Hide"}</button></div>
-      <div class="num">${hidden ? "₹ • • • •" : rs(sum(todays))}</div>
-      <div style="color:#DBEAFE;font-size:13px">${hidden ? "" : "This week " + rs(sum(all))}${pending ? " · " + pending + " waiting for rate" : ""}</div>
+      <div class="num">${workError ? "—" : hidden ? "₹ • • • •" : rs(sum(todays))}</div>
+      <div style="color:#DBEAFE;font-size:13px">${workError ? "Earnings could not load" : hidden ? "" : "This week " + rs(sum(all))}${pending ? " · " + pending + " waiting for rate" : ""}</div>
     </div>
     <div class="card">
       <label>My operation<select id="op">${OPS.map(o => `<option value="${o.id}" ${o.id === opId ? "selected" : ""}>Line ${o.line} · ${o.seq}. ${esc(o.name)}</option>`).join("")}</select></label>
@@ -217,28 +291,50 @@ async function tailorView(){
       <div id="typebox" class="hide row" style="flex-wrap:nowrap"><input id="tcode" placeholder="Bundle no."><button class="pri" id="tgo">OK</button></div>
       <div id="m" class="hide"></div>
     </div>
+    <div class="card"><div class="row"><h2>Ready</h2><button class="sm" id="refresh-ready">Refresh</button></div>
+      <div id="ready-list" class="mut">Checking for ready bundles…</div></div>
     <div class="card"><h2>Today's work</h2>
-      ${todays.length ? todays.map(r => `<div class="item"><div><div>${esc(r.operations?.name)} · ${esc(r.bundles?.bundle_no || r.bundles?.barcode)}</div><div class="mut">${esc(r.bundles?.styles?.style_no)} ${esc(r.bundles?.styles?.colour || "")} · ${esc(r.bundles?.size || "")} · ${r.qty} pcs × ${r.rate == null ? "rate pending" : rs(r.rate)}</div></div><strong>${hidden ? "•••" : (r.rate == null ? "—" : rs(r.rate * r.qty))}</strong></div>`).join("") : `<div class="mut">Nothing yet today</div>`}
+      ${todays.length ? todays.map(r => `<div class="item"><div><div>${esc(r.operations?.name)} · ${esc(r.bundles?.bundle_no || r.bundles?.barcode)}</div><div class="mut">${esc(r.bundles?.styles?.style_no)} ${esc(r.bundles?.styles?.colour || "")} · ${esc(r.bundles?.size || "")} · ${r.qty} pcs × ${r.rate == null ? "rate pending" : rs(r.rate)}</div></div><strong>${hidden ? "•••" : (r.rate == null ? "—" : rs(r.rate * r.qty))}</strong></div>`).join("") : `<div class="mut">${workError ? esc(errText(workError)) : "Nothing yet today"}</div>`}
     </div>`);
   const m = document.getElementById("m");
-  document.getElementById("op").onchange = e => localStorage.setItem("sg_op", e.target.value);
+  document.getElementById("op").onchange = e => {
+    localStorage.setItem(opKey, e.target.value);
+    document.getElementById("ready-list").textContent = "Checking for ready bundles…";
+    refreshReady();
+  };
   document.getElementById("hide").onclick = () => { localStorage.setItem("sg_hide", hidden ? "0" : "1"); tailorView(); };
+  const sync = document.getElementById("sync");
+  if (sync) sync.onclick = flushQueue;
+  let submitting = false;
   const submit = async (code, how) => {
+    if (submitting || ME?.id !== worker) return;
     const op = document.getElementById("op").value;
     if (!op) return msg(m, "No operations yet. Ask the supervisor.", "err");
-    if (!navigator.onLine){ const qq = getQ(); qq.push({ code, op, how }); setQ(qq); return tailorView(); }
-    const { data, error } = await db.rpc("complete_bundle", { p_barcode: code, p_operation: op, p_how: how });
-    if (error){
-      if (/fetch|network/i.test(errText(error))){ const qq = getQ(); qq.push({ code, op, how }); setQ(qq); return tailorView(); }
-      return msg(m, errText(error), "err");
+    if (!navigator.onLine){ queueWork(code, op, how, worker); return tailorView(); }
+    submitting = true;
+    try {
+      const { data, error } = await completeWork(code, op, how, worker);
+      if (error){
+        if (/fetch|network/i.test(errText(error))){ queueWork(code, op, how, worker); return tailorView(); }
+        return msg(m, workflowError(error, "complete_bundle_for_worker"), "err");
+      }
+      if (ME?.id !== worker) return;
+      await tailorView();
+      if (ME?.id === worker) msg(document.getElementById("m"), `Done: ${data.bundle} · ${data.style || ""} ${data.size || ""} · ${data.qty} pcs · ${data.amount == null ? "rate pending" : "+" + rs(data.amount)}`, "ok");
+    } finally {
+      submitting = false;
     }
-    await tailorView();
-    msg(document.getElementById("m"), `Done: ${data.bundle} · ${data.style || ""} ${data.size || ""} · ${data.qty} pcs · ${data.amount == null ? "rate pending" : "+" + rs(data.amount)}`, "ok");
   };
   document.getElementById("scan").onclick = () => openScanner(c => submit(c, "scan"));
   document.getElementById("photo").onclick = () => readPhoto(c => submit(c, "photo"), t => msg(m, t, "err"));
   document.getElementById("typed").onclick = () => document.getElementById("typebox").classList.toggle("hide");
   document.getElementById("tgo").onclick = () => { const v = document.getElementById("tcode").value.trim(); if (v) submit(v, "typed"); };
+  document.getElementById("refresh-ready").onclick = refreshReady;
+  document.getElementById("ready-list").onclick = e => {
+    const code = e.target.closest("[data-ready-code]")?.dataset.readyCode;
+    if (code) submit(code, "typed");
+  };
+  refreshReady();
 }
 
 /* ---------- helper (view only, shifts come in a later version) ---------- */
@@ -261,15 +357,20 @@ const pane = html => document.getElementById("pane").innerHTML = html;
 
 /* scan bundles in */
 async function paneScanIn(){
-  const { data: styles } = await db.from("styles").select("id,style_no,colour").order("style_no");
+  const { data: styles, error: stylesError } = await db.from("styles").select("id,style_no,colour").order("style_no");
+  if (TAB !== "scanin" || !ME) return;
   const last = JSON.parse(localStorage.getItem("sg_last") || "{}");
+  const { data: configuredOps, error: lineError } = await db.from("operations").select("line");
+  if (TAB !== "scanin" || !ME) return;
+  const lines = [...new Set((configuredOps || []).map(o => Number(o.line)).filter(n => Number.isInteger(n) && n > 0))].sort((a,b) => a-b);
+  const lastLine = lines.includes(Number(last.line)) ? Number(last.line) : lines[0];
   pane(`<div class="card">
       <h2>Scan bundles in</h2>
       <label>Style<input id="sq" list="sl" placeholder="Type or pick style no." value="${esc(last.styleLabel || "")}"><datalist id="sl">${(styles||[]).map(s => `<option value="${esc(s.style_no)}${s.colour ? " · " + esc(s.colour) : ""}">`).join("")}</datalist></label>
       <div class="grid3">
         <label>Size<input id="sz" value="${esc(last.size || "")}" placeholder="M"></label>
         <label>Pieces<input id="qt" inputmode="numeric" value="${esc(last.qty || "")}"></label>
-        <label>Line<input id="ln" inputmode="numeric" value="${esc(last.line || "1")}"></label>
+        <label>Line<select id="ln">${lines.map(line => `<option value="${line}" ${line === lastLine ? "selected" : ""}>${line}</option>`).join("")}</select></label>
       </div>
       <label>Bundle no.<input id="bn" placeholder="from sticker, e.g. 308"></label>
       <button class="pri big" id="scan">Scan sticker barcode</button>
@@ -278,27 +379,49 @@ async function paneScanIn(){
       <div class="mut">Style, size, pieces and line stay filled for the next bundle. Change only what is different.</div>
     </div>`);
   const m = document.getElementById("m");
+  if (stylesError) msg(m, errText(stylesError), "err");
+  else if (lineError) msg(m, errText(lineError), "err");
+  else if (!lines.length) msg(m, "No configured lines. Add operations before receiving bundles.", "err");
   const findStyle = () => {
     const v = document.getElementById("sq").value; const k = styleKey(v.split("·")[0]);
     return (styles || []).find(s => styleKey(s.style_no) === k);
   };
+  let saving = false;
+  const buttons = ["scan", "photo", "manual"].map(id => document.getElementById(id));
+  if (lineError || !lines.length) buttons.forEach(b => b.disabled = true);
   const save = async (barcode, manual) => {
+    if (saving || !m.isConnected) return;
     const st = findStyle();
     if (!st) return msg(m, "Style not found. Add it first in the Styles tab.", "err");
-    const size = document.getElementById("sz").value.trim(), qty = parseInt(document.getElementById("qt").value, 10),
-          line = parseInt(document.getElementById("ln").value, 10) || 1, bn = document.getElementById("bn").value.trim();
-    if (!qty) return msg(m, "Type the pieces", "err");
+    const size = sizeKey(document.getElementById("sz").value);
+    const qty = wholeNumber(document.getElementById("qt").value);
+    const line = Number(document.getElementById("ln").value);
+    const numberInput = document.getElementById("bn");
+    const bn = numberInput.value.trim();
+    const styleLabel = document.getElementById("sq").value;
+    if (!size) return msg(m, "Choose a size for this bundle", "err");
+    if (!(qty > 0)) return msg(m, "Enter a positive whole number of pieces", "err");
+    if (!lines.includes(line)) return msg(m, "Choose a configured line", "err");
     if (manual && !bn) return msg(m, "Type the bundle no. for a bundle with no barcode", "err");
-    const row = { barcode, style_id: st.id, size, qty, line, bundle_no: bn || null, manual, created_by: ME.id };
-    const { error } = await db.from("bundles").insert(row);
-    if (error) return msg(m, /duplicate/i.test(errText(error)) ? "This bundle is already scanned in" : errText(error), "err");
-    localStorage.setItem("sg_last", JSON.stringify({ styleLabel: document.getElementById("sq").value, size, qty, line }));
-    document.getElementById("bn").value = "";
-    msg(m, `Saved: ${bn || barcode} · ${st.style_no} · ${size} · ${qty} pcs`, "ok");
+    saving = true;
+    buttons.forEach(button => button.disabled = true);
+    try {
+      const { error } = await db.rpc("receive_bundle", {
+        p_style: st.id, p_size: size, p_qty: qty, p_line: line,
+        p_bundle_no: bn || null, p_barcode: manual ? null : barcode
+      });
+      if (error) return msg(m, error.code === "23505" ? "This barcode is already scanned in" : workflowError(error, "receive_bundle"), "err");
+      localStorage.setItem("sg_last", JSON.stringify({ styleLabel, size, qty, line }));
+      if (numberInput.value.trim() === bn) numberInput.value = "";
+      msg(m, `Saved: ${bn || barcode} · ${st.style_no} · ${size} · ${qty} pcs`, "ok");
+    } finally {
+      saving = false;
+      buttons.forEach(button => button.disabled = false);
+    }
   };
   document.getElementById("scan").onclick = () => openScanner(c => save(c, false));
   document.getElementById("photo").onclick = () => readPhoto(c => save(c, false), t => msg(m, t, "err"));
-  document.getElementById("manual").onclick = () => save("M-" + Date.now(), true);
+  document.getElementById("manual").onclick = () => save(null, true);
 }
 
 /* today */
@@ -368,14 +491,24 @@ async function paneStyles(){
     db.from("style_sizes").select("id,style_id,size,qty").order("size"),
     db.rpc("style_size_progress")]);
   const n0 = v => Number(v || 0).toLocaleString("en-IN");
-  const P = {}; (prog || []).forEach(r => P[r.style_id + "|" + r.size] = r);
+  const P = new Map();
+  for (const r of prog || []) {
+    const size = sizeKey(r.size), key = r.style_id + "|" + size;
+    const progress = P.get(key) || { style_id: r.style_id, size, received: 0, finished: 0 };
+    progress.received += Number(r.received || 0);
+    progress.finished += Number(r.finished || 0);
+    P.set(key, progress);
+  }
   const sizeRows = sid => (sizes || []).filter(z => z.style_id === sid);
   const card = st => {
     const rows = sizeRows(st.id);
-    const extra = (prog || []).filter(r => r.style_id === st.id && !rows.some(z => z.size === r.size));
+    const extra = [...P.values()].filter(r => r.style_id === st.id && !rows.some(z => sizeKey(z.size) === r.size));
+    const countedSizes = new Set();
     let tO = 0, tI = 0, tD = 0;
-    const line = (size, qty, id) => { const r = P[st.id + "|" + size] || {}; const inn = Number(r.received || 0), done = Number(r.finished || 0);
-      tO += qty || 0; tI += inn; tD += done;
+    const line = (size, qty, id) => { const key = sizeKey(size); const r = P.get(st.id + "|" + key);
+      const inn = r?.received || 0, done = r?.finished || 0;
+      tO += qty || 0;
+      if (!countedSizes.has(key)) { tI += inn; tD += done; countedSizes.add(key); }
       return `<tr><td><b>${esc(size || "—")}</b></td><td>${qty != null ? n0(qty) : "—"}</td><td>${n0(inn)}</td><td>${n0(done)}</td><td>${qty != null ? n0(Math.max(qty - done, 0)) : "—"}</td>
         <td>${id ? `<button class="sm" data-ez="${id}" data-q="${qty}">Edit</button> <button class="sm danger" data-dz="${id}">✕</button>` : ""}</td></tr>`; };
     const body = rows.map(z => line(z.size, z.qty, z.id)).join("") + extra.map(r => line(r.size, null, null)).join("");
@@ -409,7 +542,7 @@ async function paneStyles(){
   document.querySelectorAll("[data-open]").forEach(b => b.onclick = () => { OPEN_STYLE = OPEN_STYLE === b.dataset.open ? null : b.dataset.open; paneStyles(); });
   const za = document.getElementById("za");
   if (za) za.onclick = async () => {
-    const zm = document.getElementById("zm"), size = document.getElementById("zs").value.trim(), qv = document.getElementById("zq").value.trim(), qty = parseInt(qv, 10);
+    const zm = document.getElementById("zm"), size = sizeKey(document.getElementById("zs").value), qty = wholeNumber(document.getElementById("zq").value);
     if (!size) return msg(zm, "Type the size", "err");
     if (!(qty >= 0)) return msg(zm, "Type the order pieces for this size", "err");
     const { error } = await db.from("style_sizes").insert({ style_id: OPEN_STYLE, size, qty });
@@ -418,7 +551,7 @@ async function paneStyles(){
   };
   document.querySelectorAll("[data-ez]").forEach(b => b.onclick = async () => {
     const v = prompt("New order pieces for this size", b.dataset.q); if (v === null) return;
-    const q = parseInt(v, 10); if (!(q >= 0)) return alert("Type a number");
+    const q = wholeNumber(v); if (!(q >= 0)) return alert("Enter a whole order quantity of zero or more");
     const { error } = await db.from("style_sizes").update({ qty: q }).eq("id", b.dataset.ez); if (error) alert(errText(error)); else paneStyles();
   });
   document.querySelectorAll("[data-dz]").forEach(b => b.onclick = async () => {
