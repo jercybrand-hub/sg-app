@@ -25,7 +25,9 @@ create table public.salary_adjustments (
  amount numeric(12,2) not null check(amount>0),
  note text not null check(btrim(note)<>''),
  recorded_by uuid not null references public.staff(id),
- created_at timestamptz not null default now()
+ created_at timestamptz not null default now(),
+ voided_at timestamptz,
+ voided_by uuid references public.staff(id)
 );
 create table public.salary_closures (
  staff_id uuid not null references public.staff(id),
@@ -127,7 +129,7 @@ create function public.weekly_salary_summary(p_week date) returns table(
  left join public.salary_closures c on c.staff_id=s.id and c.week_start=wk.w
  left join lateral (select sum(qty)::bigint qty,sum(qty*rate) amount,count(*) filter(where rate is null) pending from public.work where staff_id=s.id and s.role='tailor' and done_at >= (wk.w::timestamp at time zone 'Asia/Kolkata') and done_at < ((wk.w+7)::timestamp at time zone 'Asia/Kolkata')) p on true
  left join lateral (select sum(shift_count) n,sum(round(shift_count*rate,2)) amount,count(*) filter(where rate is null) pending from public.staff_shifts where staff_id=s.id and shift_date>=wk.w and shift_date<wk.w+7) h on true
- left join lateral (select sum(amount) filter(where kind in ('bonus','credit')) extra,sum(amount) filter(where kind='advance') adv,sum(amount) filter(where kind='deduction') ded from public.salary_adjustments where staff_id=s.id and week_start=wk.w) a on true
+ left join lateral (select sum(amount) filter(where kind in ('bonus','credit')) extra,sum(amount) filter(where kind='advance') adv,sum(amount) filter(where kind='deduction') ded from public.salary_adjustments where staff_id=s.id and week_start=wk.w and voided_at is null) a on true
  where s.role in ('tailor','helper','supervisor') and (public.my_role()='owner' or s.id=(public.me()).id)
  )
  select id,name,role,w,piece_qty,case when visible then piece_pay end,shift_count,case when visible then shift_pay end,
@@ -169,5 +171,66 @@ end $$;
 create trigger sg_closed_work_guard before insert or update or delete on public.work for each row execute function public.sg_guard_closed_work();
 revoke execute on function public.sg_week_start(date),public.set_staff_pay_settings(uuid,numeric,boolean,text,text),public.record_staff_shift(uuid,date,numeric),public.weekly_shift_counts(date),public.add_salary_adjustment(uuid,date,text,numeric,text),public.weekly_salary_summary(date),public.close_weekly_salary(uuid,date,text),public.sg_guard_closed_work() from public,anon,authenticated;
 grant execute on function public.sg_week_start(date),public.set_staff_pay_settings(uuid,numeric,boolean,text,text),public.record_staff_shift(uuid,date,numeric),public.weekly_shift_counts(date),public.add_salary_adjustment(uuid,date,text,numeric,text),public.weekly_salary_summary(date),public.close_weekly_salary(uuid,date,text) to authenticated;
+-- Admin-only internal bonus points; they do not alter payroll unless
+-- the owner separately records a monetary bonus adjustment.
+create table public.staff_bonus_points (
+ id uuid primary key default gen_random_uuid(),
+ staff_id uuid not null references public.staff(id),
+ points integer not null check(points<>0),
+ note text not null check(btrim(note)<>''),
+ recorded_by uuid not null references public.staff(id),
+ recorded_at timestamptz not null default now(),
+ voided_at timestamptz,
+ voided_by uuid references public.staff(id)
+);
+alter table public.staff_bonus_points enable row level security;
+create policy bonus_points_owner_read on public.staff_bonus_points for select to authenticated using(public.my_role()='owner');
+revoke all on public.staff_bonus_points from public,anon,authenticated;
+grant select on public.staff_bonus_points to authenticated;
+
+create function public.add_bonus_points(p_staff uuid,p_points integer,p_note text) returns void
+language plpgsql security definer set search_path=public,pg_temp as $$
+begin
+ if public.my_role() is distinct from 'owner' then raise exception 'Only the owner can record bonus points'; end if;
+ if p_points is null or p_points=0 or nullif(btrim(p_note),'') is null then raise exception 'Enter nonzero points and reason'; end if;
+ if not exists(select 1 from public.staff where id=p_staff and role in ('tailor','helper','supervisor')) then raise exception 'Staff not found'; end if;
+ insert into public.staff_bonus_points(staff_id,points,note,recorded_by) values(p_staff,p_points,btrim(p_note),(public.me()).id);
+end $$;
+
+create function public.void_bonus_points(p_id uuid) returns void
+language plpgsql security definer set search_path=public,pg_temp as $$
+begin
+ if public.my_role() is distinct from 'owner' then raise exception 'Only the owner can cancel points'; end if;
+ update public.staff_bonus_points set voided_at=now(),voided_by=(public.me()).id where id=p_id and voided_at is null;
+ if not found then raise exception 'Entry missing or already cancelled'; end if;
+end $$;
+
+create function public.void_salary_adjustment(p_id uuid) returns void
+language plpgsql security definer set search_path=public,pg_temp as $$
+declare a public.salary_adjustments;
+begin
+ if public.my_role() is distinct from 'owner' then raise exception 'Only the owner can cancel adjustments'; end if;
+ select * into a from public.salary_adjustments where id=p_id;
+ if not found then raise exception 'Adjustment not found'; end if;
+ perform 1 from public.staff where id=a.staff_id for no key update;
+ if exists(select 1 from public.salary_closures where staff_id=a.staff_id and week_start=a.week_start) then raise exception 'Salary week is closed; record a correction in an open week'; end if;
+ update public.salary_adjustments set voided_at=now(),voided_by=(public.me()).id where id=a.id and voided_at is null;
+ if not found then raise exception 'Adjustment already cancelled'; end if;
+ insert into public.activity_log(staff_id,action,detail) values((public.me()).id,'salary_adjustment_cancelled',jsonb_build_object('adjustment',a.id));
+end $$;
+
+create function public.create_staff_with_payment(p_name text,p_phone text,p_role text,p_upi text,p_payment_phone text) returns uuid
+language plpgsql security definer set search_path=public,pg_temp as $$
+declare person uuid;
+begin
+ if public.my_role() is distinct from 'owner' then raise exception 'Only the owner creates staff'; end if;
+ if nullif(btrim(p_name),'') is null or public.phone_key(p_phone) !~ '^[0-9]{10}$' or p_role not in ('tailor','helper','supervisor') then raise exception 'Enter a valid name, mobile and role'; end if;
+ insert into public.staff(name,phone,role) values(btrim(p_name),public.phone_key(p_phone),p_role) returning id into person;
+ perform public.set_staff_pay_settings(person,null,true,p_upi,p_payment_phone);
+ return person;
+end $$;
+revoke execute on function public.add_bonus_points(uuid,integer,text),public.void_bonus_points(uuid),public.void_salary_adjustment(uuid),public.create_staff_with_payment(text,text,text,text,text) from public,anon,authenticated;
+grant execute on function public.add_bonus_points(uuid,integer,text),public.void_bonus_points(uuid),public.void_salary_adjustment(uuid),public.create_staff_with_payment(text,text,text,text,text) to authenticated;
+
 notify pgrst,'reload schema';
 commit;
