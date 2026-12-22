@@ -8,7 +8,8 @@ create table public.staff_pay_settings (
  show_pay boolean not null default true,
  show_bonus_points boolean not null default false,
  upi_id text check(upi_id is null or upi_id ~ '^[A-Za-z0-9._-]+@[A-Za-z0-9._-]+$'),
- payment_phone text check(payment_phone is null or payment_phone ~ '^[0-9]{10}$')
+ payment_phone text check(payment_phone is null or payment_phone ~ '^[0-9]{10}$'),
+ whatsapp_phone text check(whatsapp_phone is null or whatsapp_phone ~ '^[0-9]{10}$')
 );
 create table public.staff_shifts (
  staff_id uuid not null references public.staff(id),
@@ -59,7 +60,7 @@ create policy salary_closures_owner on public.salary_closures for select to auth
 revoke all on public.staff_pay_settings,public.staff_shifts,public.salary_adjustments,public.salary_closures from public,anon,authenticated;
 grant select on public.staff_pay_settings,public.staff_shifts,public.salary_adjustments,public.salary_closures to authenticated;
 
-create function public.set_staff_pay_settings(p_staff uuid,p_rate numeric,p_show boolean,p_upi text,p_phone text) returns void
+create function public.set_staff_pay_settings(p_staff uuid,p_rate numeric,p_show boolean,p_upi text,p_phone text,p_whatsapp text default null) returns void
 language plpgsql security definer set search_path=public,pg_temp as $$
 begin
  if public.my_role() is distinct from 'owner' then raise exception 'Only the owner can set salary rates'; end if;
@@ -67,8 +68,9 @@ begin
  if p_rate<0 or p_show is null then raise exception 'Invalid pay settings'; end if;
  if nullif(btrim(p_upi),'') is not null and btrim(p_upi) !~ '^[A-Za-z0-9._-]+@[A-Za-z0-9._-]+$' then raise exception 'Enter a valid UPI ID'; end if;
  if nullif(btrim(p_phone),'') is not null and btrim(p_phone) !~ '^[0-9]{10}$' then raise exception 'Type a 10-digit payment mobile number'; end if;
- insert into public.staff_pay_settings(staff_id,shift_rate,show_pay,upi_id,payment_phone) values(p_staff,p_rate,p_show,nullif(btrim(p_upi),''),nullif(btrim(p_phone),''))
- on conflict(staff_id) do update set shift_rate=excluded.shift_rate,show_pay=excluded.show_pay,upi_id=excluded.upi_id,payment_phone=excluded.payment_phone;
+ if nullif(btrim(p_whatsapp),'') is not null and btrim(p_whatsapp) !~ '^[0-9]{10}$' then raise exception 'Type a 10-digit Indian WhatsApp number'; end if;
+ insert into public.staff_pay_settings(staff_id,shift_rate,show_pay,upi_id,payment_phone,whatsapp_phone) values(p_staff,p_rate,p_show,nullif(btrim(p_upi),''),nullif(btrim(p_phone),''),nullif(btrim(p_whatsapp),''))
+ on conflict(staff_id) do update set shift_rate=excluded.shift_rate,show_pay=excluded.show_pay,upi_id=excluded.upi_id,payment_phone=excluded.payment_phone,whatsapp_phone=excluded.whatsapp_phone;
  -- Fill only previously pending, still-open shift rates. Existing snapshots stay unchanged.
  if p_rate is not null then update public.staff_shifts sh set rate=p_rate where sh.staff_id=p_staff and sh.rate is null and not exists(select 1 from public.salary_closures c where c.staff_id=sh.staff_id and c.week_start=public.sg_week_start(sh.shift_date)); end if;
 end $$;
@@ -170,8 +172,8 @@ begin
  return new;
 end $$;
 create trigger sg_closed_work_guard before insert or update or delete on public.work for each row execute function public.sg_guard_closed_work();
-revoke execute on function public.sg_week_start(date),public.set_staff_pay_settings(uuid,numeric,boolean,text,text),public.record_staff_shift(uuid,date,numeric),public.weekly_shift_counts(date),public.add_salary_adjustment(uuid,date,text,numeric,text),public.weekly_salary_summary(date),public.close_weekly_salary(uuid,date,text),public.sg_guard_closed_work() from public,anon,authenticated;
-grant execute on function public.sg_week_start(date),public.set_staff_pay_settings(uuid,numeric,boolean,text,text),public.record_staff_shift(uuid,date,numeric),public.weekly_shift_counts(date),public.add_salary_adjustment(uuid,date,text,numeric,text),public.weekly_salary_summary(date),public.close_weekly_salary(uuid,date,text) to authenticated;
+revoke execute on function public.sg_week_start(date),public.set_staff_pay_settings(uuid,numeric,boolean,text,text,text),public.record_staff_shift(uuid,date,numeric),public.weekly_shift_counts(date),public.add_salary_adjustment(uuid,date,text,numeric,text),public.weekly_salary_summary(date),public.close_weekly_salary(uuid,date,text),public.sg_guard_closed_work() from public,anon,authenticated;
+grant execute on function public.sg_week_start(date),public.set_staff_pay_settings(uuid,numeric,boolean,text,text,text),public.record_staff_shift(uuid,date,numeric),public.weekly_shift_counts(date),public.add_salary_adjustment(uuid,date,text,numeric,text),public.weekly_salary_summary(date),public.close_weekly_salary(uuid,date,text) to authenticated;
 -- Admin-only internal bonus points; they do not alter payroll unless
 -- the owner separately records a monetary bonus adjustment.
 create table public.staff_bonus_points (
@@ -220,18 +222,18 @@ begin
  insert into public.activity_log(staff_id,action,detail) values((public.me()).id,'salary_adjustment_cancelled',jsonb_build_object('adjustment',a.id));
 end $$;
 
-create function public.create_staff_with_payment(p_name text,p_phone text,p_role text,p_upi text,p_payment_phone text) returns uuid
+create function public.create_staff_with_payment(p_name text,p_phone text,p_role text,p_upi text,p_payment_phone text,p_whatsapp text default null) returns uuid
 language plpgsql security definer set search_path=public,pg_temp as $$
 declare person uuid;
 begin
  if public.my_role() is distinct from 'owner' then raise exception 'Only the owner creates staff'; end if;
  if nullif(btrim(p_name),'') is null or public.phone_key(p_phone) !~ '^[0-9]{10}$' or p_role not in ('tailor','helper','supervisor') then raise exception 'Enter a valid name, mobile and role'; end if;
  insert into public.staff(name,phone,role) values(btrim(p_name),public.phone_key(p_phone),p_role) returning id into person;
- perform public.set_staff_pay_settings(person,null,true,p_upi,p_payment_phone);
+ perform public.set_staff_pay_settings(person,null,true,p_upi,p_payment_phone,p_whatsapp);
  return person;
 end $$;
-revoke execute on function public.add_bonus_points(uuid,integer,text),public.void_bonus_points(uuid),public.void_salary_adjustment(uuid),public.create_staff_with_payment(text,text,text,text,text) from public,anon,authenticated;
-grant execute on function public.add_bonus_points(uuid,integer,text),public.void_bonus_points(uuid),public.void_salary_adjustment(uuid),public.create_staff_with_payment(text,text,text,text,text) to authenticated;
+revoke execute on function public.add_bonus_points(uuid,integer,text),public.void_bonus_points(uuid),public.void_salary_adjustment(uuid),public.create_staff_with_payment(text,text,text,text,text,text) from public,anon,authenticated;
+grant execute on function public.add_bonus_points(uuid,integer,text),public.void_bonus_points(uuid),public.void_salary_adjustment(uuid),public.create_staff_with_payment(text,text,text,text,text,text) to authenticated;
 
 create function public.set_bonus_visibility(p_staff uuid,p_show boolean) returns void
 language plpgsql security definer set search_path=public,pg_temp as $$
