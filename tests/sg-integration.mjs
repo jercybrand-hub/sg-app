@@ -22,8 +22,11 @@ const reject=async (fn,re)=>{let err;try{await fn()}catch(e){err=e}assert(err,'e
 const owner='11111111-1111-4111-8111-111111111111',tail='22222222-2222-4222-8222-222222222222',sup='33333333-3333-4333-8333-333333333333',helper='44444444-4444-4444-8444-444444444444';
 await run("insert into auth.users values($1,'9000000000@saravana.app')",[owner]);
 await as(owner);
-const tailId=(await get("select create_staff_with_payment('TEST Tailor','9000000001','tailor','test@bank',null) id")).id;
+const tailId=(await get("select create_staff_with_payment('TEST Tailor','9000000001','tailor','test@bank',null,'9000000099') id")).id;
+assert.equal((await get("select whatsapp_phone from staff_pay_settings where staff_id=$1",[tailId])).whatsapp_phone,'9000000099');
+await reject(()=>run("select set_staff_pay_settings($1,null,true,null,null,'123')",[tailId]),/10-digit Indian WhatsApp/);
 const supId=(await get("select create_staff_with_payment('TEST Supervisor','9000000002','supervisor',null,null) id")).id;
+assert.equal((await get("select whatsapp_phone from staff_pay_settings where staff_id=$1",[supId])).whatsapp_phone,null);
 const helperId=(await get("select create_staff_with_payment('TEST Helper','9000000003','helper',null,null) id")).id;
 await db.exec('reset role');
 await run("insert into auth.users values($1,'9000000001@saravana.app'),($2,'9000000002@saravana.app'),($3,'9000000003@saravana.app')",[tail,sup,helper]);
@@ -66,6 +69,7 @@ const t=salary.find(x=>x.staff_id===tailId);assert.equal(Number(t.piece_pay),50)
 assert.equal(Number(salary.find(x=>x.staff_id===supId).shift_pay),400);
 assert.equal(Number(salary.find(x=>x.staff_id===helperId).shift_pay),300);
 await as(tail);
+assert.equal((await query("select * from staff_pay_settings")).length,0);
 assert.equal((await query("select * from weekly_salary_summary($1)",[day])).length,1);
 assert.equal((await query("select * from staff_bonus_points")).length,0);
 assert.equal((await get("select my_visible_bonus_points() p")).p,null);
@@ -90,4 +94,5 @@ await as(helper);assert.equal((await query("select * from staff_pay_settings")).
 assert.equal((await query("select * from salary_closures")).length,0);
 const own=(await query("select * from weekly_salary_summary($1)",[prev]))[0];assert.equal(own.closed,true);assert.equal(Number(own.net_pay),400);
 console.log('PASS paid salary closure, UPI snapshot, duplicate closure and closed-week shift protection, worker privacy');
+console.log('PASS optional distinct WhatsApp number, invalid phone rejected, no-number allowed, owner-only access');
 await db.close();
