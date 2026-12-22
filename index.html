@@ -50,7 +50,7 @@ table{width:100%;border-collapse:collapse;font-size:14px}td,th{padding:8px 6px;b
 .style-menu{position:relative;flex:none}.style-menu summary{list-style:none;border:1px solid #CBD5E1;border-radius:10px;width:34px;height:36px;display:grid;place-items:center;font-size:23px;cursor:pointer}.style-menu summary::-webkit-details-marker{display:none}.style-menu-list{position:absolute;right:0;top:40px;z-index:5;display:grid;gap:4px;padding:6px;background:white;border:1px solid #CBD5E1;border-radius:12px;box-shadow:0 4px 16px rgba(15,23,42,.12);min-width:140px}.style-menu-list button{text-align:left;white-space:nowrap}
 @media(max-width:400px){.wrap{padding:12px 10px 105px}.grid2>.card{padding:11px;gap:7px}.grid2>.card .num{font-size:clamp(18px,6vw,28px);overflow-wrap:anywhere}.grid2>.card h2{font-size:15px}}
 @media print{.bottom-nav,.style-menu{display:none!important}}
-</style>
+.main-kpis{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.main-kpis .card{padding:20px;min-height:168px}.main-kpis .num{font-size:clamp(24px,5.4vw,36px);overflow-wrap:anywhere}.profit-positive{background:#DCFCE7;color:#166534}.profit-negative{background:#FEE2E2;color:#B91C1C}.profit-positive .num,.profit-negative .num{font-size:clamp(26px,6vw,36px);overflow-wrap:anywhere}.menu-overlay{position:fixed;inset:0;background:#0F172A88;z-index:60}.side-menu{width:min(310px,86vw);height:100%;padding:16px;overflow-y:auto;background:#fff;display:flex;flex-direction:column;gap:8px;box-shadow:10px 0 25px #0F172A33}.side-menu button{text-align:left}.side-menu button.on{background:#EFF6FF;color:#1D4ED8;font-weight:700}@media(max-width:520px){.main-kpis{grid-template-columns:1fr}.main-kpis .card{min-height:0;padding:18px}}@media print{.menu-overlay,#menu-toggle{display:none!important}}</style>
 </head>
 <body>
 <div class="wrap" id="app"><div class="card"><h2>Loading…</h2></div></div>
@@ -156,7 +156,7 @@ async function boot(){
     return flushQueue();
   }
   if (ME.role === "helper") return helperView();
-  TAB = TAB || (ME.role === "owner" ? "today" : "scanin");
+  TAB = TAB || "today";
   bossView();
 }
 
@@ -402,21 +402,22 @@ async function bossView(){
  const activeRole=ME?.role,staff=ME?.id;
  if(activeRole==='supervisor'){const a=await db.rpc('my_supervisor_access');if(ME?.id!==staff)return;SG_ACCESS=a.error?{}:(a.data||{});}else SG_ACCESS={};
   const tabs = [["scanin","Scan bundles in"],["today","Dashboard"],["dc","DC"],["shifts","Shifts"],["analytics","Production"]];
-  if (ME.role === "owner") tabs.push(["staff","Staff"],["styles","Styles"],["rates","Rate groups"],["ops","Operations"],["billing","Earnings"],["salary","Salary"],["tailors","Tailors"],["helpers","Helpers"],["access","Access"],["rate-review","Rate approvals"]);
+  if (ME.role === "owner") tabs.push(["staff","Staff"],["styles","Styles"],["rates","Rate groups"],["ops","Operations"],["billing","Earnings"],["salary","Salary"],["tailors","Tailors"],["helpers","Helpers"],["access","Access"],["rate-review","Rate approvals"],["expenses","Other expenses"]);
   else {tabs.push(["styles","Styles"],["ops","Operations"],["tailors","Tailors"],["helpers","Helpers"]);if(SG_ACCESS.tailor_rate_proposal||SG_ACCESS.company_rate_proposal)tabs.push(["rates","Rate requests"]);}
   if(!tabs.some(t=>t[0]===TAB))TAB="today";
   const nav=[["today","Dashboard","⌂"],["styles","Styles","▤"],["tailors","Tailors","♙"],["helpers","Helpers","♧"],[ME.role==="owner"?"staff":"scanin",ME.role==="owner"?"Staff":"Intake","＋"]];
-  h(`${header(ME.role === "owner" ? "Owner" : "Supervisor")}
+  h(`<div class="row"><button class="sm" id="menu-toggle" aria-label="Open menu">☰</button>${header(ME.role === "owner" ? "Owner" : "Supervisor")}</div><div id="menu-overlay" class="menu-overlay hide"><nav class="side-menu" aria-label="Application menu"><div class="row"><h2>Saravana Garments</h2><button class="sm" id="menu-close" aria-label="Close menu">✕</button></div>${tabs.map(([k,l])=>`<button class="${TAB===k?"on":""}" data-t="${k}">${l}</button>`).join("")}</nav></div>
     <div class="tabs">${tabs.map(([k,l]) => `<button class="${TAB === k ? "on" : ""}" data-t="${k}">${l}</button>`).join("")}</div>
     <div id="pane"></div><nav class="bottom-nav" aria-label="Main navigation">${nav.map(([k,l,i])=>`<button class="${TAB===k?"on":""}" data-t="${k}" ${TAB===k?'aria-current="page"':""}><b aria-hidden="true">${i}</b>${l}</button>`).join("")}</nav>`);
   app.querySelectorAll("[data-t]").forEach(b => b.onclick = () => { TAB = b.dataset.t; bossView(); });
-  ({ scanin: paneScanIn, today: paneToday, staff: paneStaff, styles: paneStyles, rates: paneRates, ops: paneOps, dc: paneDC, billing: paneBilling, shifts: paneShiftsNew, salary: paneSalary, tailors:()=>paneRolePeople("tailor"), helpers:()=>paneRolePeople("helper"), access:paneAccess, "rate-review":paneRateProposals,analytics:paneAnalytics }[TAB] || paneToday)();
+ document.getElementById("menu-toggle").onclick=()=>document.getElementById("menu-overlay").classList.remove("hide");document.getElementById("menu-close").onclick=()=>document.getElementById("menu-overlay").classList.add("hide");document.getElementById("menu-overlay").onclick=e=>{if(e.target.id==="menu-overlay")e.target.classList.add("hide");};
+  ({ scanin: paneScanIn, today: paneToday, staff: paneStaff, styles: paneStyles, rates: paneRates, ops: paneOps, dc: paneDC, billing: paneBilling, shifts: paneShiftsNew, salary: paneSalary, tailors:()=>paneRolePeople("tailor"), helpers:()=>paneRolePeople("helper"), access:paneAccess, "rate-review":paneRateProposals,analytics:paneAnalytics,expenses:paneExpenses }[TAB] || paneToday)();
 }
 const pane = html => document.getElementById("pane").innerHTML = html;
 
 /* scan bundles in */
 async function paneScanIn(){
-  const { data: styles, error: stylesError } = await db.from("styles").select("id,style_no,colour").order("style_no");
+  const { data: styles, error: stylesError } = await sgFetchAll(()=>db.from("styles").select("id,style_no,colour").eq("active",true).order("style_no").order("id"));
   if (TAB !== "scanin" || !ME) return;
   const last = JSON.parse(localStorage.getItem("sg_last") || "{}");
   const { data: configuredOps, error: lineError } = await db.from("operations").select("line");
@@ -528,7 +529,7 @@ async function paneDC(){
   updateOps();await reloadReady();
 }
 async function paneBilling(){
-  const data=await db.from("delivery_challan_bills").select("dc_id,company_rate,qty,amount,cgst,sgst,gross_value,delivery_challans(dc_no,style_no,colour,output_date)").order("dc_id");
+  const data=await sgFetchAll(()=>db.from("delivery_challan_bills").select("dc_id,company_rate,qty,amount,cgst,sgst,gross_value,delivery_challans(dc_no,style_no,colour,output_date)").order("dc_id"));
   if(TAB!=="billing"||ME?.role!=="owner")return;
   if(data.error){pane(`<div class="card msg err">${esc(errText(data.error))}</div>`);return;}
   const rows=data.data||[],asDay=d=>new Date(d+"T00:00:00+05:30").toISOString().slice(0,10);
@@ -555,6 +556,29 @@ function sgPayLink(upi,name,amount,method){
 function sgDashboardTotals(bills,salary){
  const sum=(arr,get)=>arr.reduce((a,r)=>a+Number(get(r)||0),0);
  return {revenue:sum(bills,r=>r.amount),gross:sum(bills,r=>r.gross_value),gst:sum(bills,r=>Number(r.cgst||0)+Number(r.sgst||0)),salary:sum(salary,r=>Number(r.piece_pay||0)+Number(r.shift_pay||0)+Number(r.extra_pay||0)-Number(r.deduction||0)),balance:sum(salary,r=>r.closed?0:Math.max(0,Number(r.net_pay||0))),paid:sum(salary,r=>r.closed?Number(r.net_pay||0):0),advance:sum(salary,r=>r.advance),pending:bills.some(r=>r.company_rate==null)||salary.some(r=>Number(r.pending_count)>0)};
+}
+async function sgFetchAll(make){
+ const out=[];for(let start=0;;start+=500){const result=await make().range(start,start+499);if(result.error)return {data:null,error:result.error};const part=result.data||[];out.push(...part);if(part.length<500)return {data:out,error:null};}
+}
+function sgMoney(v){return Number(v||0).toLocaleString("en-IN",{style:"currency",currency:"INR",minimumFractionDigits:2,maximumFractionDigits:2});}
+async function sgPeriodCard(){
+ const op=await db.from("operations").select("line").order("line");if(op.error)return `<div class="card msg err">${esc(errText(op.error))}</div>`;const lines=[...new Set((op.data||[]).map(x=>Number(x.line)).filter(x=>x>0))];return `<div class="card"><h2>Production graph</h2><div class="grid2"><label>Period<select id="period-mode"><option value="week">This week</option><option value="month">Last 30 days</option><option value="year">Last 12 months</option></select></label><label>Line<select id="period-line"><option value="">All lines</option>${lines.map(x=>`<option value="${x}">Line ${x}</option>`).join("")}</select></label></div><div id="period-data" class="mut">Loading actual records…</div><div class="row"><button class="sm" data-open-board="analytics">Hourly / Stock details</button><button class="sm" data-open-board="styles">Style details</button></div></div>`;
+}
+function sgBindPeriod(){
+ const mode=document.getElementById("period-mode"),line=document.getElementById("period-line"),area=document.getElementById("period-data");if(!mode||!line||!area)return;
+ const render=async()=>{const m=mode.value,l=line.value,today=sgIndiaDate(),from=m==="week"?sgWeek(today):sgAddDays(today,m==="month"?-29:-364),bucket=m==="year"?"month":"day";area.textContent="Loading actual records…";const {data,error}=await db.rpc("production_period_graph",{p_from:from,p_to:today,p_bucket:bucket,p_line:l?Number(l):null});if(!area.isConnected||mode.value!==m||line.value!==l)return;if(error){area.textContent=errText(error);return;}const rows=data||[],max=Math.max(1,...rows.flatMap(x=>[Number(x.operation_pieces),Number(x.dc_pieces)])),ops=rows.reduce((a,x)=>a+Number(x.operation_pieces),0),dc=rows.reduce((a,x)=>a+Number(x.dc_pieces),0);
+ area.innerHTML=`<div class="mut">${from} to ${today}</div><div class="grid2"><div><b>${ops.toLocaleString("en-IN")}</b><br>Operation pieces</div><div><b>${dc.toLocaleString("en-IN")}</b><br>DC output pieces</div></div>${rows.map(x=>`<div style="margin-top:12px"><b>${esc(x.bucket)}</b><div class="row"><span>Work</span><div style="height:10px;flex:1;background:#E2E8F0;border-radius:6px"><div style="height:10px;background:#2563EB;border-radius:6px;width:${100*Number(x.operation_pieces)/max}%"></div></div><strong>${x.operation_pieces}</strong></div><div class="row"><span>DC</span><div style="height:10px;flex:1;background:#E2E8F0;border-radius:6px"><div style="height:10px;background:#16A34A;border-radius:6px;width:${100*Number(x.dc_pieces)/max}%"></div></div><strong>${x.dc_pieces}</strong></div></div>`).join("")||'<div class="mut">No production records in this period.</div>'}`;};mode.onchange=render;line.onchange=render;render();
+}
+async function paneExpenses(){
+ const w=sgWeek(),end=sgAddDays(w,6),res=await sgFetchAll(()=>db.from("operating_expenses").select("*").gte("expense_date",w).lte("expense_date",end).order("expense_date",{ascending:false}).order("id"));if(TAB!=="expenses"||ME?.role!=="owner")return;if(res.error){pane(`<div class="card msg err">${esc(errText(res.error))}</div>`);return;}
+ pane(`<div class="card"><h2>Other operating expenses</h2><div class="mut">Record actual costs only. Do not include salary again or GST withheld.</div><label>Date<input id="exdate" type="date" value="${sgIndiaDate()}"></label><label>Expense<input id="extitle" placeholder="e.g. Electricity"></label><label>Amount ₹<input id="examt" type="number" min="0.01" step="0.01"></label><label>Note<input id="exnote"></label><button class="pri" id="exadd">Add expense</button><div id="exmsg" class="hide"></div></div><div class="card"><h2>This week</h2>${(res.data||[]).map(x=>`<div class="item"><div><b>${esc(x.title)}</b><div class="mut">${esc(x.expense_date)} · ${esc(x.note||"")}${x.voided_at?" · Cancelled":""}</div></div><strong>${sgMoney(x.amount)}</strong>${x.voided_at?"":`<button class="sm danger" data-ex-void="${esc(x.id)}">Cancel</button>`}</div>`).join("")||'<div class="mut">No other costs recorded this week.</div>'}</div>`);
+ const el=id=>document.getElementById(id);el("exadd").onclick=async()=>{const b=el("exadd");b.disabled=true;const {error}=await db.rpc("add_operating_expense",{p_date:el("exdate").value,p_title:el("extitle").value,p_amount:Number(el("examt").value),p_note:el("exnote").value});if(error){msg(el("exmsg"),errText(error),"err");b.disabled=false;}else paneExpenses();};document.querySelectorAll("[data-ex-void]").forEach(b=>b.onclick=async()=>{if(!confirm("Cancel this expense? History will remain."))return;const {error}=await db.rpc("void_operating_expense",{p_id:b.dataset.exVoid});if(error)alert(errText(error));else paneExpenses();});
+}
+async function sgOwnerOverviewExact(){
+ const week=sgWeek(),end=sgAddDays(week,6),{data:t,error}=await db.rpc("owner_week_totals",{p_week:week});
+ if(error||!t)return `<div class="card msg warn">Weekly totals unavailable: ${esc(error?errText(error):"No access")}</div>`;
+ const m=Number(t.margin_recorded);
+ return `<div class="mut">This week · ${week} to ${end}</div><div class="main-kpis"><div class="card blue"><h2>Earnings</h2><div class="num">${sgMoney(t.gross)}</div><div>Company bill before GST ${sgMoney(t.revenue)}</div><div>GST ${sgMoney(t.gst)} · DC ${t.dc_qty} pcs</div><button class="sm" data-open-board="billing">Open Earnings</button></div><div class="card dark"><h2>This Week Salary</h2><div class="num">${sgMoney(t.salary_cost)}</div><div>Balance to pay <b style="color:#86EFAC">${sgMoney(t.salary_balance)}</b></div><div>Paid ${sgMoney(t.paid)} · Advance ${sgMoney(t.advance)}</div><div>Deductions ${sgMoney(t.deductions)}</div><button class="sm" data-open-board="salary">Open Salary</button></div></div><div class="card ${m>=0?"profit-positive":"profit-negative"}"><h2>This Week Profit / Loss</h2><div class="num">${sgMoney(m)}</div><div>Revenue ${sgMoney(t.revenue)} − salary cost ${sgMoney(t.salary_cost)} − other recorded expenses ${sgMoney(t.other_expenses)}</div><div class="mut">Profit after recorded costs only. GST, advances and employee deductions are not earnings.${Number(t.pending_rates)?" Rates or shift approvals pending: figures provisional.":""}</div><button class="sm" data-open-board="expenses">Other expenses</button></div>`;
 }
 async function sgOwnerOverview(){
  const week=sgWeek(),end=sgAddDays(week,6);
@@ -615,29 +639,27 @@ async function sgMySalaryCard(){
 let salaryUIWeek="";
 /* today */
 async function paneToday(){
-  const overview=ME.role==="owner"?await sgOwnerOverview():await sgSupervisorOverview();
+  const overview=ME.role==="owner"?await sgOwnerOverviewExact():await sgSupervisorOverview();
+  const periodCard=await sgPeriodCard();
   const showWage=ME.role==="owner"||SG_ACCESS.salary_view;
   const styleOverview=await sgDashboardStyles();
   if(TAB!=="today"||!ME)return;
-  const { data,error:entriesError } = await db.rpc("production_entries",{p_day:sgIndiaDate()});
+  const [entries,totals]=await Promise.all([sgFetchAll(()=>db.rpc("production_entries",{p_day:sgIndiaDate()})),db.rpc("production_day_totals",{p_day:sgIndiaDate()})]);const {data,error:entriesError}=entries;
   if(TAB!=="today"||!ME)return;
-  if(entriesError){pane(`<div class="card msg err">${esc(errText(entriesError))}</div>`);return;}
-  const rows = data || [];
-  const byStaff = {};
-  rows.forEach(r => { const n = r.staff?.name || "?"; byStaff[n] = byStaff[n] || { pcs: 0, amt: 0 }; byStaff[n].pcs += r.qty; byStaff[n].amt += r.rate == null ? 0 : r.rate * r.qty; });
-  const wages = Object.values(byStaff).reduce((a, x) => a + x.amt, 0);
-  const pending = rows.filter(r => r.rate == null).length;
+  if(entriesError||totals.error){pane(`<div class="card msg err">${esc(errText(entriesError||totals.error))}</div>`);return;}
+  const rows=data||[],actual=totals.data||{},byStaff=actual.staff||[],wages=Number(actual.wages||0),pending=Number(actual.pending||0);
   pane(`${overview}<div class="grid2">
-      <div class="card dark"><span style="color:#CBD5E1;font-size:13px">${showWage?"Tailor wages today":"Operation pieces today"}</span><div class="num">${showWage?rs(wages):rows.reduce((a,x)=>a+Number(x.qty),0)}</div></div>
-      <div class="card"><span class="mut">Entries today</span><div class="num">${rows.length}</div>${showWage&&pending ? `<span class="pill" style="background:#FEF3C7;color:#92400E">${pending} waiting for rate</span>` : ""}</div>
+      <div class="card dark"><span style="color:#CBD5E1;font-size:13px">${showWage?"Tailor wages today":"Operation pieces today"}</span><div class="num">${showWage?sgMoney(wages):Number(actual.operation_pieces||0)}</div></div>
+      <div class="card"><span class="mut">Entries today</span><div class="num">${Number(actual.entries||0)}</div>${showWage&&pending ? `<span class="pill" style="background:#FEF3C7;color:#92400E">${pending} waiting for rate</span>` : ""}</div>
     </div>
-    <button class="pri" data-open-board="analytics">View line / hourly production & stock</button>${styleOverview}<div class="card"><h2>By tailor</h2>
-      ${Object.keys(byStaff).length ? `<table><tr><th>Name</th><th>Pieces</th>${showWage?"<th>Amount</th>":""}</tr>${Object.entries(byStaff).map(([n,x]) => `<tr><td>${esc(n)}</td><td>${x.pcs}</td>${showWage?`<td>${rs(x.amt)}</td>`:""}</tr>`).join("")}</table>` : `<div class="mut">No work yet today</div>`}
+    ${periodCard}${styleOverview}<div class="card"><h2>By tailor</h2>
+      ${byStaff.length ? `<table><tr><th>Name</th><th>Pieces</th>${showWage?"<th>Amount</th>":""}</tr>${byStaff.map(x => `<tr><td>${esc(x.name)}</td><td>${x.pieces}</td>${showWage?`<td>${x.wages==null?"Rate pending":sgMoney(x.wages)}</td>`:""}</tr>`).join("")}</table>` : `<div class="mut">No work yet today</div>`}
     </div>
-    <div class="card"><h2>Latest entries</h2>
-      ${rows.slice(0, 40).map(r => `<div class="item"><div><div>${esc(r.staff?.name)} · ${esc(r.operations?.name)}</div><div class="mut">${esc(r.bundles?.bundle_no || r.bundles?.barcode)} · ${esc(r.bundles?.styles?.style_no)} · ${r.qty} pcs · ${r.how}${r.how !== "scan" ? " ⚑" : ""}</div></div><button class="sm danger" data-u="${r.id}">Undo</button></div>`).join("") || `<div class="mut">—</div>`}
-    </div>`);
+    <details class="card"><summary>All entries today (${rows.length})</summary>
+      ${rows.map(r => `<div class="item"><div><div>${esc(r.staff?.name)} · ${esc(r.operations?.name)}</div><div class="mut">${esc(r.bundles?.bundle_no || r.bundles?.barcode)} · ${esc(r.bundles?.styles?.style_no)} · ${r.qty} pcs · ${r.how}${r.how !== "scan" ? " ⚑" : ""}</div></div><button class="sm danger" data-u="${r.id}">Undo</button></div>`).join("") || `<div class="mut">—</div>`}
+    </details>`);
   document.querySelectorAll("[data-open-board]").forEach(b=>b.onclick=()=>{TAB=b.dataset.openBoard;bossView();});
+  sgBindPeriod();
   document.querySelectorAll("[data-dashboard-style]").forEach(b=>b.onclick=()=>{OPEN_STYLE=b.dataset.dashboardStyle;STYLE_MODE=b.dataset.styleMode;TAB="styles";bossView();});
   document.querySelectorAll("[data-u]").forEach(b => b.onclick = async () => {
     if (!confirm("Remove this entry? It will be logged.")) return;
@@ -681,10 +703,10 @@ async function paneStaff(){
 let OPEN_STYLE = null, STYLE_MODE="sizes";
 async function paneStyles(){
   const [{ data: styles }, { data: groups }, { data: sizes }, { data: prog }] = await Promise.all([
-    db.from("styles").select("id,style_no,colour,group_id").order("style_no"),
+    sgFetchAll(()=>db.from("styles").select("id,style_no,colour,group_id,active").order("style_no").order("id")),
     db.rpc("rate_group_choices"),
-    db.from("style_sizes").select("id,style_id,size,qty").order("size"),
-    db.rpc("style_size_progress")]);
+    sgFetchAll(()=>db.from("style_sizes").select("id,style_id,size,qty").order("size").order("id")),
+    sgFetchAll(()=>db.rpc("style_size_progress"))]);
   const lineResult=OPEN_STYLE&&STYLE_MODE==="lines"?await db.rpc("style_line_progress",{p_style:OPEN_STYLE}):{data:[]};
   if(TAB!=="styles"||!ME)return;
   const n0 = v => Number(v || 0).toLocaleString("en-IN");
@@ -711,9 +733,9 @@ async function paneStyles(){
     const body = rows.map(z => line(z.size, z.qty, z.id)).join("") + extra.map(r => line(r.size, null, null)).join("");
     const open = OPEN_STYLE === st.id;
     return `<div class="card" style="gap:8px">
-      <div class="row" style="align-items:flex-start"><div><div style="font-weight:700">${esc(st.style_no)}</div><div class="mut">${esc(st.colour || "")}</div>
+      <div class="row" style="align-items:flex-start"><div><div style="font-weight:700">${esc(st.style_no)}</div><div class="mut">${esc(st.colour || "")}${st.active===false?" · Archived":""}</div>
         <div class="mut">Order ${n0(tO)} · In ${n0(tI)} · Done ${n0(tD)} · <b>Balance ${n0(Math.max(tO - tD, 0))}</b></div></div>
-        <div class="row"><button class="sm" data-open="${st.id}">${open ? "Close" : "Sizes"}</button>${styleMenu(st.id)}</div></div>
+        <div class="row"><button class="sm" data-open="${st.id}">${open ? "Close" : "Sizes"}</button>${styleMenu(st.id)}${ME.role==="owner"?`<button class="sm" data-style-active="${esc(st.id)}" data-enable="${st.active===false?"yes":"no"}">${st.active===false?"Restore":"Archive"}</button>`:""}</div></div>
       <label>Rate group<select data-s="${st.id}"><option value="">— rate not given yet —</option>${(groups||[]).map(g => `<option value="${g.id}" ${g.id === st.group_id ? "selected" : ""}>${esc(g.name)}</option>`).join("")}</select></label>
       ${open&&STYLE_MODE==="details"?`<div class="card" style="background:#F1F5F9"><h2>Style details</h2><div>Style Number: <b>${esc(st.style_no)}</b></div><div>Colour: <b>${esc(st.colour||"—")}</b></div><div>Order pieces: ${rows.length?n0(tO):"Not set"} · Received: ${n0(tI)} · Finished: ${n0(tD)}</div><div>Balance: ${rows.length?n0(Math.max(tO-tD,0)):"—"}</div><button class="sm" data-style-action="${esc(st.id)}" data-style-mode="sizes">Order sizes</button><button class="sm" data-style-action="${esc(st.id)}" data-style-mode="lines">Order line</button></div>`:""}
       ${open&&STYLE_MODE==="lines"?`<div class="card"><h2>Order line</h2>${lineResult.error?`<div class="msg err">${esc(errText(lineResult.error))}</div>`:`<div style="overflow-x:auto"><table><tr><th>Line</th><th>Received</th><th>Finished</th><th>DC pcs</th><th>Output</th></tr>${(lineResult.data||[]).map(l=>`<tr><td>${l.line}</td><td>${n0(l.received)}</td><td>${n0(l.finished)}</td><td>${n0(l.dc_pieces)}</td><td>${esc(l.output_operation||"Not set")}</td></tr>`).join("")||'<tr><td colspan="5">No configured lines.</td></tr>'}</table></div>`}</div>`:""}
@@ -739,6 +761,7 @@ async function paneStyles(){
     OPEN_STYLE = data.id; STYLE_MODE="sizes"; paneStyles();
   };
   document.querySelectorAll("[data-open]").forEach(b => b.onclick = () => { OPEN_STYLE = OPEN_STYLE === b.dataset.open ? null : b.dataset.open; STYLE_MODE="sizes"; paneStyles(); });
+  document.querySelectorAll("[data-style-active]").forEach(b=>b.onclick=async()=>{const active=b.dataset.enable==="yes";if(!confirm(active?"Restore this style?":"Archive this style? Existing records remain and new intake stops."))return;const {error}=await db.rpc("set_style_active",{p_style:b.dataset.styleActive,p_active:active});if(error)alert(errText(error));else paneStyles();});
   document.querySelectorAll("[data-style-action]").forEach(b=>b.onclick=()=>{OPEN_STYLE=b.dataset.styleAction;STYLE_MODE=b.dataset.styleMode;paneStyles();});
   const za = document.getElementById("za");
   if (za) za.onclick = async () => {
