@@ -11,6 +11,8 @@ create table public.delivery_challans (
   dc_no text not null check (btrim(dc_no) <> ''),
   dc_key text not null unique,
   style_id uuid not null references public.styles(id),
+  style_no text not null,
+  colour text,
   created_by uuid not null references public.staff(id),
   output_date date not null default (now() at time zone 'Asia/Kolkata')::date,
   created_at timestamptz not null default now()
@@ -26,7 +28,10 @@ create table public.delivery_challan_bills (
   dc_id uuid primary key references public.delivery_challans(id),
   company_rate numeric(10,2) check(company_rate >= 0),
   qty integer not null check(qty > 0),
-  amount numeric(16,2) generated always as (company_rate * qty) stored
+  amount numeric(16,2) generated always as (company_rate * qty) stored,
+  cgst numeric(16,2) generated always as (round(company_rate * qty * 0.025,2)) stored,
+  sgst numeric(16,2) generated always as (round(company_rate * qty * 0.025,2)) stored,
+  gross_value numeric(16,2) generated always as (company_rate * qty + 2 * round(company_rate * qty * 0.025,2)) stored
 );
 alter table public.style_output_points enable row level security;
 alter table public.delivery_challans enable row level security;
@@ -77,8 +82,8 @@ begin
  perform 1 from public.styles where id=p_style for no key update;
  if not found then raise exception 'Style not found'; end if;
  select rg.company_rate into r from public.styles s left join public.rate_groups rg on rg.id=s.group_id where s.id=p_style;
- insert into public.delivery_challans(dc_no,dc_key,style_id,created_by)
- values(btrim(p_dc_no),upper(btrim(p_dc_no)),p_style,(public.me()).id) returning id into d;
+ insert into public.delivery_challans(dc_no,dc_key,style_id,style_no,colour,created_by)
+ select btrim(p_dc_no),upper(btrim(p_dc_no)),s.id,s.style_no,s.colour,(public.me()).id from public.styles s where s.id=p_style returning id into d;
  for b in select * from public.bundles where id=any(p_bundles) order by id for no key update loop
    if b.style_id<>p_style then raise exception 'Selected bundle belongs to a different style'; end if;
    select sp.operation_id into point from public.style_output_points sp join public.operations op on op.id=sp.operation_id and op.line=b.line where sp.style_id=p_style and sp.line=b.line;
