@@ -1,12 +1,12 @@
 begin;
 alter table public.staff_pay_settings add column advance_enabled boolean not null default false;
 create function public.set_advance_permission(p_staff uuid,p_enabled boolean) returns void
-language plpgsql security definer set search_path=public,pg_temp as $
+language plpgsql security definer set search_path=public,pg_temp as $$
 begin if public.my_role() is distinct from 'owner' or p_enabled is null then raise exception 'Only owner changes advance access';end if;
  if not exists(select 1 from public.staff where id=p_staff and role in ('tailor','helper','supervisor')) then raise exception 'Choose staff';end if;
  insert into public.staff_pay_settings(staff_id,advance_enabled) values(p_staff,p_enabled) on conflict(staff_id) do update set advance_enabled=excluded.advance_enabled;
-end $;
-create function public.my_advance_enabled() returns boolean language sql stable security definer set search_path=public,pg_temp as $ select coalesce((select advance_enabled from public.staff_pay_settings where staff_id=(public.me()).id),false) $;
+end $$;
+create function public.my_advance_enabled() returns boolean language sql stable security definer set search_path=public,pg_temp as $$ select coalesce((select advance_enabled from public.staff_pay_settings where staff_id=(public.me()).id),false) $$;
 revoke execute on function public.set_advance_permission(uuid,boolean),public.my_advance_enabled() from public,anon,authenticated;
 grant execute on function public.set_advance_permission(uuid,boolean),public.my_advance_enabled() to authenticated;
 
