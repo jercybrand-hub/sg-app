@@ -1,6 +1,7 @@
 -- Saravana Garments production app · database setup (version 1)
 -- Paste this whole file into Supabase > SQL Editor > New query, then press Run.
 -- Before running: change the owner's phone number and name in the last section.
+-- After a fresh setup, apply the SQL files in supabase/migrations in order.
 
 create extension if not exists pgcrypto;
 
