@@ -436,9 +436,9 @@ async function paneShiftsNew(){
 async function bossView(){
  const activeRole=ME?.role,staff=ME?.id;
  if(activeRole==='supervisor'){const a=await db.rpc('my_supervisor_access');if(ME?.id!==staff)return;SG_ACCESS=a.error?{}:(a.data||{});}else SG_ACCESS={};
-  const tabs = [["scanin","Scan bundles in"],["today","Dashboard"],["dc","DC"],["shifts","Shifts"],["analytics","Production"]];
-  if (ME.role === "owner") tabs.push(["staff","Staff"],["styles","Styles"],["rates","Rate groups"],["ops","Operations"],["billing","Earnings"],["salary","Salary"],["tailors","Tailors"],["helpers","Helpers"],["supervisors","Supervisors"],["access","Access"],["rate-review","Rate approvals"],["expenses","Other expenses"],["advances","Advance requests"],["rework","Rework"]);
-  else {tabs.push(["styles","Styles"],["ops","Operations"],["tailors","Tailors"],["helpers","Helpers"]);if(SG_ACCESS.tailor_rate_proposal||SG_ACCESS.company_rate_proposal)tabs.push(["rates","Rate requests"]);if(SG_ACCESS.rework_allowed)tabs.push(["rework","Rework"]);if(SG_ACCESS.earnings_view)tabs.push(["billing","Company bills"]);}
+  const tabs = [["scanin","Scan bundles in"],["today","Dashboard"],["dc","DC"],["shifts","Shifts"],["analytics","Production"],["pass-bill","Company bill entry"]];
+  if (ME.role === "owner") tabs.push(["staff","Staff"],["styles","Styles"],["rates","Rate groups"],["ops","Operations"],["billing","Actual earnings"],["salary","Salary"],["tailors","Tailors"],["helpers","Helpers"],["supervisors","Supervisors"],["access","Access"],["rate-review","Rate approvals"],["expenses","Other expenses"],["advances","Advance requests"],["rework","Rework"]);
+  else {tabs.push(["styles","Styles"],["ops","Operations"],["tailors","Tailors"],["helpers","Helpers"]);if(SG_ACCESS.tailor_rate_proposal||SG_ACCESS.company_rate_proposal)tabs.push(["rates","Rate requests"]);if(SG_ACCESS.rework_allowed)tabs.push(["rework","Rework"]);if(SG_ACCESS.earnings_view)tabs.push(["billing","Actual earnings"]);}
   if(!tabs.some(t=>t[0]===TAB))TAB="today";
   const nav=[["today","Dashboard","⌂"],["styles","Styles","▤"],["tailors","Tailors","♙"],["helpers","Helpers","♧"],[ME.role==="owner"?"supervisors":"scanin",ME.role==="owner"?"Supervisors":"Intake","＋"]];
   h(`<div class="row"><button class="sm" id="menu-toggle" aria-label="Open menu">☰</button>${header(ME.role === "owner" ? "Owner" : "Supervisor")}</div><div id="menu-overlay" class="menu-overlay hide"><nav class="side-menu" aria-label="Application menu"><div class="row"><h2>Saravana Garments</h2><button class="sm" id="menu-close" aria-label="Close menu">✕</button></div>${tabs.map(([k,l])=>`<button class="${TAB===k?"on":""}" data-t="${k}">${l}</button>`).join("")}</nav></div>
@@ -446,13 +446,13 @@ async function bossView(){
     <div id="pane"></div><nav class="bottom-nav" aria-label="Main navigation">${nav.map(([k,l,i])=>`<button class="${TAB===k?"on":""}" data-t="${k}" ${TAB===k?'aria-current="page"':""}><b aria-hidden="true">${i}</b>${l}</button>`).join("")}</nav>`);
   app.querySelectorAll("[data-t]").forEach(b => b.onclick = () => { TAB = b.dataset.t; bossView(); });
  document.getElementById("menu-toggle").onclick=()=>document.getElementById("menu-overlay").classList.remove("hide");document.getElementById("menu-close").onclick=()=>document.getElementById("menu-overlay").classList.add("hide");document.getElementById("menu-overlay").onclick=e=>{if(e.target.id==="menu-overlay")e.target.classList.add("hide");};
-  ({ scanin: paneScanIn, today: paneToday, staff: paneStaff, styles: paneStyles, rates: paneRates, ops: paneOps, dc: paneDC, billing: paneBilling, shifts: paneShiftsNew, salary: paneSalary, tailors:()=>paneRolePeople("tailor"), helpers:()=>paneRolePeople("helper"), supervisors:()=>paneRolePeople("supervisor"), access:paneAccess, "rate-review":paneRateProposals,analytics:paneAnalytics,expenses:paneExpenses,advances:paneAdvanceInbox,rework:paneRework }[TAB] || paneToday)();
+  ({ scanin: paneScanIn, today: paneToday, staff: paneStaff, styles: paneStyles, rates: paneRates, ops: paneOps, dc: paneDC, billing: paneActualEarnings, "pass-bill":panePassBilling, shifts: paneShiftsNew, salary: paneSalary, tailors:()=>paneRolePeople("tailor"), helpers:()=>paneRolePeople("helper"), supervisors:()=>paneRolePeople("supervisor"), access:paneAccess, "rate-review":paneRateProposals,analytics:paneAnalytics,expenses:paneExpenses,advances:paneAdvanceInbox,rework:paneRework }[TAB] || paneToday)();
 }
 const pane = html => document.getElementById("pane").innerHTML = html;
 
 /* scan bundles in */
 async function paneScanIn(){
-  const { data: styles, error: stylesError } = await sgFetchAll(()=>db.from("styles").select("id,style_no,colour").eq("active",true).order("style_no").order("id"));
+  const { data: styles, error: stylesError } = await sgFetchAll(()=>db.from("styles").select("id,style_no,colour,buyer_name").eq("active",true).order("style_no").order("id"));
   if (TAB !== "scanin" || !ME) return;
   const last = JSON.parse(localStorage.getItem("sg_last") || "{}");
   const { data: configuredOps, error: lineError } = await db.from("operations").select("line");
@@ -460,20 +460,20 @@ async function paneScanIn(){
   const lines = [...new Set((configuredOps || []).map(o => Number(o.line)).filter(n => Number.isInteger(n) && n > 0))].sort((a,b) => a-b);
   const lastLine = lines.includes(Number(last.line)) ? Number(last.line) : lines[0];
   pane(`<div class="card">
-      <h2>Scan bundles in</h2>
+      <h2>Scan bundles in</h2><button class="sm" id="new-input-style">Add / edit buyer and order details</button>
       <label>Style<input id="sq" list="sl" placeholder="Type or pick style no." value="${esc(last.styleLabel || "")}"><datalist id="sl">${(styles||[]).map(s => `<option value="${esc(s.style_no)}${s.colour ? " · " + esc(s.colour) : ""}">`).join("")}</datalist></label>
       <div class="grid3">
         <label>Size<input id="sz" value="${esc(last.size || "")}" placeholder="M"></label>
         <label>Pieces<input id="qt" inputmode="numeric" value="${esc(last.qty || "")}"></label>
         <label>Line<select id="ln">${lines.map(line => `<option value="${line}" ${line === lastLine ? "selected" : ""}>${line}</option>`).join("")}</select></label>
       </div>
-      <label>Bundle no.<input id="bn" placeholder="from sticker, e.g. 308"></label>
+      <label>Bundle no.<input id="bn" placeholder="from sticker, e.g. 308"></label><label><input type="checkbox" id="excess-approved"> Approved excess pieces</label><label>Excess reason (when approved)<input id="excess-reason" placeholder="Company supplied extra"></label>
       <button class="pri big" id="scan">Scan sticker barcode</button>
       <div class="grid2"><button id="photo">Photo of barcode</button><button id="manual">No barcode · save typed</button></div>
       <div id="m" class="hide"></div>
       <div class="mut">Style, size, pieces and line stay filled for the next bundle. Change only what is different.</div>
     </div>`);
-  const m = document.getElementById("m");
+  const m = document.getElementById("m");document.getElementById("new-input-style").onclick=()=>{TAB="styles";bossView();};
   if (stylesError) msg(m, errText(stylesError), "err");
   else if (lineError) msg(m, errText(lineError), "err");
   else if (!lines.length) msg(m, "No configured lines. Add operations before receiving bundles.", "err");
@@ -501,10 +501,7 @@ async function paneScanIn(){
     saving = true;
     buttons.forEach(button => button.disabled = true);
     try {
-      const { error } = await db.rpc("receive_bundle", {
-        p_style: st.id, p_size: size, p_qty: qty, p_line: line,
-        p_bundle_no: bn || null, p_barcode: manual ? null : barcode
-      });
+      const excess=document.getElementById("excess-approved").checked,reason=document.getElementById("excess-reason").value.trim();if(excess&&!reason)return msg(m,"Enter excess reason","err");const args={p_style:st.id,p_size:size,p_qty:qty,p_line:line,p_bundle_no:bn||null,p_barcode:manual?null:barcode};if(excess)args.p_reason=reason;const {error}=await db.rpc(excess?"receive_excess_bundle":"receive_bundle",args);
       if (error) return msg(m, error.code === "23505" ? "This barcode is already scanned in" : workflowError(error, "receive_bundle"), "err");
       localStorage.setItem("sg_last", JSON.stringify({ styleLabel, size, qty, line }));
       if (numberInput.value.trim() === bn) numberInput.value = "";
@@ -562,6 +559,31 @@ async function paneDC(){
     busy=true;updateTotal();try{const {error}=await db.rpc("complete_delivery_challan",{p_dc_no:dc,p_style:style,p_bundles:rows.map(r=>r.bundle_id)});if(error)return msg(m,errText(error),"err");await paneDC();const n=el("dcmessage");if(n)msg(n,"DC completed and added to company billing","ok");}finally{busy=false;if(m.isConnected)updateTotal();}};
   document.querySelectorAll("[data-print-dc]").forEach(b=>b.onclick=()=>{const d=history.find(x=>x.id===b.dataset.printDc);if(!d)return;const sizes={};for(const x of d.delivery_challan_bundles||[])sizes[x.size]=(sizes[x.size]||0)+Number(x.qty);sgPrint("Delivery Challan",`<p>DC: ${esc(d.dc_no)} · Date: ${esc(d.output_date)}</p><table><tr><th>Style Number</th><th>Colour</th><th>Size</th><th>Pieces</th></tr>${Object.entries(sizes).map(([s,n])=>`<tr><td>${esc(d.style_no)}</td><td>${esc(d.colour||"")}</td><td>${esc(s)}</td><td>${n}</td></tr>`).join("")}<tr><th colspan="3">Total pieces</th><th>${Object.values(sizes).reduce((a,b)=>a+b,0)}</th></tr></table><p>Supervisor signature / seal: ____________________</p>`);});
   updateOps();await reloadReady();
+}
+async function panePassBilling(){
+ const [pr,br]=await Promise.all([sgFetchAll(()=>db.rpc("company_order_progress")),sgFetchAll(()=>db.rpc("company_pass_bill_register"))]);
+ if(TAB!=="pass-bill"||!ME)return;
+ if(pr.error||br.error){pane(`<div class="card msg err">${esc(errText(pr.error||br.error))}</div>`);return;}
+ const styles=pr.data||[],bills=br.data||[],money=x=>x==null?"Amount hidden":sgMoney(x);
+ pane(`<div class="card"><h2>Company bill entry</h2><div class="mut">Enter only new company-billed pieces. Pass = 100%; advance = 80%. Later pass releases only the remaining 20%.</div>
+ <label>Style / colour<select id="pb-style"><option value="">Choose</option>${styles.map(s=>`<option value="${s.style_id}">${esc(s.style_no)} · ${esc(s.colour||"")}</option>`).join("")}</select></label>
+ <div id="pb-order"></div><div class="grid2"><label>Company bill reference<input id="pb-ref"></label><label>Bill date<input id="pb-date" type="date" value="${sgIndiaDate()}"></label></div>
+ <div class="grid2"><label>Pass bill quantity (100%)<input id="pb-pass" type="number" min="0" step="1" value="0"></label><label>Advance bill quantity (80%)<input id="pb-advance" type="number" min="0" step="1" value="0"></label></div><div id="pb-preview" class="mut"></div><button id="pb-save" class="pri">Save company bill</button><div id="pb-msg" class="hide"></div></div>
+ <div class="card"><h2>Order billing progress</h2>${styles.map(s=>`<details><summary>${esc(s.style_no)} · ${esc(s.colour||"")} · Order ${s.order_qty??"Not set"}</summary><div class="grid2"><div>Delivered <b>${s.delivered}</b></div><div>Billed <b>${s.billed_qty}</b></div><div>Passed <b>${s.pass_qty}</b></div><div>Advance pending <b>${s.pending_advance_qty}</b></div><div>Balance to bill <b>${s.unbilled_order_qty??"—"}</b></div><div>Excess pieces <b>${s.excess_pieces}</b></div></div></details>`).join("")||"No styles"}</div>
+ <div class="card"><h2>Company bill history / pending pass</h2>${bills.map(b=>`<details><summary>${esc(b.bill_no)} · ${esc(b.style_no)} · ${esc(b.bill_date)}</summary><div>100% Pass: ${b.pass_qty} · 80% Advance: ${b.advance_qty}</div><div>Advance passed: ${b.released_qty} · Remaining: ${b.pending_qty}</div><div>Issued value: ${money(b.issued_amount)} · Pending 20%: ${money(b.pending_value)}</div>${b.pending_qty>0?`<button class="sm" data-pb-release="${b.id}">Record later pass</button>`:""}${ME.role==="owner"?`<button class="sm danger" data-pb-void="${b.id}">Cancel entry</button>`:""}</details>`).join("")||"No actual company bills"}</div>`);
+ const el=id=>document.getElementById(id),selected=()=>styles.find(s=>s.style_id===el("pb-style").value),status=el("pb-msg");
+ const preview=()=>{const s=selected(),p=Number(el("pb-pass").value),a=Number(el("pb-advance").value);el("pb-order").innerHTML=s?`<div class="mut">Order ${s.order_qty??"Not set"} · Already billed ${s.billed_qty} · Remaining ${s.unbilled_order_qty??"—"} · ${s.rate==null?"Rate hidden / pending":"Rate "+sgMoney(s.rate)}</div>`:"";el("pb-preview").textContent=s&&s.rate!=null?"New bill before GST: "+sgMoney((p+a*.8)*s.rate)+" · Pending 20%: "+sgMoney(a*.2*s.rate):"Quantity will be checked against order."};
+ el("pb-style").onchange=preview;el("pb-pass").oninput=preview;el("pb-advance").oninput=preview;
+ el("pb-save").onclick=async()=>{const s=selected();if(!s)return msg(status,"Choose style","err");const p=Number(el("pb-pass").value),a=Number(el("pb-advance").value);if(!Number.isInteger(p)||!Number.isInteger(a)||p<0||a<0||p+a===0)return msg(status,"Enter pass and/or advance quantity","err");if(!confirm("Save actual company bill for "+p+" pass and "+a+" advance pieces?"))return;el("pb-save").disabled=true;const z=await db.rpc("record_pass_advance_bill",{p_style:s.style_id,p_bill_no:el("pb-ref").value,p_date:el("pb-date").value,p_pass:p,p_advance:a});if(z.error){msg(status,errText(z.error),"err");el("pb-save").disabled=false;}else panePassBilling();};
+ document.querySelectorAll("[data-pb-release]").forEach(b=>b.onclick=async()=>{const row=bills.find(x=>x.id===b.dataset.pbRelease);const value=prompt("Advance pieces now passed (max "+row.pending_qty+")",row.pending_qty);if(value===null)return;const q=Number(value);if(!Number.isInteger(q)||q<=0||q>Number(row.pending_qty))return alert("Invalid quantity");const ref=prompt("Company pass bill reference");if(!ref)return;const date=prompt("Actual pass date",sgIndiaDate());if(!date)return;if(!confirm("Release only remaining 20% for "+q+" pieces?"))return;b.disabled=true;const z=await db.rpc("release_company_advance",{p_bill:row.id,p_date:date,p_ref:ref,p_qty:q});if(z.error){alert(errText(z.error));b.disabled=false;}else panePassBilling();});
+ document.querySelectorAll("[data-pb-void]").forEach(b=>b.onclick=async()=>{if(!confirm("Cancel this company bill entry?"))return;const z=await db.rpc("void_pass_advance_bill",{p_bill:b.dataset.pbVoid});if(z.error)alert(errText(z.error));else panePassBilling();});
+}
+async function paneActualEarnings(){
+ const week=sgWeek(),end=sgAddDays(week,6);
+ const result=await sgFetchAll(()=>db.rpc("company_pass_bill_events",{p_from:null,p_to:null}));if(TAB!=="billing"||!ME)return;
+ if(result.error){pane(`<div class="card msg err">${esc(errText(result.error))}</div>`);return;}
+ pane(`<div class="card"><h2>Actual company earnings</h2><div class="grid2"><label>From<input id="earn-from" type="date" value="${week}"></label><label>To<input id="earn-to" type="date" value="${end}"></label></div><button class="sm" id="earn-print">Print / Save PDF</button><div id="earn-table"></div><div class="mut">DC output is not an issued bill. Only actual Pass (100%), Advance (80%) and later Pass (20%) entries are included.</div></div>`);
+ const el=id=>document.getElementById(id),render=()=>{const from=el("earn-from").value,to=el("earn-to").value,rows=(result.data||[]).filter(x=>(!from||x.bill_date>=from)&&(!to||x.bill_date<=to)),sum=k=>rows.reduce((a,x)=>a+Number(x[k]||0),0);el("earn-table").innerHTML=`<div style="overflow-x:auto"><table><tr><th>Date / Bill</th><th>Style</th><th>New Qty</th><th>Bill Amount</th><th>CGST 2.5%</th><th>SGST 2.5%</th><th>Gross</th></tr>${rows.map(x=>`<tr><td>${esc(x.bill_date)} · ${esc(x.bill_no)}</td><td>${esc(x.style_no)} · ${esc(x.colour||"")}</td><td>${x.new_qty||"Release only"}</td><td>${sgMoney(x.amount)}</td><td>${sgMoney(x.gst/2)}</td><td>${sgMoney(x.gst/2)}</td><td>${sgMoney(x.gross)}</td></tr>`).join("")||'<tr><td colspan="7">No company bills for this period</td></tr>'}</table></div><div class="row"><b>New pieces ${sum("new_qty")}</b><b>Bill value ${sgMoney(sum("amount"))}</b></div><div class="row"><b>Total GST ${sgMoney(sum("gst"))}</b><b>Gross ${sgMoney(sum("gross"))}</b></div>`};el("earn-from").onchange=render;el("earn-to").onchange=render;el("earn-print").onclick=()=>sgPrint("Actual company earnings",el("earn-table").innerHTML);render();
 }
 async function sgSettlementForm(r){
  if(ME?.role!=="owner"||!r)return;
@@ -649,7 +671,7 @@ async function sgOwnerOverviewExact(){
  const week=sgWeek(),end=sgAddDays(week,6),{data:t,error}=await db.rpc("owner_week_totals",{p_week:week});
  if(error||!t)return `<div class="card msg warn">Weekly totals unavailable: ${esc(error?errText(error):"No access")}</div>`;
  const m=Number(t.margin_recorded);
- return `<div class="mut">This week · ${week} to ${end}</div><div class="main-kpis"><div class="card blue"><h2>Earnings</h2><div class="num">${sgMoney(t.gross)}</div><div>Company bill before GST ${sgMoney(t.revenue)}</div><div>GST ${sgMoney(t.gst)} · DC ${t.dc_qty} pcs</div><button class="sm" data-open-board="billing">Open Earnings</button></div><div class="card dark"><h2>This Week Salary</h2><div class="num">${sgMoney(t.salary_cost)}</div><div>Balance to pay <b style="color:#86EFAC">${sgMoney(t.salary_balance)}</b></div><div>Paid ${sgMoney(t.paid)} · Advance ${sgMoney(t.advance)}</div><div>Deductions ${sgMoney(t.deductions)}</div><button class="sm" data-open-board="salary">Open Salary</button></div></div><div class="card ${m>=0?"profit-positive":"profit-negative"}"><h2>This Week Profit / Loss</h2><div class="num">${sgMoney(m)}</div><div>Revenue ${sgMoney(t.revenue)} − salary cost ${sgMoney(t.salary_cost)} − other recorded expenses ${sgMoney(t.other_expenses)}</div><div class="mut">Profit after recorded costs only. GST, advances and employee deductions are not earnings.${Number(t.pending_rates)?" Rates or shift approvals pending: figures provisional.":""}</div><button class="sm" data-open-board="expenses">Other expenses</button></div>`;
+ return `<div class="mut">This week · ${week} to ${end}</div><div class="main-kpis"><div class="card blue"><h2>Earnings</h2><div class="num">${sgMoney(t.revenue)}</div><div>Gross bill ${sgMoney(t.gross)} · GST ${sgMoney(t.gst)}</div><div>New billed quantity ${t.dc_qty} pcs · actual pass / advance bills</div><button class="sm" data-open-board="billing">Open Earnings</button></div><div class="card dark"><h2>This Week Salary</h2><div class="num">${sgMoney(t.salary_cost)}</div><div>Balance to pay <b style="color:#86EFAC">${sgMoney(t.salary_balance)}</b></div><div>Paid ${sgMoney(t.paid)} · Advance ${sgMoney(t.advance)}</div><div>Deductions ${sgMoney(t.deductions)}</div><button class="sm" data-open-board="salary">Open Salary</button></div></div><div class="card ${m>=0?"profit-positive":"profit-negative"}"><h2>This Week Profit / Loss</h2><div class="num">${sgMoney(m)}</div><div>Revenue ${sgMoney(t.revenue)} − salary cost ${sgMoney(t.salary_cost)} − other recorded expenses ${sgMoney(t.other_expenses)}</div><div class="mut">Profit after recorded costs only. GST, advances and employee deductions are not earnings.${Number(t.pending_rates)?" Rates or shift approvals pending: figures provisional.":""}</div><button class="sm" data-open-board="expenses">Other expenses</button></div>`;
 }
 async function sgOwnerOverview(){
  const week=sgWeek(),end=sgAddDays(week,6);
@@ -710,7 +732,7 @@ async function sgMySalaryCard(){
 let salaryUIWeek="";
 /* today */
 async function paneToday(){
-  const overview=ME.role==="owner"?await sgOwnerOverviewExact()+await sgCompanyReceiptCard()+await sgDailyFinanceCard():await sgSupervisorOverview()+(SG_ACCESS.earnings_view?await sgCompanyReceiptCard():"");
+  const overview=ME.role==="owner"?await sgOwnerOverviewExact()+await sgDailyFinanceCard():await sgSupervisorOverview();
   const periodCard=await sgPeriodCard();
   const showWage=ME.role==="owner"||SG_ACCESS.salary_view;
   const styleOverview=await sgDashboardStyles();
@@ -773,11 +795,11 @@ async function paneStaff(){
 /* styles */
 let OPEN_STYLE = null, STYLE_MODE="sizes";
 async function paneStyles(){
-  const [{ data: styles }, { data: groups }, { data: sizes }, { data: prog }] = await Promise.all([
-    sgFetchAll(()=>db.from("styles").select("id,style_no,colour,group_id,active").order("style_no").order("id")),
+  const [{ data: styles }, { data: groups }, { data: sizes }, { data: prog },{data:orders}] = await Promise.all([
+    sgFetchAll(()=>db.from("styles").select("id,style_no,colour,group_id,active,buyer_name,garment_type").order("style_no").order("id")),
     db.rpc("rate_group_choices"),
     sgFetchAll(()=>db.from("style_sizes").select("id,style_id,size,qty").order("size").order("id")),
-    sgFetchAll(()=>db.rpc("style_size_progress"))]);
+    sgFetchAll(()=>db.rpc("style_size_progress")),sgFetchAll(()=>db.rpc("company_order_progress"))]);
   const lineResult=OPEN_STYLE&&STYLE_MODE==="lines"?await db.rpc("style_line_progress",{p_style:OPEN_STYLE}):{data:[]};
   if(TAB!=="styles"||!ME)return;
   const n0 = v => Number(v || 0).toLocaleString("en-IN");
@@ -802,10 +824,10 @@ async function paneStyles(){
       return `<tr><td><b>${esc(size || "—")}</b></td><td>${qty != null ? n0(qty) : "—"}</td><td>${n0(inn)}</td><td>${n0(done)}</td><td>${qty != null ? n0(Math.max(qty - done, 0)) : "—"}</td>
         <td>${id ? `<button class="sm" data-ez="${id}" data-q="${qty}">Edit</button> <button class="sm danger" data-dz="${id}">✕</button>` : ""}</td></tr>`; };
     const body = rows.map(z => line(z.size, z.qty, z.id)).join("") + extra.map(r => line(r.size, null, null)).join("");
-    const open = OPEN_STYLE === st.id;
+    const open = OPEN_STYLE === st.id;const order=(orders||[]).find(o=>o.style_id===st.id);
     return `<div class="card" style="gap:8px">
-      <div class="row" style="align-items:flex-start"><div><div style="font-weight:700">${esc(st.style_no)}</div><div class="mut">${esc(st.colour || "")}${st.active===false?" · Archived":""}</div>
-        <div class="mut">Order ${n0(tO)} · In ${n0(tI)} · Done ${n0(tD)} · <b>Balance ${n0(Math.max(tO - tD, 0))}</b></div></div>
+      <div class="row" style="align-items:flex-start"><div><div style="font-weight:700">${esc(st.style_no)}</div><div class="mut">${esc(st.buyer_name||"Buyer not set")} · ${esc(st.colour || "")}${st.active===false?" · Archived":""}</div>
+        <div class="mut">Order ${order?.order_qty??"Not set"} · In ${n0(tI)} · Done ${n0(tD)} · Billed ${order?.billed_qty||0} · Excess ${order?.excess_pieces||0} <button class="sm" data-company-style-edit="${st.id}">Edit order</button></div></div>
         <div class="row"><button class="sm" data-open="${st.id}">${open ? "Close" : "Sizes"}</button>${styleMenu(st.id)}${ME.role==="owner"?`<button class="sm" data-style-active="${esc(st.id)}" data-enable="${st.active===false?"yes":"no"}">${st.active===false?"Restore":"Archive"}</button>`:""}</div></div>
       <label>Rate group<select data-s="${st.id}"><option value="">— rate not given yet —</option>${(groups||[]).map(g => `<option value="${g.id}" ${g.id === st.group_id ? "selected" : ""}>${esc(g.name)}</option>`).join("")}</select></label>
       ${open&&STYLE_MODE==="details"?`<div class="card" style="background:#F1F5F9"><h2>Style details</h2><div>Style Number: <b>${esc(st.style_no)}</b></div><div>Colour: <b>${esc(st.colour||"—")}</b></div><div>Order pieces: ${rows.length?n0(tO):"Not set"} · Received: ${n0(tI)} · Finished: ${n0(tD)}</div><div>Balance: ${rows.length?n0(Math.max(tO-tD,0)):"—"}</div><button class="sm" data-style-action="${esc(st.id)}" data-style-mode="sizes">Order sizes</button><button class="sm" data-style-action="${esc(st.id)}" data-style-mode="lines">Order line</button></div>`:""}
@@ -816,7 +838,7 @@ async function paneStyles(){
     </div>`;
   };
   pane(`<div class="card"><h2>Add a style</h2>
-      <div class="grid2"><label>Style no.<input id="sn" placeholder="Walmart 10101"></label><label>Colour<input id="co" placeholder="Red"></label></div>
+      <label>Buyer Name<input id="buyer" required placeholder="Buyer name"></label><div class="grid2"><label>Style Number<input id="sn" required placeholder="Style no."></label><label>Colour<input id="co" required placeholder="Red"></label></div><div class="grid2"><label>Order Quantity<input id="orderqty" type="number" min="1" step="1" required></label><label>Garment type<select id="garment"><option>Top</option><option>Bottom</option><option>Other</option></select></label></div>
       <label>Rate group<select id="gr"><option value="">— rate not given yet —</option>${(groups||[]).map(g => `<option value="${g.id}">${esc(g.name)}</option>`).join("")}</select></label>
       <button class="pri" id="add">Add style</button><div id="m" class="hide"></div>
       <div class="mut">After adding, tap "Sizes" on the style to add each size and its order quantity.</div>
@@ -826,11 +848,12 @@ async function paneStyles(){
   const m = document.getElementById("m");
   document.getElementById("add").onclick = async () => {
     const style_no = document.getElementById("sn").value.trim(), colour = document.getElementById("co").value.trim(), group_id = document.getElementById("gr").value || null;
-    if (!style_no) return msg(m, "Type the style no.", "err");
-    const { data, error } = await db.from("styles").insert({ style_no, colour, group_id, style_key: styleKey(style_no) }).select("id").single();
+    const buyer=document.getElementById("buyer").value.trim(),order=Number(document.getElementById("orderqty").value),garment=document.getElementById("garment").value;if(!buyer||!style_no||!colour||!Number.isInteger(order)||order<=0)return msg(m,"Buyer Name, Style Number, Colour, and Order Quantity required","err");
+    const {data,error}=await db.rpc("save_company_style",{p_style:null,p_buyer:buyer,p_style_no:style_no,p_colour:colour,p_order_qty:order,p_garment_type:garment,p_group:group_id});
     if (error) return msg(m, /duplicate/i.test(errText(error)) ? "This style is already saved" : errText(error), "err");
-    OPEN_STYLE = data.id; STYLE_MODE="sizes"; paneStyles();
+    OPEN_STYLE = data; STYLE_MODE="sizes"; paneStyles();
   };
+  document.querySelectorAll("[data-company-style-edit]").forEach(b=>b.onclick=async()=>{const st=styles.find(x=>x.id===b.dataset.companyStyleEdit),o=(orders||[]).find(x=>x.style_id===st.id);const buyer=prompt("Buyer Name",st.buyer_name||"");if(!buyer)return;const sn=prompt("Style Number",st.style_no);if(!sn)return;const colour=prompt("Colour",st.colour||"");if(!colour)return;const qty=prompt("Fixed Order Quantity",o?.order_qty||"");if(qty===null)return;const q=Number(qty);if(!Number.isInteger(q)||q<=0)return alert("Enter positive whole order quantity");const garment=prompt("Garment type: Top, Bottom, Other",st.garment_type||"Top");if(!garment)return;const z=await db.rpc("save_company_style",{p_style:st.id,p_buyer:buyer,p_style_no:sn,p_colour:colour,p_order_qty:q,p_garment_type:garment,p_group:st.group_id});if(z.error)alert(errText(z.error));else paneStyles();});
   document.querySelectorAll("[data-open]").forEach(b => b.onclick = () => { OPEN_STYLE = OPEN_STYLE === b.dataset.open ? null : b.dataset.open; STYLE_MODE="sizes"; paneStyles(); });
   document.querySelectorAll("[data-style-active]").forEach(b=>b.onclick=async()=>{const active=b.dataset.enable==="yes";if(!confirm(active?"Restore this style?":"Archive this style? Existing records remain and new intake stops."))return;const {error}=await db.rpc("set_style_active",{p_style:b.dataset.styleActive,p_active:active});if(error)alert(errText(error));else paneStyles();});
   document.querySelectorAll("[data-style-action]").forEach(b=>b.onclick=()=>{OPEN_STYLE=b.dataset.styleAction;STYLE_MODE=b.dataset.styleMode;paneStyles();});
