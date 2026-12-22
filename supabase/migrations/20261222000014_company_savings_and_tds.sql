@@ -73,5 +73,20 @@ begin
 end $$;
 revoke execute on function public.owner_company_savings(),public.record_company_savings_release(date,numeric,text),public.allocate_company_savings_bonus(uuid,date,numeric,text) from public,anon,authenticated;
 grant execute on function public.owner_company_savings(),public.record_company_savings_release(date,numeric,text),public.allocate_company_savings_bonus(uuid,date,numeric,text) to authenticated;
+create function public.confirm_company_standard_withholding(p_week date,p_date date) returns void language plpgsql security definer set search_path=public,pg_temp as $$
+declare w date:=public.sg_week_start(p_week); base numeric; savings numeric; tax numeric; prior_s numeric; prior_t numeric;
+begin
+ if public.my_role() is distinct from 'owner' then raise exception 'Owner confirms actual company deductions';end if;
+ if p_week is null or p_date is null or p_date>(now() at time zone 'Asia/Kolkata')::date then raise exception 'Choose actual deduction date';end if;
+ perform pg_advisory_xact_lock(hashtext('sg-company-settlement:'||w::text));
+ select coalesce(sum(amount),0) into base from public.company_bill_events where bill_date>=w and bill_date<w+7;
+ select round(base*.05,2),round(base*.01,2) into savings,tax;
+ select coalesce(sum(amount) filter(where kind='diwali_savings'),0),coalesce(sum(amount) filter(where kind='tds'),0) into prior_s,prior_t from public.company_week_settlement_entries where bill_week=w and voided_at is null;
+ if savings<prior_s or tax<prior_t then raise exception 'Existing actual deduction exceeds standard estimate; review manually';end if;
+ if savings>prior_s then perform public.record_company_week_settlement(w,p_date,'diwali_savings',savings-prior_s,'Confirmed 5% Diwali savings on bill before GST',null);end if;
+ if tax>prior_t then perform public.record_company_week_settlement(w,p_date,'tds',tax-prior_t,'Confirmed 1% TDS on bill before GST',null);end if;
+end $$;
+revoke execute on function public.confirm_company_standard_withholding(date,date) from public,anon,authenticated;
+grant execute on function public.confirm_company_standard_withholding(date,date) to authenticated;
 notify pgrst,'reload schema';
 commit;
