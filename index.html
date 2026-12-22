@@ -118,7 +118,7 @@ function loginView(mode = "login"){
       <div id="m" class="hide"></div>
       <button class="pri big" id="go">${mode === "login" ? "Log in" : "Save password & enter"}</button>
       <button id="sw">${mode === "login" ? "First time? Make password" : "Back to log in"}</button>
-    </div>`);
+    </div>${historyCard}`);
   const m = document.getElementById("m");
   document.getElementById("sw").onclick = () => loginView(mode === "login" ? "new" : "login");
   document.getElementById("go").onclick = async () => {
@@ -272,7 +272,7 @@ async function tailorView(){
   const savedOp = localStorage.getItem(opKey) || localStorage.getItem("sg_op");
   const opId = OPS.some(o => o.id === savedOp) ? savedOp : OPS[0]?.id;
   const salaryCard=await sgMySalaryCard();
-  const advanceCard=await sgMyAdvanceCard(),reworkCard=await sgMyReworkCard();
+  const advanceCard=await sgMyAdvanceCard(),reworkCard=await sgMyReworkCard(),historyCard=await sgHistoryCard();
   const hidden = localStorage.getItem("sg_hide") === "1" || salaryCard.includes("Amount hidden");
   const { data: rows, error: workError } = await db.from("work")
     .select("id,qty,rate,done_at,how,bundles(bundle_no,barcode,size,styles(style_no,colour)),operations(name)")
@@ -344,11 +344,11 @@ async function tailorView(){
     const code = e.target.closest("[data-ready-code]")?.dataset.readyCode;
     if (code) submit(code, "typed");
   };
-  refreshReady();sgBindMyAdvances();sgBindMyRework();
+  refreshReady();sgBindMyAdvances();sgBindMyRework();sgBindHistory();
 }
 
 /* ---------- helper (view only, shifts come in a later version) ---------- */
-async function helperView(){const worker=ME?.id;const [card,advance]=await Promise.all([sgMySalaryCard(),sgMyAdvanceCard()]);if(ME?.id===worker){h(`${header("Helper")}${card}${advance}`);sgBindMyAdvances();}}
+async function helperView(){const worker=ME?.id;const [card,advance,history]=await Promise.all([sgMySalaryCard(),sgMyAdvanceCard(),sgHistoryCard()]);if(ME?.id===worker){h(`${header("Helper")}${card}${advance}${history}`);sgBindMyAdvances();sgBindHistory();}}
 
 function styleMenu(id,dashboard=false){const attr=dashboard?"data-dashboard-style":"data-style-action";return `<details class="style-menu"><summary aria-label="Style options" title="Style options">⋮</summary><div class="style-menu-list">${[["details","Style details"],["sizes","Order sizes"],["lines","Order line"]].map(([k,l])=>`<button class="sm" ${attr}="${esc(id)}" data-style-mode="${k}">${l}</button>`).join("")}</div></details>`;}
 async function sgDashboardStyles(){const sr=await db.from("styles").select("id,style_no,colour").order("style_no").limit(12);if(sr.error)return `<div class="card msg warn">Styles unavailable: ${esc(errText(sr.error))}</div>`;return `<div class="card"><div class="row"><h2>Styles</h2><button class="sm" data-open-board="styles">All styles</button></div>${(sr.data||[]).map(s=>`<div class="item"><div><strong>${esc(s.style_no)}</strong><div class="mut">${esc(s.colour||"")}</div></div>${styleMenu(s.id,true)}</div>`).join("")||'<div class="mut">No styles yet</div>'}</div>`;}
@@ -437,16 +437,16 @@ async function bossView(){
  const activeRole=ME?.role,staff=ME?.id;
  if(activeRole==='supervisor'){const a=await db.rpc('my_supervisor_access');if(ME?.id!==staff)return;SG_ACCESS=a.error?{}:(a.data||{});}else SG_ACCESS={};
   const tabs = [["scanin","Scan bundles in"],["today","Dashboard"],["dc","DC"],["shifts","Shifts"],["analytics","Production"]];
-  if (ME.role === "owner") tabs.push(["staff","Staff"],["styles","Styles"],["rates","Rate groups"],["ops","Operations"],["billing","Earnings"],["salary","Salary"],["tailors","Tailors"],["helpers","Helpers"],["access","Access"],["rate-review","Rate approvals"],["expenses","Other expenses"],["advances","Advance requests"],["rework","Rework"]);
-  else {tabs.push(["styles","Styles"],["ops","Operations"],["tailors","Tailors"],["helpers","Helpers"]);if(SG_ACCESS.tailor_rate_proposal||SG_ACCESS.company_rate_proposal)tabs.push(["rates","Rate requests"]);if(SG_ACCESS.rework_allowed)tabs.push(["rework","Rework"]);}
+  if (ME.role === "owner") tabs.push(["staff","Staff"],["styles","Styles"],["rates","Rate groups"],["ops","Operations"],["billing","Earnings"],["salary","Salary"],["tailors","Tailors"],["helpers","Helpers"],["supervisors","Supervisors"],["access","Access"],["rate-review","Rate approvals"],["expenses","Other expenses"],["advances","Advance requests"],["rework","Rework"]);
+  else {tabs.push(["styles","Styles"],["ops","Operations"],["tailors","Tailors"],["helpers","Helpers"]);if(SG_ACCESS.tailor_rate_proposal||SG_ACCESS.company_rate_proposal)tabs.push(["rates","Rate requests"]);if(SG_ACCESS.rework_allowed)tabs.push(["rework","Rework"]);if(SG_ACCESS.earnings_view)tabs.push(["billing","Company bills"]);}
   if(!tabs.some(t=>t[0]===TAB))TAB="today";
-  const nav=[["today","Dashboard","⌂"],["styles","Styles","▤"],["tailors","Tailors","♙"],["helpers","Helpers","♧"],[ME.role==="owner"?"staff":"scanin",ME.role==="owner"?"Staff":"Intake","＋"]];
+  const nav=[["today","Dashboard","⌂"],["styles","Styles","▤"],["tailors","Tailors","♙"],["helpers","Helpers","♧"],[ME.role==="owner"?"supervisors":"scanin",ME.role==="owner"?"Supervisors":"Intake","＋"]];
   h(`<div class="row"><button class="sm" id="menu-toggle" aria-label="Open menu">☰</button>${header(ME.role === "owner" ? "Owner" : "Supervisor")}</div><div id="menu-overlay" class="menu-overlay hide"><nav class="side-menu" aria-label="Application menu"><div class="row"><h2>Saravana Garments</h2><button class="sm" id="menu-close" aria-label="Close menu">✕</button></div>${tabs.map(([k,l])=>`<button class="${TAB===k?"on":""}" data-t="${k}">${l}</button>`).join("")}</nav></div>
     <div class="tabs">${tabs.map(([k,l]) => `<button class="${TAB === k ? "on" : ""}" data-t="${k}">${l}</button>`).join("")}</div>
     <div id="pane"></div><nav class="bottom-nav" aria-label="Main navigation">${nav.map(([k,l,i])=>`<button class="${TAB===k?"on":""}" data-t="${k}" ${TAB===k?'aria-current="page"':""}><b aria-hidden="true">${i}</b>${l}</button>`).join("")}</nav>`);
   app.querySelectorAll("[data-t]").forEach(b => b.onclick = () => { TAB = b.dataset.t; bossView(); });
  document.getElementById("menu-toggle").onclick=()=>document.getElementById("menu-overlay").classList.remove("hide");document.getElementById("menu-close").onclick=()=>document.getElementById("menu-overlay").classList.add("hide");document.getElementById("menu-overlay").onclick=e=>{if(e.target.id==="menu-overlay")e.target.classList.add("hide");};
-  ({ scanin: paneScanIn, today: paneToday, staff: paneStaff, styles: paneStyles, rates: paneRates, ops: paneOps, dc: paneDC, billing: paneBilling, shifts: paneShiftsNew, salary: paneSalary, tailors:()=>paneRolePeople("tailor"), helpers:()=>paneRolePeople("helper"), access:paneAccess, "rate-review":paneRateProposals,analytics:paneAnalytics,expenses:paneExpenses,advances:paneAdvanceInbox,rework:paneRework }[TAB] || paneToday)();
+  ({ scanin: paneScanIn, today: paneToday, staff: paneStaff, styles: paneStyles, rates: paneRates, ops: paneOps, dc: paneDC, billing: paneBilling, shifts: paneShiftsNew, salary: paneSalary, tailors:()=>paneRolePeople("tailor"), helpers:()=>paneRolePeople("helper"), supervisors:()=>paneRolePeople("supervisor"), access:paneAccess, "rate-review":paneRateProposals,analytics:paneAnalytics,expenses:paneExpenses,advances:paneAdvanceInbox,rework:paneRework }[TAB] || paneToday)();
 }
 const pane = html => document.getElementById("pane").innerHTML = html;
 
@@ -563,9 +563,27 @@ async function paneDC(){
   document.querySelectorAll("[data-print-dc]").forEach(b=>b.onclick=()=>{const d=history.find(x=>x.id===b.dataset.printDc);if(!d)return;const sizes={};for(const x of d.delivery_challan_bundles||[])sizes[x.size]=(sizes[x.size]||0)+Number(x.qty);sgPrint("Delivery Challan",`<p>DC: ${esc(d.dc_no)} · Date: ${esc(d.output_date)}</p><table><tr><th>Style Number</th><th>Colour</th><th>Size</th><th>Pieces</th></tr>${Object.entries(sizes).map(([s,n])=>`<tr><td>${esc(d.style_no)}</td><td>${esc(d.colour||"")}</td><td>${esc(s)}</td><td>${n}</td></tr>`).join("")}<tr><th colspan="3">Total pieces</th><th>${Object.values(sizes).reduce((a,b)=>a+b,0)}</th></tr></table><p>Supervisor signature / seal: ____________________</p>`);});
   updateOps();await reloadReady();
 }
+async function sgCompanyReceiptCard(){
+ const {data:t,error}=await db.rpc("company_receipt_totals",{p_week:sgWeek()});
+ if(error||!t)return error?`<div class="card msg warn">${esc(errText(error))}</div>`:"";
+ return `<div class="card" style="background:#fff3e9"><h2>Company Bill · Received / Due</h2><div class="grid2"><div><div class="mut">Received this week</div><div class="num">${sgMoney(t.received_this_week)}</div></div><div><div class="mut">Total outstanding</div><div class="num">${sgMoney(t.outstanding)}</div></div></div><div class="mut">${t.outstanding_bills} unpaid bills · ${t.pending_rate_bills} rates pending</div><button class="sm" data-open-board="billing">Company bills</button></div>`;
+}
+async function sgDailyFinanceCard(){
+ const r=await db.rpc("owner_daily_finance",{p_week:sgWeek()});
+ if(r.error)return `<div class="card msg warn">${esc(errText(r.error))}</div>`;
+ return `<details class="card"><summary>Daily earnings, costs & profit</summary><div style="overflow-x:auto"><table><tr><th>Date</th><th>Revenue</th><th>Tailor</th><th>Helper</th><th>Supervisor</th><th>Other salary</th><th>Expenses</th><th>Profit</th></tr>${(r.data||[]).map(x=>`<tr><td>${esc(x.day)}</td>${["earnings","tailor_pay","helper_pay","supervisor_pay","other_salary","other_expenses","margin"].map(k=>`<td>${sgMoney(x[k])}</td>`).join("")}</tr>`).join("")}</table></div></details>`;
+}
+async function sgHistoryCard(){
+ const r=await db.rpc("my_paid_weeks");
+ return `<details class="card" id="history-card"><summary>Work & salary history</summary><div class="row"><button class="sm" data-history="7">Week</button><button class="sm" data-history="30">Month</button><button class="sm" data-history="365">Year</button><button class="sm" data-history="all">All</button></div><div id="history-work" class="mut">Select period</div><h3>Paid weeks</h3>${r.error?esc(errText(r.error)):(r.data||[]).map(x=>`<div class="item"><div>${esc(x.week_start)} · ${x.piece_qty} pcs · ${x.shift_count} shifts</div><strong>${x.net_pay==null?"Amount hidden":sgMoney(x.net_pay)} ${esc(x.payment_method||"")}</strong></div>`).join("")||"No closed weeks"}</details>`;
+}
+function sgBindHistory(){
+ const out=document.getElementById("history-work");if(!out)return;
+ document.querySelectorAll("[data-history]").forEach(b=>b.onclick=async()=>{const end=sgIndiaDate(),from=b.dataset.history==="all"?null:sgAddDays(end,1-Number(b.dataset.history));out.textContent="Loading…";const r=await db.rpc("my_worker_history",{p_from:from,p_to:end});if(!out.isConnected)return;out.innerHTML=r.error?esc(errText(r.error)):(r.data||[]).map(x=>`<div class="item"><div>${esc(x.style_no)} · ${esc(x.colour)}<div class="mut">Line ${x.line} · ${esc(x.operation)} · ${x.days} days</div></div><b>${x.qty} pcs${x.earnings==null?"":" · "+sgMoney(x.earnings)}</b></div>`).join("")||"No work in this period";});
+}
 async function paneBilling(){
-  const data=await sgFetchAll(()=>db.from("delivery_challan_bills").select("dc_id,company_rate,qty,amount,cgst,sgst,gross_value,delivery_challans(dc_no,style_no,colour,output_date)").order("dc_id"));
-  if(TAB!=="billing"||ME?.role!=="owner")return;
+  const data=await sgFetchAll(()=>db.rpc("company_bill_register",{p_from:null,p_to:null}));if(data.data)data.data=data.data.map(r=>({...r,delivery_challans:{dc_no:r.dc_no,style_no:r.style_no,colour:r.colour,output_date:r.output_date}}));
+  if(TAB!=="billing"||!ME||(!(ME.role==="owner"||SG_ACCESS.earnings_view)))return;
   if(data.error){pane(`<div class="card msg err">${esc(errText(data.error))}</div>`);return;}
   const rows=data.data||[],asDay=d=>new Date(d+"T00:00:00+05:30").toISOString().slice(0,10);
   const day=new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Kolkata",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());
@@ -574,7 +592,8 @@ async function paneBilling(){
   el("billfrom").value=day;el("billto").value=day;
   const render=()=>{if(!el("bills"))return;const from=el("billfrom").value,to=el("billto").value;const matched=rows.filter(r=>{const d=r.delivery_challans?.output_date||"";return (!from||d>=from)&&(!to||d<=to)}).sort((a,b)=>(b.delivery_challans?.output_date||"").localeCompare(a.delivery_challans?.output_date||""));
     const sum=k=>matched.reduce((a,r)=>a+Number(r[k]||0),0),pending=matched.filter(r=>r.company_rate==null).length;
-    el("bills").innerHTML=`<div style="overflow-x:auto"><table><tr><th>DC / Date</th><th>Style Number</th><th>Colour</th><th>Quantity</th><th>Rate</th><th>Total Value</th><th>CGST 2.5%</th><th>SGST 2.5%</th><th>Gross Value</th></tr>${matched.map(r=>`<tr><td>${esc(r.delivery_challans?.dc_no)}<div class="mut">${esc(r.delivery_challans?.output_date)}</div></td><td>${esc(r.delivery_challans?.style_no)}</td><td>${esc(r.delivery_challans?.colour)}</td><td>${r.qty}</td><td>${r.company_rate==null?`<button class="sm" data-dcrate="${esc(r.dc_id)}">Resolve rate</button>`:fmt(r.company_rate)}</td><td>${fmt(r.amount)}</td><td>${fmt(r.cgst)}</td><td>${fmt(r.sgst)}</td><td>${fmt(r.gross_value)}</td></tr>`).join("")||'<tr><td colspan="9">No DCs in this period.</td></tr>'}</table></div><div class="row"><span>Quantity</span><b>${sum("qty")}</b></div><div class="row"><span>Total Value</span><b>${rs(sum("amount"))}</b></div><div class="row"><span>CGST (2.5%)</span><b>${rs(sum("cgst"))}</b></div><div class="row"><span>SGST (2.5%)</span><b>${rs(sum("sgst"))}</b></div><div class="row"><strong>Gross Value</strong><strong>${rs(sum("gross_value"))}</strong></div>${pending?`<div class="msg warn">${pending} DC(s) have pending company rates; monetary totals exclude them.</div>`:""}`;
+    el("bills").innerHTML=`<div style="overflow-x:auto"><table><tr><th>DC / Date</th><th>Style Number</th><th>Colour</th><th>Quantity</th><th>Rate</th><th>Total Value</th><th>CGST 2.5%</th><th>SGST 2.5%</th><th>Gross Value</th><th>Received</th><th>Due</th></tr>${matched.map(r=>`<tr><td>${esc(r.delivery_challans?.dc_no)}<div class="mut">${esc(r.delivery_challans?.output_date)}</div></td><td>${esc(r.delivery_challans?.style_no)}</td><td>${esc(r.delivery_challans?.colour)}</td><td>${r.qty}</td><td>${r.company_rate==null&&ME.role==="owner"?`<button class="sm" data-dcrate="${esc(r.dc_id)}">Resolve rate</button>`:fmt(r.company_rate)}</td><td>${fmt(r.amount)}</td><td>${fmt(r.cgst)}</td><td>${fmt(r.sgst)}</td><td>${fmt(r.gross_value)}</td><td>${fmt(r.received)}</td><td>${fmt(r.due)}${ME.role==="owner"&&Number(r.due)>0?`<button class="sm" data-receive="${esc(r.dc_id)}" data-due="${r.due}">Record receipt</button>`:""}</td></tr>`).join("")||'<tr><td colspan="9">No DCs in this period.</td></tr>'}</table></div><div class="row"><span>Quantity</span><b>${sum("qty")}</b></div><div class="row"><span>Total Value</span><b>${rs(sum("amount"))}</b></div><div class="row"><span>CGST (2.5%)</span><b>${rs(sum("cgst"))}</b></div><div class="row"><span>SGST (2.5%)</span><b>${rs(sum("sgst"))}</b></div><div class="row"><strong>Gross Value</strong><strong>${rs(sum("gross_value"))}</strong></div>${pending?`<div class="msg warn">${pending} DC(s) have pending company rates; monetary totals exclude them.</div>`:""}`;
+    document.querySelectorAll("[data-receive]").forEach(b=>b.onclick=async()=>{const amount=prompt("Amount actually received (max "+b.dataset.due+")");if(amount===null)return;const a=Number(amount);if(!(a>0&&a<=Number(b.dataset.due)&&Math.round(a*100)===a*100)){alert("Enter a valid received amount");return;}const date=prompt("Receipt date (YYYY-MM-DD)",sgIndiaDate());if(!date)return;const method=prompt("Payment method: Bank, UPI, Cash, Cheque, Other","Bank");if(!method)return;const reference=prompt("Payment reference (optional)","");if(reference===null)return;if(!confirm("Record actual receipt of "+sgMoney(a)+"?"))return;b.disabled=true;const r=await db.rpc("record_company_receipt",{p_dc:b.dataset.receive,p_date:date,p_amount:a,p_method:method,p_reference:reference,p_note:null});if(r.error){alert(errText(r.error));b.disabled=false;}else paneBilling();});
     document.querySelectorAll("[data-dcrate]").forEach(b=>b.onclick=async()=>{if(!confirm("Use the current style company rate for this pending DC?"))return;b.disabled=true;const {error}=await db.rpc("resolve_dc_pending_rate",{p_dc:b.dataset.dcrate});if(error){alert(errText(error));b.disabled=false;}else paneBilling();});
   };el("billfrom").onchange=render;el("billto").onchange=render;el("billall").onclick=()=>{el("billfrom").value="";el("billto").value="";render();};el("billprint").onclick=()=>sgPrint("Company Billing / Earnings",`<p>${esc(el("billfrom").value||"All")} to ${esc(el("billto").value||"dates")}</p>${el("bills").innerHTML}`);render();
 }
@@ -674,7 +693,7 @@ async function sgMySalaryCard(){
 let salaryUIWeek="";
 /* today */
 async function paneToday(){
-  const overview=ME.role==="owner"?await sgOwnerOverviewExact():await sgSupervisorOverview();
+  const overview=ME.role==="owner"?await sgOwnerOverviewExact()+await sgCompanyReceiptCard()+await sgDailyFinanceCard():await sgSupervisorOverview()+(SG_ACCESS.earnings_view?await sgCompanyReceiptCard():"");
   const periodCard=await sgPeriodCard();
   const showWage=ME.role==="owner"||SG_ACCESS.salary_view;
   const styleOverview=await sgDashboardStyles();
