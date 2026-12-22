@@ -344,14 +344,14 @@ function helperView(){
 
 /* ---------- supervisor + owner ---------- */
 function bossView(){
-  const tabs = [["scanin","Scan bundles in"],["today","Today"]];
-  if (ME.role === "owner") tabs.push(["staff","Staff"],["styles","Styles"],["rates","Rate groups"],["ops","Operations"]);
+  const tabs = [["scanin","Scan bundles in"],["today","Today"],["dc","DC"]];
+  if (ME.role === "owner") tabs.push(["staff","Staff"],["styles","Styles"],["rates","Rate groups"],["ops","Operations"],["billing","Billing"]);
   else tabs.push(["styles","Styles"],["rates","Rate groups"],["ops","Operations"]);
   h(`${header(ME.role === "owner" ? "Owner" : "Supervisor")}
     <div class="tabs">${tabs.map(([k,l]) => `<button class="${TAB === k ? "on" : ""}" data-t="${k}">${l}</button>`).join("")}</div>
     <div id="pane"></div>`);
   app.querySelectorAll("[data-t]").forEach(b => b.onclick = () => { TAB = b.dataset.t; bossView(); });
-  ({ scanin: paneScanIn, today: paneToday, staff: paneStaff, styles: paneStyles, rates: paneRates, ops: paneOps }[TAB] || paneToday)();
+  ({ scanin: paneScanIn, today: paneToday, staff: paneStaff, styles: paneStyles, rates: paneRates, ops: paneOps, dc: paneDC, billing: paneBilling }[TAB] || paneToday)();
 }
 const pane = html => document.getElementById("pane").innerHTML = html;
 
@@ -424,6 +424,59 @@ async function paneScanIn(){
   document.getElementById("manual").onclick = () => save(null, true);
 }
 
+async function paneDC(){
+  const responses=await Promise.all([db.from("styles").select("id,style_no,colour").order("style_no"),db.from("operations").select("id,line,seq,name").order("line").order("seq"),db.from("style_output_points").select("*"),db.from("delivery_challans").select("id,dc_no,style_no,colour,output_date,delivery_challan_bundles(size,qty)").order("created_at",{ascending:false}).limit(25)]);
+  if (TAB!=="dc"||!ME) return;
+  const fault=responses.find(r=>r.error);
+  if(fault){pane(`<div class="card msg err">${esc(errText(fault.error))}</div>`);return;}
+  const [styles,ops,points,history]=responses.map(r=>r.data||[]);
+  const selected=styles.some(s=>s.id===localStorage.getItem("sg_dc_style"))?localStorage.getItem("sg_dc_style"):styles[0]?.id||"";
+  const lines=[...new Set(ops.map(o=>Number(o.line)).filter(n=>Number.isInteger(n)&&n>0))].sort((a,b)=>a-b);
+  const formatSizes=rows=>{const q={};for(const r of rows||[])q[r.size]=(q[r.size]||0)+Number(r.qty);return Object.entries(q).map(([s,n])=>`${esc(s)}: ${n}`).join(" · ");};
+  pane(`<div class="card"><h2>Delivery challan (DC)</h2>
+  <label>Style<select id="dcstyle">${styles.map(s=>`<option value="${esc(s.id)}" ${s.id===selected?"selected":""}>${esc(s.style_no)} · ${esc(s.colour||"")}</option>`).join("")}</select></label>
+  <div class="grid2"><label>Line<select id="dcline">${lines.map(l=>`<option value="${l}">${l}</option>`).join("")}</select></label><label>Output operation<select id="dcop"></select></label></div>
+  <button id="dcpoint" class="sm">Save output point</button><div id="dcmessage" class="hide"></div>
+  <label>DC number<input id="dcno" placeholder="Enter delivery challan number"></label>
+  <div class="row"><h2>Ready for output</h2><button class="sm" id="dcrefresh">Refresh</button></div>
+  <div id="dcready" class="mut">Loading…</div><strong id="dctotal">Selected: 0 pcs</strong>
+  <button class="pri" id="dcsave" disabled>Complete DC</button></div>
+  <div class="card"><h2>Completed DCs</h2>${history.map(d=>`<div class="item"><div><strong>${esc(d.dc_no)} · ${esc(d.style_no)}</strong><div class="mut">${esc(d.colour||"")} · ${esc(d.output_date)} · ${formatSizes(d.delivery_challan_bundles)}</div></div><strong>${(d.delivery_challan_bundles||[]).reduce((a,b)=>a+Number(b.qty),0)} pcs</strong></div>`).join("")||'<div class="mut">No completed DCs</div>'}</div>`);
+  const el=id=>document.getElementById(id),m=el("dcmessage");
+  const updateOps=()=>{const line=Number(el("dcline").value),style=el("dcstyle").value,selectedPoint=points.find(p=>p.style_id===style&&p.line===line)?.operation_id;
+  el("dcop").innerHTML=ops.filter(o=>o.line===line).map(o=>`<option value="${esc(o.id)}" ${o.id===selectedPoint?"selected":""}>${o.seq}. ${esc(o.name)}</option>`).join("");
+  };
+  let readyRows=[],busy=false;
+  const selectedRows=()=>[...document.querySelectorAll("[data-dcbundle]:checked")].map(c=>readyRows.find(r=>r.bundle_id===c.value)).filter(Boolean);
+  const updateTotal=()=>{const rows=selectedRows();el("dctotal").textContent=`Selected: ${rows.reduce((s,r)=>s+Number(r.qty),0)} pcs`;el("dcsave").disabled=busy||!rows.length;};
+  const reloadReady=async()=>{if(!m.isConnected)return;const style=el("dcstyle").value;el("dcready").textContent="Checking ready bundles…";el("dcsave").disabled=true;readyRows=[];
+    if(!style){el("dcready").textContent="Add a style first.";return;}
+    const {data,error}=await db.rpc("dc_ready_bundles",{p_style:style});if(!m.isConnected||el("dcstyle").value!==style)return;
+    if(error){el("dcready").textContent=errText(error);return;}
+    readyRows=data||[];el("dcready").innerHTML=readyRows.map(r=>`<label class="item" style="flex-direction:row;justify-content:flex-start"><input type="checkbox" data-dcbundle value="${esc(r.bundle_id)}" style="width:22px;height:22px"><span>${esc(r.bundle_no||r.barcode)} · ${esc(r.size)} · ${Number(r.qty)} pcs<div class="mut">Line ${r.line} · ${esc(r.output_operation)}</div></span></label>`).join("")||"No bundles ready. Set the output operation and finish stitching.";updateTotal();
+  };
+  el("dcstyle").onchange=()=>{localStorage.setItem("sg_dc_style",el("dcstyle").value);updateOps();reloadReady();};
+  el("dcline").onchange=updateOps;el("dcrefresh").onclick=reloadReady;el("dcready").onchange=updateTotal;
+  el("dcpoint").onclick=async()=>{if(busy)return;const style=el("dcstyle").value,line=Number(el("dcline").value),op=el("dcop").value;if(!style||!line||!op)return msg(m,"Select a style and configured output operation","err");busy=true;el("dcpoint").disabled=true;try{const {error}=await db.rpc("set_dc_output_point",{p_style:style,p_line:line,p_operation:op});if(error)return msg(m,errText(error),"err");const i=points.findIndex(p=>p.style_id===style&&p.line===line);const entry={style_id:style,line,operation_id:op};if(i>=0)points[i]=entry;else points.push(entry);msg(m,"Output point saved","ok");await reloadReady();}finally{busy=false;el("dcpoint").disabled=false;updateTotal();}};
+  el("dcsave").onclick=async()=>{if(busy)return;const dc=el("dcno").value.trim(),style=el("dcstyle").value,rows=selectedRows();if(!dc||!rows.length)return msg(m,"Enter DC number and select finished bundles","err");if(!confirm(`Complete ${dc} with ${rows.reduce((s,r)=>s+Number(r.qty),0)} pieces? This records them for company billing.`))return;
+    busy=true;updateTotal();try{const {error}=await db.rpc("complete_delivery_challan",{p_dc_no:dc,p_style:style,p_bundles:rows.map(r=>r.bundle_id)});if(error)return msg(m,errText(error),"err");await paneDC();const n=el("dcmessage");if(n)msg(n,"DC completed and added to company billing","ok");}finally{busy=false;if(m.isConnected)updateTotal();}};
+  updateOps();await reloadReady();
+}
+async function paneBilling(){
+  const data=await db.from("delivery_challan_bills").select("dc_id,company_rate,qty,amount,cgst,sgst,gross_value,delivery_challans(dc_no,style_no,colour,output_date)").order("dc_id");
+  if(TAB!=="billing"||ME?.role!=="owner")return;
+  if(data.error){pane(`<div class="card msg err">${esc(errText(data.error))}</div>`);return;}
+  const rows=data.data||[],asDay=d=>new Date(d+"T00:00:00+05:30").toISOString().slice(0,10);
+  const day=new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Kolkata",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());
+  pane(`<div class="card"><h2>Company billing</h2><div class="grid2"><label>From<input id="billfrom" type="date"></label><label>To<input id="billto" type="date"></label></div><button class="sm" id="billall">All dates</button><div id="bills"></div></div>`);
+  const el=id=>document.getElementById(id),fmt=x=>x==null?"Rate pending":rs(x);
+  el("billfrom").value=day;el("billto").value=day;
+  const render=()=>{if(!el("bills"))return;const from=el("billfrom").value,to=el("billto").value;const matched=rows.filter(r=>{const d=r.delivery_challans?.output_date||"";return (!from||d>=from)&&(!to||d<=to)}).sort((a,b)=>(b.delivery_challans?.output_date||"").localeCompare(a.delivery_challans?.output_date||""));
+    const sum=k=>matched.reduce((a,r)=>a+Number(r[k]||0),0),pending=matched.filter(r=>r.company_rate==null).length;
+    el("bills").innerHTML=`<div style="overflow-x:auto"><table><tr><th>DC / Date</th><th>Style Number</th><th>Colour</th><th>Quantity</th><th>Rate</th><th>Total Value</th><th>CGST 2.5%</th><th>SGST 2.5%</th><th>Gross Value</th></tr>${matched.map(r=>`<tr><td>${esc(r.delivery_challans?.dc_no)}<div class="mut">${esc(r.delivery_challans?.output_date)}</div></td><td>${esc(r.delivery_challans?.style_no)}</td><td>${esc(r.delivery_challans?.colour)}</td><td>${r.qty}</td><td>${r.company_rate==null?`<button class="sm" data-dcrate="${esc(r.dc_id)}">Resolve rate</button>`:fmt(r.company_rate)}</td><td>${fmt(r.amount)}</td><td>${fmt(r.cgst)}</td><td>${fmt(r.sgst)}</td><td>${fmt(r.gross_value)}</td></tr>`).join("")||'<tr><td colspan="9">No DCs in this period.</td></tr>'}</table></div><div class="row"><span>Quantity</span><b>${sum("qty")}</b></div><div class="row"><span>Total Value</span><b>${rs(sum("amount"))}</b></div><div class="row"><span>CGST (2.5%)</span><b>${rs(sum("cgst"))}</b></div><div class="row"><span>SGST (2.5%)</span><b>${rs(sum("sgst"))}</b></div><div class="row"><strong>Gross Value</strong><strong>${rs(sum("gross_value"))}</strong></div>${pending?`<div class="msg warn">${pending} DC(s) have pending company rates; monetary totals exclude them.</div>`:""}`;
+    document.querySelectorAll("[data-dcrate]").forEach(b=>b.onclick=async()=>{if(!confirm("Use the current style company rate for this pending DC?"))return;b.disabled=true;const {error}=await db.rpc("resolve_dc_pending_rate",{p_dc:b.dataset.dcrate});if(error){alert(errText(error));b.disabled=false;}else paneBilling();});
+  };el("billfrom").onchange=render;el("billto").onchange=render;el("billall").onclick=()=>{el("billfrom").value="";el("billto").value="";render();};render();
+}
 /* today */
 async function paneToday(){
   const { data } = await db.from("work")
