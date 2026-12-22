@@ -4,6 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0F172A">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/svg+xml" href="sg-icon.svg">
 <title>Saravana Garments</title>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
@@ -42,6 +44,7 @@ button:disabled{opacity:.45}
 .hide{display:none!important}
 .pill{display:inline-block;padding:3px 9px;border-radius:999px;font-size:12px;font-weight:600;background:var(--bg)}
 table{width:100%;border-collapse:collapse;font-size:14px}td,th{padding:8px 6px;border-bottom:1px solid var(--line);text-align:left}
+@media print{body.sg-printing #app,body.sg-printing #scanbox,body.sg-printing #photoin{display:none!important}body.sg-printing #sg-print{display:block!important}#sg-print button,#sg-print a{display:none!important}#sg-print{background:#fff;color:#111;padding:12pt;font:11pt Arial,sans-serif}#sg-print table{border-collapse:collapse;width:100%}#sg-print td,#sg-print th{border:1px solid #ccc;padding:6pt}}
 </style>
 </head>
 <body>
@@ -423,6 +426,11 @@ async function paneScanIn(){
   document.getElementById("manual").onclick = () => save(null, true);
 }
 
+function sgPrint(title,body){
+ let box=document.getElementById("sg-print");if(!box){box=document.createElement("section");box.id="sg-print";box.style.display="none";document.body.appendChild(box);}
+ box.innerHTML=`<h1>Saravana Garments</h1><h2>${esc(title)}</h2>${body}`;document.body.classList.add("sg-printing");
+ const end=()=>document.body.classList.remove("sg-printing");window.addEventListener("afterprint",end,{once:true});window.print();end();
+}
 async function paneDC(){
   const responses=await Promise.all([db.from("styles").select("id,style_no,colour").order("style_no"),db.from("operations").select("id,line,seq,name").order("line").order("seq"),db.from("style_output_points").select("*"),db.from("delivery_challans").select("id,dc_no,style_no,colour,output_date,delivery_challan_bundles(size,qty)").order("created_at",{ascending:false}).limit(25)]);
   if (TAB!=="dc"||!ME) return;
@@ -440,7 +448,7 @@ async function paneDC(){
   <div class="row"><h2>Ready for output</h2><button class="sm" id="dcrefresh">Refresh</button></div>
   <div id="dcready" class="mut">Loading…</div><strong id="dctotal">Selected: 0 pcs</strong>
   <button class="pri" id="dcsave" disabled>Complete DC</button></div>
-  <div class="card"><h2>Completed DCs</h2>${history.map(d=>`<div class="item"><div><strong>${esc(d.dc_no)} · ${esc(d.style_no)}</strong><div class="mut">${esc(d.colour||"")} · ${esc(d.output_date)} · ${formatSizes(d.delivery_challan_bundles)}</div></div><strong>${(d.delivery_challan_bundles||[]).reduce((a,b)=>a+Number(b.qty),0)} pcs</strong></div>`).join("")||'<div class="mut">No completed DCs</div>'}</div>`);
+  <div class="card"><h2>Completed DCs</h2>${history.map(d=>`<div class="item"><div><strong>${esc(d.dc_no)} · ${esc(d.style_no)}</strong><div class="mut">${esc(d.colour||"")} · ${esc(d.output_date)} · ${formatSizes(d.delivery_challan_bundles)}</div></div><div><strong>${(d.delivery_challan_bundles||[]).reduce((a,b)=>a+Number(b.qty),0)} pcs</strong><button class="sm" data-print-dc="${esc(d.id)}">Print DC</button></div></div>`).join("")||'<div class="mut">No completed DCs</div>'}</div>`);
   const el=id=>document.getElementById(id),m=el("dcmessage");
   const updateOps=()=>{const line=Number(el("dcline").value),style=el("dcstyle").value,selectedPoint=points.find(p=>p.style_id===style&&p.line===line)?.operation_id;
   el("dcop").innerHTML=ops.filter(o=>o.line===line).map(o=>`<option value="${esc(o.id)}" ${o.id===selectedPoint?"selected":""}>${o.seq}. ${esc(o.name)}</option>`).join("");
@@ -459,6 +467,7 @@ async function paneDC(){
   el("dcpoint").onclick=async()=>{if(busy)return;const style=el("dcstyle").value,line=Number(el("dcline").value),op=el("dcop").value;if(!style||!line||!op)return msg(m,"Select a style and configured output operation","err");busy=true;el("dcpoint").disabled=true;try{const {error}=await db.rpc("set_dc_output_point",{p_style:style,p_line:line,p_operation:op});if(error)return msg(m,errText(error),"err");const i=points.findIndex(p=>p.style_id===style&&p.line===line);const entry={style_id:style,line,operation_id:op};if(i>=0)points[i]=entry;else points.push(entry);msg(m,"Output point saved","ok");await reloadReady();}finally{busy=false;el("dcpoint").disabled=false;updateTotal();}};
   el("dcsave").onclick=async()=>{if(busy)return;const dc=el("dcno").value.trim(),style=el("dcstyle").value,rows=selectedRows();if(!dc||!rows.length)return msg(m,"Enter DC number and select finished bundles","err");if(!confirm(`Complete ${dc} with ${rows.reduce((s,r)=>s+Number(r.qty),0)} pieces? This records them for company billing.`))return;
     busy=true;updateTotal();try{const {error}=await db.rpc("complete_delivery_challan",{p_dc_no:dc,p_style:style,p_bundles:rows.map(r=>r.bundle_id)});if(error)return msg(m,errText(error),"err");await paneDC();const n=el("dcmessage");if(n)msg(n,"DC completed and added to company billing","ok");}finally{busy=false;if(m.isConnected)updateTotal();}};
+  document.querySelectorAll("[data-print-dc]").forEach(b=>b.onclick=()=>{const d=history.find(x=>x.id===b.dataset.printDc);if(!d)return;const sizes={};for(const x of d.delivery_challan_bundles||[])sizes[x.size]=(sizes[x.size]||0)+Number(x.qty);sgPrint("Delivery Challan",`<p>DC: ${esc(d.dc_no)} · Date: ${esc(d.output_date)}</p><table><tr><th>Style Number</th><th>Colour</th><th>Size</th><th>Pieces</th></tr>${Object.entries(sizes).map(([s,n])=>`<tr><td>${esc(d.style_no)}</td><td>${esc(d.colour||"")}</td><td>${esc(s)}</td><td>${n}</td></tr>`).join("")}<tr><th colspan="3">Total pieces</th><th>${Object.values(sizes).reduce((a,b)=>a+b,0)}</th></tr></table><p>Supervisor signature / seal: ____________________</p>`);});
   updateOps();await reloadReady();
 }
 async function paneBilling(){
@@ -467,14 +476,14 @@ async function paneBilling(){
   if(data.error){pane(`<div class="card msg err">${esc(errText(data.error))}</div>`);return;}
   const rows=data.data||[],asDay=d=>new Date(d+"T00:00:00+05:30").toISOString().slice(0,10);
   const day=new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Kolkata",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());
-  pane(`<div class="card"><h2>Company billing</h2><div class="grid2"><label>From<input id="billfrom" type="date"></label><label>To<input id="billto" type="date"></label></div><button class="sm" id="billall">All dates</button><div id="bills"></div></div>`);
+  pane(`<div class="card"><h2>Company billing</h2><div class="grid2"><label>From<input id="billfrom" type="date"></label><label>To<input id="billto" type="date"></label></div><div class="grid2"><button class="sm" id="billall">All dates</button><button class="sm" id="billprint">Print / Save PDF</button></div><div id="bills"></div></div>`);
   const el=id=>document.getElementById(id),fmt=x=>x==null?"Rate pending":rs(x);
   el("billfrom").value=day;el("billto").value=day;
   const render=()=>{if(!el("bills"))return;const from=el("billfrom").value,to=el("billto").value;const matched=rows.filter(r=>{const d=r.delivery_challans?.output_date||"";return (!from||d>=from)&&(!to||d<=to)}).sort((a,b)=>(b.delivery_challans?.output_date||"").localeCompare(a.delivery_challans?.output_date||""));
     const sum=k=>matched.reduce((a,r)=>a+Number(r[k]||0),0),pending=matched.filter(r=>r.company_rate==null).length;
     el("bills").innerHTML=`<div style="overflow-x:auto"><table><tr><th>DC / Date</th><th>Style Number</th><th>Colour</th><th>Quantity</th><th>Rate</th><th>Total Value</th><th>CGST 2.5%</th><th>SGST 2.5%</th><th>Gross Value</th></tr>${matched.map(r=>`<tr><td>${esc(r.delivery_challans?.dc_no)}<div class="mut">${esc(r.delivery_challans?.output_date)}</div></td><td>${esc(r.delivery_challans?.style_no)}</td><td>${esc(r.delivery_challans?.colour)}</td><td>${r.qty}</td><td>${r.company_rate==null?`<button class="sm" data-dcrate="${esc(r.dc_id)}">Resolve rate</button>`:fmt(r.company_rate)}</td><td>${fmt(r.amount)}</td><td>${fmt(r.cgst)}</td><td>${fmt(r.sgst)}</td><td>${fmt(r.gross_value)}</td></tr>`).join("")||'<tr><td colspan="9">No DCs in this period.</td></tr>'}</table></div><div class="row"><span>Quantity</span><b>${sum("qty")}</b></div><div class="row"><span>Total Value</span><b>${rs(sum("amount"))}</b></div><div class="row"><span>CGST (2.5%)</span><b>${rs(sum("cgst"))}</b></div><div class="row"><span>SGST (2.5%)</span><b>${rs(sum("sgst"))}</b></div><div class="row"><strong>Gross Value</strong><strong>${rs(sum("gross_value"))}</strong></div>${pending?`<div class="msg warn">${pending} DC(s) have pending company rates; monetary totals exclude them.</div>`:""}`;
     document.querySelectorAll("[data-dcrate]").forEach(b=>b.onclick=async()=>{if(!confirm("Use the current style company rate for this pending DC?"))return;b.disabled=true;const {error}=await db.rpc("resolve_dc_pending_rate",{p_dc:b.dataset.dcrate});if(error){alert(errText(error));b.disabled=false;}else paneBilling();});
-  };el("billfrom").onchange=render;el("billto").onchange=render;el("billall").onclick=()=>{el("billfrom").value="";el("billto").value="";render();};render();
+  };el("billfrom").onchange=render;el("billto").onchange=render;el("billall").onclick=()=>{el("billfrom").value="";el("billto").value="";render();};el("billprint").onclick=()=>sgPrint("Company Billing / Earnings",`<p>${esc(el("billfrom").value||"All")} to ${esc(el("billto").value||"dates")}</p>${el("bills").innerHTML}`);render();
 }
 function sgIndiaDate(d=new Date()){
  const p=new Intl.DateTimeFormat("en-GB",{timeZone:"Asia/Kolkata",year:"numeric",month:"2-digit",day:"2-digit"}).formatToParts(d);
@@ -771,6 +780,7 @@ async function paneOps(){
 }
 
 boot();
+if("serviceWorker" in navigator)window.addEventListener("load",()=>navigator.serviceWorker.register("./sw.js").catch(()=>{}));
 </script>
 </body>
 </html>
