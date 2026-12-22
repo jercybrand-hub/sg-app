@@ -76,5 +76,34 @@ end $$;
 create trigger sg_active_line_guard before update or delete on public.operations for each row execute function public.sg_guard_active_line();
 revoke execute on function public.add_operating_expense(date,text,numeric,text),public.void_operating_expense(uuid),public.owner_week_totals(date),public.production_day_totals(date),public.sg_guard_active_line() from public,anon,authenticated;
 grant execute on function public.add_operating_expense(date,text,numeric,text),public.void_operating_expense(uuid),public.owner_week_totals(date),public.production_day_totals(date) to authenticated;
+alter table public.styles add column if not exists active boolean not null default true;
+create function public.set_style_active(p_style uuid,p_active boolean) returns void
+language plpgsql security definer set search_path=public,pg_temp as $$
+begin
+ if public.my_role() is distinct from 'owner' or p_active is null then raise exception 'Only owner can archive or restore a style';end if;
+ perform 1 from public.styles where id=p_style for no key update;
+ if not found then raise exception 'Style not found';end if;
+ if not p_active and exists(select 1 from public.bundles b where b.style_id=p_style and not exists(select 1 from public.delivery_challan_bundles d where d.bundle_id=b.id)) then raise exception 'Style still has bundles not included in a DC';end if;
+ update public.styles set active=p_active where id=p_style;
+ insert into public.activity_log(staff_id,action,detail) values((public.me()).id,'style_active_changed',jsonb_build_object('style',p_style,'active',p_active));
+end $$;
+create function public.sg_guard_archived_style() returns trigger language plpgsql security definer set search_path=public,pg_temp as $$
+begin
+ if tg_op='UPDATE' and new.style_id is not distinct from old.style_id then return new;end if;
+ if not exists(select 1 from public.styles where id=new.style_id and active) then raise exception 'Choose an active style';end if;return new;
+end $$;
+create trigger sg_active_style_guard before insert or update on public.bundles for each row execute function public.sg_guard_archived_style();
+create function public.production_period_graph(p_from date,p_to date,p_bucket text,p_line integer default null)
+returns table(bucket date,operation_pieces bigint,dc_pieces bigint)
+language plpgsql stable security definer set search_path=public,pg_temp as $$
+begin
+ if not public.is_boss() then return;end if;
+ if p_from is null or p_to is null or p_to<p_from or p_to-p_from>366 or p_bucket not in ('day','week','month') then raise exception 'Choose a valid period of up to one year';end if;
+ return query with w as(select date_trunc(p_bucket,(x.done_at at time zone 'Asia/Kolkata'))::date period,sum(x.qty)::bigint pcs from public.work x join public.operations o on o.id=x.operation_id where (p_line is null or o.line=p_line) and x.done_at>=p_from::timestamp at time zone 'Asia/Kolkata' and x.done_at<(p_to+1)::timestamp at time zone 'Asia/Kolkata' group by 1),
+ d as(select date_trunc(p_bucket,c.output_date::timestamp)::date period,sum(l.qty)::bigint pcs from public.delivery_challans c join public.delivery_challan_bundles l on l.dc_id=c.id join public.bundles b on b.id=l.bundle_id where c.output_date between p_from and p_to and (p_line is null or b.line=p_line) group by 1)
+ select coalesce(w.period,d.period),coalesce(w.pcs,0),coalesce(d.pcs,0) from w full join d on w.period=d.period order by 1;
+end $$;
+revoke execute on function public.set_style_active(uuid,boolean),public.sg_guard_archived_style(),public.production_period_graph(date,date,text,integer) from public,anon,authenticated;
+grant execute on function public.set_style_active(uuid,boolean),public.production_period_graph(date,date,text,integer) to authenticated;
 notify pgrst,'reload schema';
 commit;
