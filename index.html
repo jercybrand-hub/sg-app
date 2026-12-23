@@ -285,7 +285,7 @@ window.addEventListener("online", flushQueue);
 
 /* ---------- tailor ---------- */
 /* ---------- helper (view only, shifts come in a later version) ---------- */
-const APPV = "5.8 · 24 Dec";
+const APPV = "5.9 · 24 Dec";
 let WTAB = "home";
 /* ---------- phone Back button: go to the previous page inside the app ---------- */
 let NAV_POP = false;
@@ -1785,7 +1785,7 @@ async function paneMyAcct(){
 }
 
 /* ---------- Style book: one page per style, like the input notebook ---------- */
-let BOOK = null, BOOK_DONE = false, BOOK_Q = "";
+let BOOK = null, BOOK_DONE = false, BOOK_Q = "", DCMODE = "size";
 async function paneBook(){
   navPush();
   pane(`<div class="card mut">Loading…</div>`);
@@ -1830,10 +1830,13 @@ async function paneBook(){
     const onLine = l => list.filter(x => (runIn || []).some(r => r.style_id === x.id && r.line === l));
     const offLine = list.filter(x => !(runIn || []).some(r => r.style_id === x.id));
     const body = BOOK_DONE || q ? list.map(card).join("") : lines.map(l => `<h3 style="margin:14px 4px 6px">Line ${l} ${onLine(l).length ? "" : '<span class="mut" style="font-weight:400">· no style running</span>'}</h3>${onLine(l).map(card).join("")}`).join("") + (offLine.length ? `<h3 style="margin:14px 4px 6px">Not on a line now</h3>${offLine.map(card).join("")}` : "");
-    pane(`<div class="card"><h2>Style book</h2><div class="mut">One page for each style · buyer, style no., colour. Order quantity can be added later. Input DCs go under the style.</div>
-        <div class="grid2"><label>Buyer<input id="nb" placeholder="Walmart"></label><label>Style no.<input id="ns" placeholder="10101"></label></div>
-        <div class="grid2"><label>Colour<input id="nc" placeholder="Red canteen stripes"></label><label>Order quantity (total)<input id="noq" inputmode="numeric" placeholder="10000"></label></div>
-        <button class="pri big" id="nadd">Start new style</button><div id="nm" class="hide"></div></div>
+    const BIG = "font-size:20px;height:56px;font-weight:700";
+    pane(`<div class="card"><h2>Start a new style</h2><div class="mut">Fill it in this order, like the top of the input notebook.</div>
+        <label style="font-size:16px;font-weight:700">1 · Line no.<select id="nl" style="${BIG}">${lines.map(l => `<option value="${l}">Line ${l}</option>`).join("")}</select></label>
+        <label style="font-size:16px;font-weight:700">2 · Buyer<input id="nb" placeholder="Walmart" style="${BIG}"></label>
+        <div class="grid2"><label style="font-size:16px;font-weight:700">3 · Style no.<input id="ns" placeholder="BWNS2710-0112" style="${BIG}"></label><label style="font-size:16px;font-weight:700">Colour<input id="nc" placeholder="Red canteen stripes" style="${BIG}"></label></div>
+        <label style="font-size:16px;font-weight:700">4 · Order quantity<input id="noq" inputmode="numeric" placeholder="leave empty if not known yet" style="${BIG}"></label>
+        <button class="pri big" id="nadd">Start style on this line</button><div id="nm" class="hide"></div></div>
       <div class="opchips"><button class="chip ${!BOOK_DONE ? "on" : ""}" data-bd="0">Running styles</button><button class="chip ${BOOK_DONE ? "on" : ""}" data-bd="1">Finished (saved)</button></div>
       <label class="search"><input id="bq" placeholder="Search style no., colour, buyer" value="${esc(BOOK_Q || "")}" autocomplete="off"></label>
       ${body || `<div class="card mut">${BOOK_DONE ? "No finished styles yet" : "No styles found"}</div>`}
@@ -1844,9 +1847,10 @@ async function paneBook(){
     document.getElementById("nadd").onclick = async () => {
       const nm = document.getElementById("nm"), buyer = document.getElementById("nb").value.trim(), no = document.getElementById("ns").value.trim(), colour = document.getElementById("nc").value.trim(), oq = parseInt(document.getElementById("noq").value, 10);
       if (!buyer || !no || !colour) return msg(nm, "Type buyer, style no. and colour", "err");
-      if (!(oq > 0)) return msg(nm, "Type the company order quantity", "err");
-      const { data, error } = await db.from("styles").insert({ buyer, style_no: no, colour, order_qty: oq, style_key: styleKey(no) }).select("id").single();
+      const { data, error } = await db.from("styles").insert({ buyer, style_no: no, colour, order_qty: oq > 0 ? oq : null, style_key: styleKey(no) }).select("id").single();
       if (error) return msg(nm, /duplicate/i.test(errText(error)) ? "This style + colour is already in the book" : errText(error), "err");
+      const ln = parseInt(document.getElementById("nl").value, 10);
+      if (ln) { const { error: e2 } = await db.from("line_inputs").insert({ style_id: data.id, line: ln, created_by: ME.id }); if (e2) alert(errText(e2)); }
       BOOK = data.id; paneBook(); };
     return;
   }
@@ -1858,7 +1862,11 @@ async function paneBook(){
     <div class="card" style="background:#0F172A;color:#fff;border-radius:20px">
       <span class="cap" style="color:#CBD5E1">${esc(st.buyer || "No buyer")}${st.finished ? " · FINISHED" : ""}</span>
       <div style="font-size:22px;font-weight:700">${esc(st.style_no)} · ${esc(st.colour || "")}</div>
-      <div style="font-size:16px;margin-top:4px">Order quantity <b>${S.oq ? n0(S.oq) : "— not given —"}</b></div>
+      <div class="grid3" style="margin-top:8px">
+        <div style="background:#1E293B;border-radius:12px;padding:8px"><div style="font-size:12px;color:#CBD5E1">ORDER QTY</div><div style="font-size:20px;font-weight:700">${S.oq ? n0(S.oq) : "not fixed"}</div></div>
+        <div style="background:#1E293B;border-radius:12px;padding:8px"><div style="font-size:12px;color:#CBD5E1">INPUT SO FAR</div><div style="font-size:20px;font-weight:700">${n0(Math.max(S.dc, S.cut))}</div></div>
+        <div style="background:${S.oq && Math.max(S.dc, S.cut) > S.oq ? "#7F1D1D" : "#1E293B"};border-radius:12px;padding:8px"><div style="font-size:12px;color:#CBD5E1">BALANCE</div><div style="font-size:20px;font-weight:700">${S.oq ? (S.oq - Math.max(S.dc, S.cut) < 0 ? "−" + n0(Math.max(S.dc, S.cut) - S.oq) : n0(S.oq - Math.max(S.dc, S.cut))) : "—"}</div></div></div>
+      ${S.oq && Math.max(S.dc, S.cut) > S.oq ? `<div style="background:#FEE2E2;color:#991B1B;border-radius:10px;padding:8px;margin-top:6px;font-weight:600">⚠ Input is more than the order by ${n0(Math.max(S.dc, S.cut) - S.oq)} pcs. Check the challans.</div>` : ""}
       <div style="color:#CBD5E1;font-size:14px">Rate ${S.rate ? "₹" + S.rate + "/pc" : "not given"} · ${S.running.length ? "running on line " + S.running.join(", ") : "not on a line"}</div>
       <div class="grid2" style="margin-top:8px"><button class="sm" id="bedit">Edit buyer / style / colour / order</button><button class="sm" id="bfin">${st.finished ? "Reopen (shortage)" : "Mark finished"}</button></div>
       <button class="sm danger" id="bdel" style="margin-top:6px">Delete style</button></div>
@@ -1876,9 +1884,15 @@ async function paneBook(){
           <div style="display:flex;gap:6px;margin-top:6px"><button class="sm" data-dadd="${d.id}" data-dno="${esc(d.dc_no)}" data-dday="${d.day}" data-dline="${d.line || ""}">+ Add bundles to this DC</button><button class="sm danger" data-dd="${d.id}">Delete DC</button></div></details>`; }).join("") || `<div class="mut">No DC yet. Work can start before the DC comes.</div>`}
       <h3 style="margin:12px 0 0">New DC · type it like the challan</h3>
       <div class="grid3"><label>DC no.<input id="dn" placeholder="14558"></label><label>Date<input id="dday" type="date" value="${ymd(today())}"></label><label>Line<select id="dline">${lines.map(l => `<option value="${l}" ${S.running[0] === l ? "selected" : ""}>Line ${l}</option>`).join("")}</select></label></div>
+      <div class="opchips"><button class="chip ${DCMODE === "size" ? "on" : ""}" data-dm="size">By size total</button><button class="chip ${DCMODE === "bundle" ? "on" : ""}" data-dm="bundle">Bundle by bundle</button></div>
+      <div id="dmsize" class="${DCMODE === "size" ? "" : "hide"}">
+        <div class="mut">Type the pieces for each size on this challan (e.g. S 500 · M 1000 · L 500 · XL 1000). Tailors then add the bundles at the input operation.</div>
+        <div id="szrows"></div><button class="sm" id="szmore">+ Add size</button>
+        <div id="sztot" style="font-weight:700;margin:6px 0"></div></div>
+      <div id="dmbundle" class="${DCMODE === "bundle" ? "" : "hide"}">
       <span class="cap">Size column</span><div class="opchips" id="dsz">${["S","M","L","XL","XXL","3XL"].map((z, i) => `<button class="chip ${i === 0 ? "on" : ""}" data-dz="${z}">${z}</button>`).join("")}<input id="dzo" placeholder="other" style="width:80px"></div>
       <div class="grid3"><label>B.No<input id="dbn" inputmode="numeric"></label><label>Qty<input id="dbq" inputmode="numeric"></label><label>&nbsp;<button class="pri" id="dbadd">Add ↵</button></label></div>
-      <div id="dlist"></div>
+      <div id="dlist"></div></div>
       <button class="pri big" id="dsave">Save DC</button><div id="dm" class="hide"></div></div>
 
     <div class="card"><h2>2 · Order by size (optional)</h2><div class="mut">If the company gives the size split, add it. Then bundles cannot go above it for that size.</div>
@@ -1894,7 +1908,7 @@ async function paneBook(){
     <div class="card"><h2>3 · Put on a line</h2><div class="mut">The first-operation tailor on that line then enters only bundle no., size and pieces. Style and colour come by themselves.</div>
       <div class="opchips">${lines.map(l => `<button class="chip ${S.running.includes(l) ? "on" : ""}" data-rl="${l}">Line ${l}</button>`).join("")}</div><div id="rm" class="hide"></div></div>
 
-    <div class="card"><h2>4 · Rates for this style</h2><div class="mut">Give them now or later. When you save, all work already done on this style is paid at these rates.</div>
+    <div class="card"><h2>4 · Operations & rates for this style</h2><div class="mut">Company rate = what the company pays us (goes to Billing). Tailor rate for each operation this style uses = tailor salary. Leave an operation empty if this style does not have it. Give rates now or later: when you save, all work already done is counted at these rates.</div>
       <div id="rbox" class="mut">Loading rates…</div></div>
 
     <div class="card"><h2>5 · Bill for this style</h2>
@@ -1968,7 +1982,24 @@ async function paneBook(){
   $("dbadd").onclick = addOne;
   $("dbn").onkeydown = e => { if (e.key === "Enter") { e.preventDefault(); $("dbq").focus(); } };
   $("dbq").onkeydown = e => { if (e.key === "Enter") { e.preventDefault(); addOne(); } };
+  document.querySelectorAll("[data-dm]").forEach(b => b.onclick = () => { DCMODE = b.dataset.dm; document.querySelectorAll("[data-dm]").forEach(x => x.classList.toggle("on", x === b)); $("dmsize").classList.toggle("hide", DCMODE !== "size"); $("dmbundle").classList.toggle("hide", DCMODE !== "bundle"); });
+  const szTot = () => { const r = [...document.querySelectorAll("#szrows .grid3")].map(x => ({ size: x.querySelector(".zz").value.trim().toUpperCase(), qty: parseInt(x.querySelector(".zq").value, 10) || 0 })).filter(x => x.size && x.qty > 0);
+    const t = r.reduce((a, x) => a + x.qty, 0); $("sztot").textContent = t ? "This DC: " + r.map(x => x.size + " " + n0(x.qty)).join(" · ") + " · total " + n0(t) + (S.oq ? " · after this: input " + n0(Math.max(S.dc, S.cut) + t) + " of order " + n0(S.oq) : "") : ""; return r; };
+  const szRow = z => { const d = document.createElement("div"); d.className = "grid3"; d.innerHTML = `<label>Size<input class="zz" value="${z || ""}"></label><label>Pieces<input class="zq" inputmode="numeric"></label><label>&nbsp;<button class="sm danger">Remove</button></label>`;
+    d.querySelector("button").onclick = () => { d.remove(); szTot(); }; d.querySelectorAll("input").forEach(i => i.oninput = szTot); $("szrows").appendChild(d); };
+  ["S", "M", "L", "XL"].forEach(szRow); $("szmore").onclick = () => szRow("");
   $("dsave").onclick = async () => {
+    if (DCMODE === "size" && !ADD_TO) {
+      const rows = szTot(); if (!$("dn").value.trim()) return msg($("dm"), "Type the DC no.", "err");
+      if (!rows.length) return msg($("dm"), "Type pieces for at least one size", "err");
+      const t = rows.reduce((a, x) => a + x.qty, 0);
+      if (S.oq && Math.max(S.dc, S.cut) + t > S.oq && !confirm("Input will be " + n0(Math.max(S.dc, S.cut) + t) + ", more than the order " + n0(S.oq) + " by " + n0(Math.max(S.dc, S.cut) + t - S.oq) + ". Save anyway?")) return;
+      const { data: d, error } = await db.from("style_dcs").insert({ style_id: st.id, dc_no: $("dn").value.trim(), day: $("dday").value || ymd(today()), line: parseInt($("dline").value, 10), created_by: ME.id }).select("id").single();
+      if (error) return msg($("dm"), errText(error), "err");
+      const { error: e2 } = await db.from("style_dc_sizes").insert(rows.map(r => ({ dc_id: d.id, size: r.size, qty: r.qty })));
+      if (e2) { await db.from("style_dcs").delete().eq("id", d.id); return msg($("dm"), errText(e2), "err"); }
+      return paneBook();
+    }
     if (!DROWS.length) return msg($("dm"), "Add the bundles first", "err");
     const tot = DROWS.reduce((x, r) => x + r.qty, 0);
     if (S.oq && S.dc + tot > S.oq && !confirm("This DC makes the total " + n0(S.dc + tot) + ", more than the order " + n0(S.oq) + ". Save anyway?")) return;
@@ -1984,7 +2015,7 @@ async function paneBook(){
     $("dsave").disabled = false;
     if (error) return msg($("dm"), errText(error), "err");
     paneBook(); };
-  document.querySelectorAll("[data-dadd]").forEach(b => b.onclick = () => { ADD_TO = b.dataset.dadd; $("dn").value = b.dataset.dno; $("dn").disabled = true; $("dday").value = b.dataset.dday; $("dday").disabled = true; if (b.dataset.dline) $("dline").value = b.dataset.dline;
+  document.querySelectorAll("[data-dadd]").forEach(b => b.onclick = () => { DCMODE = "bundle"; $("dmsize").classList.add("hide"); $("dmbundle").classList.remove("hide"); document.querySelectorAll("[data-dm]").forEach(x => x.classList.toggle("on", x.dataset.dm === "bundle")); ADD_TO = b.dataset.dadd; $("dn").value = b.dataset.dno; $("dn").disabled = true; $("dday").value = b.dataset.dday; $("dday").disabled = true; if (b.dataset.dline) $("dline").value = b.dataset.dline;
     $("dsave").textContent = "Add these bundles to DC " + b.dataset.dno; $("dbn").scrollIntoView({ block: "center" }); $("dbn").focus(); });
   document.querySelectorAll("[data-be]").forEach(b => b.onclick = async () => { const q = prompt("Pieces in this bundle", b.dataset.q); if (q === null) return;
     const { error } = await db.from("bundles").update({ qty: parseInt(q, 10) }).eq("id", b.dataset.be); if (error) alert(errText(error)); paneBook(); });
