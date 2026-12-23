@@ -97,6 +97,9 @@ details>summary{list-style:none}details>summary::-webkit-details-marker{display:
 .dname{display:flex;align-items:baseline;gap:8px}.dname b{font-size:17px}.dname span{font-size:14px;color:var(--mut)}
 .dvals{grid-column:1;display:flex;flex-wrap:wrap;gap:4px 14px;font-size:15px;color:#334155}
 .dpm{grid-column:2;grid-row:1 / span 2;font-size:18px;text-align:right}
+#app{padding-bottom:96px}
+.action{background:#fff;border-radius:18px;padding:14px;display:flex;flex-direction:column;gap:2px;text-decoration:none;color:var(--ink);border:1px solid var(--line)}.action b{font-size:16px}.action span{font-size:13px;opacity:.75}
+nav.bottom{grid-template-columns:repeat(auto-fit,minmax(0,1fr))!important}
 </style>
 <script>
 /* tall touch phone laid out wider than a phone (tiny display size, zoom or desktop mode): scale up to phone size */
@@ -225,7 +228,7 @@ async function boot(){
   flushQueue();
   if (ME.role === "tailor") return tailorView();
   if (ME.role === "helper") return helperView();
-  TAB = TAB || (ME.role === "owner" ? "dash" : "scanin");
+  TAB = TAB || (ME.role === "owner" ? "dash" : "shome");
   bossView();
 }
 
@@ -279,6 +282,7 @@ window.addEventListener("online", flushQueue);
 
 /* ---------- tailor ---------- */
 /* ---------- helper (view only, shifts come in a later version) ---------- */
+const APPV = "4.0 · 23 Dec";
 let WTAB = "home";
 function workerShell(inner, role){
   const tabs = [["home", role === "tailor" ? "Today" : "My shifts", "M3 12l9-8 9 8v8a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"], ["pay", "Weekly pay", "M2 7h20v12H2zM2 11h20"], ["history", "History", "M12 6v6l4 2M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20z"], ["profile", "Profile", "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zm-8 9a8 8 0 0 1 16 0"]];
@@ -310,7 +314,7 @@ async function workerCommon(role){
       <div class="grid2"><label>Account number<input id="pa" inputmode="numeric" value="${esc(ME.bank_acc || "")}"></label><label>IFSC<input id="pi" value="${esc(ME.bank_ifsc || "")}" placeholder="SBIN0001234"></label></div>
       <button class="pri" id="psave">Save</button><div id="pm" class="hide"></div>
       <div class="mut">Only the owner and supervisor see this, to pay you.</div></div>
-      <button class="danger" id="plo">Log out</button>`, role);
+      <button class="danger" id="plo">Log out</button><div class="mut" style="text-align:center">App version ${APPV}</div>`, role);
     document.getElementById("plo").onclick = logout;
     document.getElementById("psave").onclick = async () => {
       const v = id => document.getElementById(id).value.trim(), m = document.getElementById("pm");
@@ -457,7 +461,7 @@ async function advanceBox(){
 function bossView(){
   const owner = ME.role === "owner";
   const menu = [];
-  if (owner) menu.push(["dash","Dashboard"]);
+  menu.push(owner ? ["dash","Dashboard"] : ["shome","Home"]);
   menu.push(["scanin","Scan bundles in"],["live","Live line"],["today","Today's work"],["shifts","Shifts"]);
   if (can("sup_pay")) menu.push(["pay","Weekly pay"]);
   menu.push(["bill","Company bill & DC"],["tailors","Tailors"],["helpers","Helpers"],["supers","Supervisors"],["history","Work history"]);
@@ -467,7 +471,7 @@ function bossView(){
   if (can("sup_rates")) menu.push(["rates","Rate groups"]);
   menu.push(["ops","Operations"]);
   const bottom = owner ? [["dash","Dashboard","M3 12l9-8 9 8v8a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"],["tailors","Tailors","M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zm-8 9a8 8 0 0 1 16 0"],["helpers","Helpers","M16 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM8 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zm-6 9a6 6 0 0 1 12 0m-1 0a6 6 0 0 1 9-5"],["supers","Supervisors","M12 2l3 6 6 .9-4.5 4.3 1 6.3L12 16.8 6.5 19.5l1-6.3L3 8.9 9 8z"]]
-                     : [["scanin","Scan in","M4 7V4h3M20 7V4h-3M4 17v3h3M20 17v3h-3M7 12h10"],["today","Today","M12 6v6l4 2M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20z"],["live","Live line","M3 12h4l3-8 4 16 3-8h4"],["shifts","Shifts","M8 2v4M16 2v4M3 10h18M5 4h14a2 2 0 0 1 2 2v14H3V6a2 2 0 0 1 2-2z"]];
+                     : [["shome","Home","M3 12l9-8 9 8v8a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"],["scanin","Scan in","M4 7V4h3M20 7V4h-3M4 17v3h3M20 17v3h-3M7 12h10"],["today","Today","M12 6v6l4 2M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20z"],["live","Live line","M3 12h4l3-8 4 16 3-8h4"],["bill","Bills","M6 2h12v20l-3-2-3 2-3-2-3 2zM9 7h6M9 11h6"]];
   const title = TAB === "alerts" ? "Alerts" : (menu.find(m => m[0] === TAB) || [0, owner ? "Dashboard" : "Supervisor"])[1];
   const logo = SETTINGS && SETTINGS.logo;
   h(`<div class="topbar"><div style="display:flex;align-items:center;gap:10px;min-width:0">${logo ? `<img src="${esc(logo)}" class="logo">` : ""}<h1 class="display">${esc(title)}</h1></div>
@@ -478,7 +482,7 @@ function bossView(){
     <aside id="drawer" class="hide"><div class="brand"><div class="logobox" id="logobox">${logo ? `<img src="${esc(logo)}">` : "Logo"}</div>
       <div style="display:flex;flex-direction:column;min-width:0"><strong style="color:#fff;font-size:15px">Saravana Garments</strong><span style="font-size:12px;color:#94A3B8">${esc(ME.name)} · ${owner ? "Owner · full access" : "Supervisor"}</span>${owner ? `<a href="#" id="chlogo" style="font-size:11px;color:#93C5FD">Change logo</a>` : ""}</div></div>
       ${menu.map(([k, l]) => `<a href="#" data-t="${k}" class="${TAB === k ? "on" : ""}">${l}</a>`).join("")}
-      <a href="#" id="lo" style="margin-top:12px;color:#FCA5A5">Log out</a></aside>
+      <a href="#" id="lo" style="margin-top:12px;color:#FCA5A5">Log out</a><span style="font-size:11px;color:#64748B;padding:8px 12px">App version ${APPV}</span></aside>
     <nav class="bottom">${bottom.map(([k, l, d]) => `<a href="#" data-t="${k}" class="${TAB === k ? "on" : ""}"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="${d}"/></svg>${l}</a>`).join("")}</nav>
     <input type="file" id="logoin" accept="image/*" class="hide">`);
   const dr = document.getElementById("drawer"), bg = document.getElementById("drawerbg");
@@ -501,7 +505,7 @@ function bossView(){
   };
   const gate = { pay: "sup_pay", styles: "sup_styles", rates: "sup_rates" };
   if (gate[TAB] && !can(gate[TAB])) return pane(`<div class="card warn">The owner has turned this off for you.</div>`);
-  ({ dash: paneDash, scanin: paneScanIn, today: paneToday, shifts: paneShifts, pay: panePay, bill: paneBill, staff: paneStaff, styles: paneStyles, rates: paneRates, ops: paneOps,
+  ({ dash: paneDash, shome: paneSupHome, scanin: paneScanIn, today: paneToday, shifts: paneShifts, pay: panePay, bill: paneBill, staff: paneStaff, styles: paneStyles, rates: paneRates, ops: paneOps,
      live: paneLive, history: paneHistory, alerts: paneAlerts,
      myadv: () => { pane(`<div id="advbox"></div>`); advanceBox(); }, tailors: () => panePeople("tailor"), helpers: () => panePeople("helper"), supers: () => panePeople("supervisor") }[TAB] || paneToday)();
 }
@@ -1403,6 +1407,64 @@ function payAdvanceBox(r, after){
   document.getElementById("pg").onclick = () => fin("gpay");
   document.getElementById("pc").onclick = () => fin("cash");
   document.getElementById("later").onclick = () => { notifyWA(r, true, null); after(); };
+}
+
+/* ---------- supervisor home ---------- */
+async function paneSupHome(){
+  pane(`<div class="card mut">Loading…</div>`);
+  const [a, b] = wkRange(), tIso = ymd(today());
+  const D = await weekData(a, b);
+  const people = Object.values(D.P), me = D.P[ME.id] || { shifts: 0, unconf: 0, shiftPay: 0, bonus: 0, cut: 0, due: 0 };
+  const [{ data: live }, A] = await Promise.all([db.rpc("live_bundles"), alertsData()]);
+  const N = v => Number(v || 0);
+  const outToday = D.outs.filter(o => o.day === tIso).reduce((s, o) => s + N(o.pcs), 0);
+  const billWeek = D.outs.reduce((s, o) => s + N(o.pcs) * N(o.company_rate), 0), pcsWeek = D.outs.reduce((s, o) => s + N(o.pcs), 0);
+  const tl = people.filter(x => x.s.role === "tailor"), hl = people.filter(x => x.s.role === "helper");
+  const inT = new Set(D.work.filter(r => ymd(r.done_at) === tIso).map(r => r.staff_id)).size;
+  const todayShifts = D.shifts.filter(r => r.day === tIso);
+  const show = localStorage.getItem("sg_showpay") === "1";
+  const myToday = todayShifts.find(r => r.staff_id === ME.id);
+  const alerts = A.advs.length + A.bn.length;
+  pane(`
+    ${alerts ? `<a href="#" data-t="alerts" class="banner" style="background:#FEF3C7;color:#92400E;text-decoration:none"><b>${alerts} thing(s) need you</b><span>${A.advs.length ? A.advs.length + " advance · " : ""}${A.bn.length ? A.bn.length + " bundles to check" : ""} ›</span></a>` : ""}
+    <div class="bigbox" style="background:#0F172A;min-height:0"><div>
+      <div class="row"><span class="cap" style="color:#CBD5E1">My pay · this week</span><button class="sm" id="shp" style="background:#1E293B;border:none;color:#fff">${show ? "Hide" : "Show"}</button></div>
+      <div class="display amt">${show ? rs(me.due) : "₹ • • • •"}</div>
+      <div class="sub" style="color:#CBD5E1">${dmy(a)} – ${dmy(b)} · ${me.shifts} shifts${me.unconf ? " · " + me.unconf + " waiting for owner" : ""}${show && me.cut ? " · advance/cut −" + rs(me.cut) : ""}</div></div>
+      <div class="row" style="justify-content:flex-start;gap:8px"><span style="color:#CBD5E1;font-size:13px">My shift today</span><input id="myshift" inputmode="decimal" value="${myToday ? N(myToday.shifts) : ""}" placeholder="e.g. 1" style="width:90px;height:40px;background:#1E293B;border-color:#334155;color:#fff"><button class="sm" id="myshsave" style="background:#fff;border:none">Save</button></div>
+      <div id="msm" class="hide"></div></div>
+    <div class="grid2">
+      <a href="#" data-t="scanin" class="action" style="background:var(--blue);color:#fff"><b>Add new input</b><span>scan bundle stickers</span></a>
+      <a href="#" data-t="live" class="action"><b>Live line</b><span>${(live || []).length} bundles in line</span></a>
+    </div>
+    <div class="grid3">
+      <div class="tile"><span class="mut">Out today</span><b>${n0(outToday)} pcs</b></div>
+      <div class="tile"><span class="mut">Tailors in</span><b>${inT} / ${tl.filter(x => x.s.active).length}</b></div>
+      <div class="tile"><span class="mut">Helper shifts</span><b>${todayShifts.filter(r => D.P[r.staff_id]?.s.role === "helper").reduce((s, r) => s + N(r.shifts), 0)}</b></div>
+    </div>
+    <a href="#" data-t="shifts" class="banner" style="background:#fff;color:var(--ink);text-decoration:none"><div><b>Shifts today</b><div class="mut">${todayShifts.length ? todayShifts.length + " people entered" : "not entered yet"} · type each shift</div></div><b>Open ›</b></a>
+    <section class="sec"><div class="row"><h2 style="font-size:18px">Staff pay · this week</h2>${can("sup_pay") ? `<button class="sm" data-t="pay">Weekly pay ›</button>` : ""}</div>
+      <div class="grid2"><a href="#" data-t="tailors" class="mini"><span class="mut">Tailors · ${tl.filter(x => x.s.active).length}</span><span class="display" style="font-size:22px">${rs(tl.reduce((s, x) => s + x.earned + x.bonus, 0))}</span><span class="mut">${n0(tl.reduce((s, x) => s + x.pcs, 0))} pcs</span></a>
+      <a href="#" data-t="helpers" class="mini"><span class="mut">Helpers · ${hl.filter(x => x.s.active).length}</span><span class="display" style="font-size:22px">${rs(hl.reduce((s, x) => s + x.earned + x.bonus, 0))}</span><span class="mut">${hl.reduce((s, x) => s + x.shifts, 0)} shifts</span></a></div></section>
+    <section class="sec"><div class="row"><h2 style="font-size:18px">Company bill · this week</h2><button class="sm" data-t="bill">Bill &amp; DC ›</button></div>
+      <div class="grid2"><div class="tile"><span class="mut">Pieces out</span><b>${n0(pcsWeek)}</b></div><div class="tile"><span class="mut">Bill amount</span><b>${rs(billWeek)}</b></div></div></section>
+    <div class="grid2">
+      <a href="#" data-t="today" class="action"><b>Today's work</b><span>mark for a tailor · undo</span></a>
+      <a href="#" data-t="history" class="action"><b>Work history</b><span>any person, any year</span></a>
+      ${can("sup_styles") ? `<a href="#" data-t="styles" class="action"><b>Styles & orders</b><span>sizes · order qty</span></a>` : ""}
+      ${can("sup_rates") ? `<a href="#" data-t="rates" class="action"><b>Rate groups</b><span>company & tailor rates</span></a>` : ""}
+      <a href="#" data-t="ops" class="action"><b>Operations</b><span>order · DC point</span></a>
+      <a href="#" data-t="myadv" class="action"><b>Ask for advance</b><span>goes to owner</span></a>
+    </div>`);
+  document.querySelectorAll("#pane [data-t]").forEach(x => x.onclick = ev => { ev.preventDefault(); TAB = x.dataset.t; bossView(); window.scrollTo(0, 0); });
+  document.getElementById("shp").onclick = () => { localStorage.setItem("sg_showpay", show ? "0" : "1"); paneSupHome(); };
+  document.getElementById("myshsave").onclick = async () => {
+    const v = document.getElementById("myshift").value.trim(), m = document.getElementById("msm");
+    if (v === "") { if (myToday) { const { error } = await db.from("shifts").delete().eq("id", myToday.id); if (error) return msg(m, errText(error), "err"); } return paneSupHome(); }
+    const q = parseFloat(v); if (!(q > 0 && q <= 3)) return msg(m, "Shifts must be between 0.25 and 3", "err");
+    const { error } = await db.from("shifts").upsert({ staff_id: ME.id, day: tIso, shifts: q, confirmed: false }, { onConflict: "staff_id,day" });
+    if (error) return msg(m, errText(error), "err"); paneSupHome();
+  };
 }
 
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
