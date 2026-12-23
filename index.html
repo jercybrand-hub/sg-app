@@ -285,7 +285,7 @@ window.addEventListener("online", flushQueue);
 
 /* ---------- tailor ---------- */
 /* ---------- helper (view only, shifts come in a later version) ---------- */
-const APPV = "5.1 · 24 Dec";
+const APPV = "5.2 · 24 Dec";
 let WTAB = "home";
 function workerShell(inner, role){
   const tabs = [["home", role === "tailor" ? "Today" : "My shifts", "M3 12l9-8 9 8v8a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"], ["pay", "Weekly pay", "M2 7h20v12H2zM2 11h20"], ["history", "History", "M12 6v6l4 2M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20z"], ["profile", "Profile", "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zm-8 9a8 8 0 0 1 16 0"]];
@@ -678,16 +678,19 @@ async function paneScanIn(){
 }
 
 /* today */
+let TODAY_DAY = null;
 async function paneToday(){
+  const d0 = TODAY_DAY ? new Date(TODAY_DAY + "T00:00:00") : today(), d1 = addDays(d0, 1);
   const { data } = await db.from("work")
     .select("id,qty,rate,deduct_pct,done_at,how,staff(name),operations(name,line,seq),bundles(bundle_no,barcode,size,styles(style_no))")
-    .gte("done_at", today().toISOString()).order("done_at", { ascending: false }).limit(500);
+    .gte("done_at", d0.toISOString()).lt("done_at", d1.toISOString()).order("done_at", { ascending: false }).limit(1000);
   const rows = data || [];
   const byStaff = {};
   rows.forEach(r => { const n = r.staff?.name || "?"; byStaff[n] = byStaff[n] || { pcs: 0, amt: 0 }; byStaff[n].pcs += r.qty; byStaff[n].amt += payOf(r); });
   const wages = Object.values(byStaff).reduce((a, x) => a + x.amt, 0);
   const pending = rows.filter(r => r.rate == null).length;
-  pane(`<div id="chk"></div><div id="mft"></div><div class="grid2">
+  pane(`<div class="card" style="padding:10px 14px"><label>Day<input type="date" id="tday" value="${ymd(d0)}" max="${ymd(today())}"></label><span class="mut">Each entry stays on the day it was stitched. Pick an older day to check or undo its entries.</span></div>
+    <div id="chk"></div><div id="mft"></div><div class="grid2">
       <div class="card dark"><span style="color:#CBD5E1;font-size:13px">Tailor wages today</span><div class="num">${rs(wages)}</div></div>
       <div class="card"><span class="mut">Entries today</span><div class="num">${rows.length}</div>${pending ? `<span class="pill" style="background:#FEF3C7;color:#92400E">${pending} waiting for rate</span>` : ""}</div>
     </div>
@@ -697,6 +700,7 @@ async function paneToday(){
     <div class="card"><h2>Latest entries</h2>
       ${rows.slice(0, 40).map(r => `<div class="item"><div><div>${esc(r.staff?.name)} · ${esc(r.operations?.name)}</div><div class="mut">${esc(r.bundles?.bundle_no || r.bundles?.barcode)} · ${esc(r.bundles?.styles?.style_no)} · ${r.qty} pcs · ${r.how}${r.how !== "scan" ? " ⚑" : ""}</div></div><button class="sm danger" data-u="${r.id}">Undo</button></div>`).join("") || `<div class="mut">—</div>`}
     </div>`);
+  document.getElementById("tday").onchange = e => { TODAY_DAY = e.target.value === ymd(today()) ? null : e.target.value; paneToday(); };
   document.querySelectorAll("[data-u]").forEach(b => b.onclick = async () => {
     if (!confirm("Remove this entry? It will be logged.")) return;
     const { error } = await db.rpc("undo_work", { p_work: b.dataset.u });
