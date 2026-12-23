@@ -285,7 +285,7 @@ window.addEventListener("online", flushQueue);
 
 /* ---------- tailor ---------- */
 /* ---------- helper (view only, shifts come in a later version) ---------- */
-const APPV = "5.6 · 24 Dec";
+const APPV = "5.8 · 24 Dec";
 let WTAB = "home";
 /* ---------- phone Back button: go to the previous page inside the app ---------- */
 let NAV_POP = false;
@@ -374,7 +374,8 @@ async function tailorView(){
     <div class="bigbox" style="background:var(--blue);min-height:0">
       <div><div class="row"><span class="cap" style="color:#DBEAFE">Today's earnings</span><button class="sm" id="hide" style="background:#DBEAFE;border:none;color:#1E40AF">${hidden ? "Show" : "Hide"}</button></div>
       <div class="display amt">${H(sum(todays))}</div>
-      <div class="sub" style="color:#DBEAFE">This week ${H(sum(all))} · Last week ${H(sum(last))}${pending ? " · " + pending + " waiting for rate" : ""}</div></div></div>
+      <div class="sub" style="color:#DBEAFE">${n0(todays.reduce((x, r) => x + Number(r.qty || 0), 0))} pcs today${pending ? " · " + pending + " waiting for rate" : ""}</div>
+      <div class="sub" style="color:#BFDBFE;font-size:12px">This week so far ${H(sum(all))} · details in Weekly pay</div></div></div>
     <div class="sec">
       ${asg ? `<div class="row" style="background:#F8FAFC;border-radius:14px;padding:10px 12px"><div><span class="cap">My work · set by supervisor</span><div style="font-size:18px;font-weight:700">Line ${asg.line} · ${esc(asg.name)}</div></div><span style="font-size:20px">🔒</span></div>
         ${myOpsSet.length > 1 ? `<span class="cap">Doing now (tap to switch)</span><div class="opchips">${myOpsSet.map(o => `<button class="chip ${o.id === asg.id ? "on" : ""}" data-myop="${o.id}">${esc(o.name)}<span>${o.seq}</span></button>`).join("")}</div>` : ""}`
@@ -442,8 +443,9 @@ async function helperView(){
     const paid = (pe || []).filter(e => e.week_start === f && e.kind.startsWith("paid"));
     return { f, t, c, paid: paid.length ? (paid.some(e => e.kind === "paid_gpay") ? "paid GPay" : "paid cash") : "" }; }).filter(x => x.c);
   workerShell(`
-    <div class="bigbox" style="background:var(--blue);min-height:0"><div><div class="row"><span class="cap" style="color:#DBEAFE">This week · ${dmy(a)} – ${dmy(addDays(a, 6))}</span><button class="sm" id="hide" style="background:#DBEAFE;border:none;color:#1E40AF">${hidden ? "Show" : "Hide"}</button></div>
-      <div class="display amt">${H(n * rate)}</div><div class="sub" style="color:#DBEAFE">${n} shifts in ${wk.length} days · today ${todayN || "–"} shift</div></div></div>
+    <div class="bigbox" style="background:var(--blue);min-height:0"><div><div class="row"><span class="cap" style="color:#DBEAFE">Today · ${dmy(tIso)}</span><button class="sm" id="hide" style="background:#DBEAFE;border:none;color:#1E40AF">${hidden ? "Show" : "Hide"}</button></div>
+      <div class="display amt">${H(todayN * rate)}</div><div class="sub" style="color:#DBEAFE">${todayN || "–"} shift today${wk.some(x => x.day === tIso && !x.confirmed) ? " · waiting for OK" : ""}</div>
+      <div class="sub" style="color:#BFDBFE;font-size:12px">This week so far ${H(n * rate)} · ${n} shifts</div></div></div>
     <div class="sec"><h2>Shifts this week, day by day</h2>
       <div class="bars" style="height:auto;border:none;align-items:stretch">${days.map(d => { const x = wk.find(r => r.day === d);
         return `<div class="tile" style="align-items:center;${d === tIso ? "border:2px solid var(--blue)" : ""}"><span class="mut" style="font-size:11px">${new Date(d).toLocaleDateString("en-IN", { weekday: "short" })}</span><b>${x ? Number(x.shifts) : "–"}</b>${x && !x.confirmed ? '<span class="mut" style="font-size:10px">wait</span>' : ""}</div>`; }).join("")}</div>
@@ -498,7 +500,7 @@ function bossView(){
   menu.push(["book","Style book · input DC"],["scanin","Scan bundles in"],["assign","Set tailor work"],["live","Live line"],["today","Today's work"],["shifts","Shifts"]);
   if (can("sup_pay")) menu.push(["pay","Weekly pay"]);
   menu.push(["bill","Company bill & DC"],["tailors","Tailors"],["helpers","Helpers"],["supers","Supervisors"],["history","Work history"]);
-  if (!owner) menu.push(["myadv","Ask owner for advance"]);
+  if (!owner) menu.push(["myacct","My account · my pay"],["myadv","Ask owner for advance"]);
   if (owner) menu.push(["staff","Staff & access"]);
   if (can("sup_styles")) menu.push(["styles","Styles & orders"]);
   if (can("sup_rates")) menu.push(["rates","Rate groups"]);
@@ -540,7 +542,7 @@ function bossView(){
   if (gate[TAB] && !can(gate[TAB])) return pane(`<div class="card warn">The owner has turned this off for you.</div>`);
   ({ dash: paneDash, shome: paneSupHome, scanin: paneScanIn, today: paneToday, shifts: paneShifts, pay: panePay, bill: paneBill, staff: paneStaff, styles: paneStyles, rates: paneRates, ops: paneOps,
      live: paneLive, history: paneHistory, alerts: paneAlerts, assign: paneAssign, book: paneBook,
-     myadv: () => { pane(`<div id="advbox"></div>`); advanceBox(); }, tailors: () => panePeople("tailor"), helpers: () => panePeople("helper"), supers: () => panePeople("supervisor") }[TAB] || paneToday)();
+     myadv: () => { pane(`<div id="advbox"></div>`); advanceBox(); }, myacct: paneMyAcct, tailors: () => panePeople("tailor"), helpers: () => panePeople("helper"), supers: () => panePeople("supervisor") }[TAB] || paneToday)();
 }
 const pane = html => document.getElementById("pane").innerHTML = html;
 document.addEventListener("click", ev => { const a = ev.target.closest && ev.target.closest("#pane [data-t]"); if (!a || a.onclick) return; ev.preventDefault(); TAB = a.dataset.t; bossView(); window.scrollTo(0, 0); });
@@ -1628,12 +1630,7 @@ async function paneSupHome(){
   const alerts = A.advs.length + A.bn.length;
   pane(`
     ${alerts ? `<a href="#" data-t="alerts" class="banner" style="background:#FEF3C7;color:#92400E;text-decoration:none"><b>${alerts} thing(s) need you</b><span>${A.advs.length ? A.advs.length + " advance · " : ""}${A.bn.length ? A.bn.length + " bundles to check" : ""} ›</span></a>` : ""}
-    <div class="bigbox" style="background:#0F172A;min-height:0"><div>
-      <div class="row"><span class="cap" style="color:#CBD5E1">My pay · this week</span><button class="sm" id="shp" style="background:#1E293B;border:none;color:#fff">${show ? "Hide" : "Show"}</button></div>
-      <div class="display amt">${show ? rs(me.due) : "₹ • • • •"}</div>
-      <div class="sub" style="color:#CBD5E1">${dmy(a)} – ${dmy(b)} · ${me.shifts} shifts${me.unconf ? " · " + me.unconf + " waiting for owner" : ""}${show && me.cut ? " · advance/cut −" + rs(me.cut) : ""}</div></div>
-      <div class="row" style="justify-content:flex-start;gap:8px"><span style="color:#CBD5E1;font-size:13px">My shift today</span><input id="myshift" inputmode="decimal" value="${myToday ? N(myToday.shifts) : ""}" placeholder="e.g. 1" style="width:90px;height:40px;background:#1E293B;border-color:#334155;color:#fff"><button class="sm" id="myshsave" style="background:#fff;border:none">Save</button></div>
-      <div id="msm" class="hide"></div></div>
+    <a href="#" data-t="myacct" class="banner" style="background:#0F172A;color:#fff;text-decoration:none"><div><div style="font-weight:700">My account</div><div style="font-size:13px;color:#CBD5E1">my pay · my shift · advance · bank details</div></div><span style="font-weight:700">›</span></a>
     <div class="grid2">
       <a href="#" data-t="scanin" class="action" style="background:var(--blue);color:#fff"><b>Add new input</b><span>scan bundle stickers</span></a>
       <a href="#" data-t="live" class="action"><b>Live line</b><span>${(live || []).length} bundles in line</span></a>
@@ -1644,9 +1641,12 @@ async function paneSupHome(){
       <div class="tile"><span class="mut">Helper shifts</span><b>${todayShifts.filter(r => D.P[r.staff_id]?.s.role === "helper").reduce((s, r) => s + N(r.shifts), 0)}</b></div>
     </div>
     <a href="#" data-t="shifts" class="banner" style="background:#fff;color:var(--ink);text-decoration:none"><div><b>Shifts today</b><div class="mut">${todayShifts.length ? todayShifts.length + " people entered" : "not entered yet"} · type each shift</div></div><b>Open ›</b></a>
-    <section class="sec"><div class="row"><h2 style="font-size:18px">Staff pay · this week</h2>${can("sup_pay") ? `<button class="sm" data-t="pay">Weekly pay ›</button>` : ""}</div>
-      <div class="grid2"><a href="#" data-t="tailors" class="mini"><span class="mut">Tailors · ${tl.filter(x => x.s.active).length}</span><span class="display" style="font-size:22px">${rs(tl.reduce((s, x) => s + x.earned + x.bonus, 0))}</span><span class="mut">${n0(tl.reduce((s, x) => s + x.pcs, 0))} pcs</span></a>
-      <a href="#" data-t="helpers" class="mini"><span class="mut">Helpers · ${hl.filter(x => x.s.active).length}</span><span class="display" style="font-size:22px">${rs(hl.reduce((s, x) => s + x.earned + x.bonus, 0))}</span><span class="mut">${hl.reduce((s, x) => s + x.shifts, 0)} shifts</span></a></div></section>
+    <section class="sec"><div class="row"><h2 style="font-size:18px">Staff pay · today ${dmy(tIso)}</h2>${can("sup_pay") ? `<button class="sm" data-t="pay">Weekly pay ›</button>` : ""}</div>
+      ${(() => { const tw = D.work.filter(r => ymd(r.done_at) === tIso), tPay = tw.reduce((x, r) => x + payOf(r), 0), tPcs = tw.reduce((x, r) => x + N(r.qty), 0);
+        const hs = todayShifts.filter(r => D.P[r.staff_id]?.s.role === "helper"), hN = hs.reduce((x, r) => x + N(r.shifts), 0), hPay = hs.reduce((x, r) => x + N(r.shifts) * N(D.P[r.staff_id]?.s.shift_rate), 0);
+        return `<div class="grid2"><a href="#" data-t="tailors" class="mini"><span class="mut">Tailors today · ${new Set(tw.map(r => r.staff_id)).size} working</span><span class="display" style="font-size:22px">${rs(tPay)}</span><span class="mut">${n0(tPcs)} pcs today</span></a>
+          <a href="#" data-t="helpers" class="mini"><span class="mut">Helpers today · ${hs.length} in</span><span class="display" style="font-size:22px">${rs(hPay)}</span><span class="mut">${hN} shifts today</span></a></div>
+          <div class="mut" style="font-size:13px;margin-top:6px">This week so far · tailors ${rs(tl.reduce((x, y) => x + y.earned + y.bonus, 0))} · helpers ${rs(hl.reduce((x, y) => x + y.earned + y.bonus, 0))}</div>`; })()}</section>
     <section class="sec"><div class="row"><h2 style="font-size:18px">Company bill · this week</h2><button class="sm" data-t="bill">Bill &amp; DC ›</button></div>
       <div class="grid2"><div class="tile"><span class="mut">Pieces out</span><b>${n0(pcsWeek)}</b></div><div class="tile"><span class="mut">Bill amount</span><b>${rs(billWeek)}</b></div></div></section>
     <div class="grid2">
@@ -1660,14 +1660,7 @@ async function paneSupHome(){
       <a href="#" data-t="myadv" class="action"><b>Ask for advance</b><span>goes to owner</span></a>
     </div>`);
   document.querySelectorAll("#pane [data-t]").forEach(x => x.onclick = ev => { ev.preventDefault(); TAB = x.dataset.t; bossView(); window.scrollTo(0, 0); });
-  document.getElementById("shp").onclick = () => { localStorage.setItem("sg_showpay", show ? "0" : "1"); paneSupHome(); };
-  document.getElementById("myshsave").onclick = async () => {
-    const v = document.getElementById("myshift").value.trim(), m = document.getElementById("msm");
-    if (v === "") { if (myToday) { const { error } = await db.from("shifts").delete().eq("id", myToday.id); if (error) return msg(m, errText(error), "err"); } return paneSupHome(); }
-    const q = parseFloat(v); if (!(q > 0 && q <= 3)) return msg(m, "Shifts must be between 0.25 and 3", "err");
-    const { error } = await db.from("shifts").upsert({ staff_id: ME.id, day: tIso, shifts: q, confirmed: false }, { onConflict: "staff_id,day" });
-    if (error) return msg(m, errText(error), "err"); paneSupHome();
-  };
+
 }
 
 let OCRW = null;
@@ -1749,6 +1742,46 @@ async function readBarcodeFile(f){
   const work = (async () => { try { const q = new Html5Qrcode("reader", { experimentalFeatures: { useBarCodeDetectorIfSupported: true }, verbose: false });
     const t = await q.scanFile(f, false); try { q.clear(); } catch (e) {} return (t || "").trim() || null; } catch (e) { return null; } })();
   return Promise.race([work, timeout]);
+}
+
+/* ---------- supervisor: my account (own pay is kept here, not on Home) ---------- */
+async function paneMyAcct(){
+  pane(`<div class="card mut">Loading…</div>`);
+  const [a, b] = wkRange(), tIso = ymd(today());
+  const D = await weekData(a, b);
+  const N = v => Number(v || 0);
+  const me = D.P[ME.id] || { shifts: 0, unconf: 0, shiftPay: 0, bonus: 0, cut: 0, due: 0 };
+  const myToday = D.shifts.filter(r => r.day === tIso).find(r => r.staff_id === ME.id);
+  const show = localStorage.getItem("sg_showpay") === "1";
+  const mine = D.shifts.filter(r => r.staff_id === ME.id).sort((x, y) => x.day < y.day ? -1 : 1);
+  pane(`    <div class="bigbox" style="background:#0F172A;min-height:0"><div>
+      <div class="row"><span class="cap" style="color:#CBD5E1">My pay · this week</span><button class="sm" id="shp" style="background:#1E293B;border:none;color:#fff">${show ? "Hide" : "Show"}</button></div>
+      <div class="display amt">${show ? rs(me.due) : "₹ • • • •"}</div>
+      <div class="sub" style="color:#CBD5E1">${dmy(a)} – ${dmy(b)} · ${me.shifts} shifts${me.unconf ? " · " + me.unconf + " waiting for owner" : ""}${show && me.cut ? " · advance/cut −" + rs(me.cut) : ""}</div></div>
+      <div class="row" style="justify-content:flex-start;gap:8px"><span style="color:#CBD5E1;font-size:13px">My shift today</span><input id="myshift" inputmode="decimal" value="${myToday ? N(myToday.shifts) : ""}" placeholder="e.g. 1" style="width:90px;height:40px;background:#1E293B;border-color:#334155;color:#fff"><button class="sm" id="myshsave" style="background:#fff;border:none">Save</button></div>
+      <div id="msm" class="hide"></div></div>
+    <div class="card"><h2>My shifts this week</h2>${mine.map(r => `<div class="item"><span>${new Date(r.day).toLocaleDateString("en-IN", { weekday: "short" })} ${dmy(r.day)}</span><b>${N(r.shifts)} ${r.confirmed ? "✓" : '<span class="mut">waiting</span>'}</b></div>`).join("") || '<div class="mut">No shifts yet</div>'}
+      <span class="mut">Owner OKs your shifts. Only OK'd shifts are paid.</span></div>
+    <div id="advbox"></div>
+    <div class="card"><h2>My bank details</h2>
+      <label>UPI ID (for GPay)<input id="pu" value="${esc(ME.upi || "")}" placeholder="98xxxxxx@ybl"></label>
+      <label>Bank name<input id="pb" value="${esc(ME.bank_name || "")}"></label>
+      <div class="grid2"><label>Account number<input id="pa" inputmode="numeric" value="${esc(ME.bank_acc || "")}"></label><label>IFSC<input id="pi" value="${esc(ME.bank_ifsc || "")}"></label></div>
+      <button class="pri" id="psave">Save</button><div id="pm" class="hide"></div></div>`);
+  advanceBox();
+  document.getElementById("shp").onclick = () => { localStorage.setItem("sg_showpay", show ? "0" : "1"); paneMyAcct(); };
+  document.getElementById("myshsave").onclick = async () => {
+    const v = document.getElementById("myshift").value.trim(), m = document.getElementById("msm");
+    if (v === "") { if (myToday) { const { error } = await db.from("shifts").delete().eq("id", myToday.id); if (error) return msg(m, errText(error), "err"); } return paneMyAcct(); }
+    const q = parseFloat(v); if (!(q > 0 && q <= 3)) return msg(m, "Shifts must be between 0.25 and 3", "err");
+    const { error } = await db.from("shifts").upsert({ staff_id: ME.id, day: tIso, shifts: q, confirmed: false }, { onConflict: "staff_id,day" });
+    if (error) return msg(m, errText(error), "err"); paneMyAcct();
+  };
+  document.getElementById("psave").onclick = async () => {
+    const v = id => document.getElementById(id).value.trim(), m = document.getElementById("pm");
+    const { error } = await db.rpc("set_my_profile", { p_upi: v("pu"), p_bank_name: v("pb"), p_bank_acc: v("pa"), p_bank_ifsc: v("pi") });
+    if (error) return msg(m, errText(error), "err");
+    Object.assign(ME, { upi: v("pu"), bank_name: v("pb"), bank_acc: v("pa"), bank_ifsc: v("pi").toUpperCase() }); msg(m, "Saved", "ok"); };
 }
 
 /* ---------- Style book: one page per style, like the input notebook ---------- */
