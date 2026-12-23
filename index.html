@@ -285,9 +285,26 @@ window.addEventListener("online", flushQueue);
 
 /* ---------- tailor ---------- */
 /* ---------- helper (view only, shifts come in a later version) ---------- */
-const APPV = "5.2 · 24 Dec";
+const APPV = "5.3 · 24 Dec";
 let WTAB = "home";
+/* ---------- phone Back button: go to the previous page inside the app ---------- */
+let NAV_POP = false;
+function navState(){ return { t: TAB, w: WTAB, b: typeof BOOK === "undefined" ? null : BOOK }; }
+function navPush(){
+  if (NAV_POP) { NAV_POP = false; return; }
+  const cur = navState(), old = history.state;
+  if (!old || old.sg !== 1) { history.replaceState(Object.assign({ sg: 1 }, cur), ""); return; }
+  if (old.t !== cur.t || old.w !== cur.w || old.b !== cur.b) history.pushState(Object.assign({ sg: 1 }, cur), "");
+}
+window.addEventListener("popstate", ev => {
+  const st = ev.state; if (!st || st.sg !== 1 || !ME) return;
+  const dr = document.getElementById("drawer"); if (dr && !dr.classList.contains("hide")) { dr.classList.add("hide"); document.getElementById("drawerbg")?.classList.add("hide"); }
+  NAV_POP = true; TAB = st.t; WTAB = st.w || "home"; if (typeof BOOK !== "undefined") BOOK = st.b || null;
+  if (ME.role === "tailor") tailorView(); else if (ME.role === "helper") helperView(); else bossView();
+  window.scrollTo(0, 0);
+});
 function workerShell(inner, role){
+  navPush();
   const tabs = [["home", role === "tailor" ? "Today" : "My shifts", "M3 12l9-8 9 8v8a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"], ["pay", "Weekly pay", "M2 7h20v12H2zM2 11h20"], ["history", "History", "M12 6v6l4 2M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20z"], ["profile", "Profile", "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zm-8 9a8 8 0 0 1 16 0"]];
   h(`<div class="topbar"><div><div class="mut">${role === "tailor" ? "Tailor" : "Helper"}${role === "helper" && ME.shift_rate != null ? " · " + rs(ME.shift_rate) + " per shift" : ""}</div><h1 class="display">Hi ${esc(ME.name)}</h1></div></div>
     ${inner}
@@ -474,6 +491,7 @@ async function advanceBox(){
 
 /* ---------- supervisor + owner ---------- */
 function bossView(){
+  navPush();
   const owner = ME.role === "owner";
   const menu = [];
   menu.push(owner ? ["dash","Dashboard"] : ["shome","Home"]);
@@ -1715,6 +1733,7 @@ async function readBarcodeFile(f){
 /* ---------- Style book: one page per style, like the input notebook ---------- */
 let BOOK = null, BOOK_DONE = false;
 async function paneBook(){
+  navPush();
   pane(`<div class="card mut">Loading…</div>`);
   const [{ data: styles }, { data: groups }, { data: sizes }, { data: prog }, { data: dcs }, { data: dcz }, { data: outs }, { data: ce }, { data: runIn }] = await Promise.all([
     db.from("styles").select("id,style_no,colour,buyer,finished,group_id,created_at,rate_groups(name,company_rate)").order("created_at", { ascending: false }),
