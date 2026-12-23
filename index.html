@@ -284,7 +284,7 @@ window.addEventListener("online", flushQueue);
 
 /* ---------- tailor ---------- */
 /* ---------- helper (view only, shifts come in a later version) ---------- */
-const APPV = "4.4 · 23 Dec";
+const APPV = "4.5 · 23 Dec";
 let WTAB = "home";
 function workerShell(inner, role){
   const tabs = [["home", role === "tailor" ? "Today" : "My shifts", "M3 12l9-8 9 8v8a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"], ["pay", "Weekly pay", "M2 7h20v12H2zM2 11h20"], ["history", "History", "M12 6v6l4 2M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20z"], ["profile", "Profile", "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zm-8 9a8 8 0 0 1 16 0"]];
@@ -515,39 +515,68 @@ const pane = html => document.getElementById("pane").innerHTML = html;
 
 /* scan bundles in */
 async function paneScanIn(){
-  const { data: styles } = await db.from("styles").select("id,style_no,colour").order("style_no");
+  const [{ data: styles }, { data: sizes }] = await Promise.all([db.from("styles").select("id,style_no,colour").order("style_no"), db.from("style_sizes").select("size")]);
   const last = JSON.parse(localStorage.getItem("sg_last") || "{}");
+  // no line box: a bundle takes the operations' line, so tailors can mark it
+  const line = OPS.length ? Math.min(...OPS.map(o => o.line)) : 1;
+  const sizeList = [...new Set(["S", "M", "L", "XL", "XXL", ...(sizes || []).map(z => z.size)])];
   pane(`<div id="chk"></div><div class="card">
       <h2>Scan bundles in</h2>
-      <label>Style no.<input id="sq" list="sl" placeholder="Type or pick style no." value="${esc(String(last.styleLabel || "").split("·")[0].trim())}"><datalist id="sl">${(styles||[]).map(s => `<option value="${esc(s.style_no)}">`).join("")}</datalist></label>
-      <label>Colour<input id="col" placeholder="from sticker"></label>
-      <label>Bundle no.<input id="bn" placeholder="from sticker, e.g. 308"></label>
       <div class="grid2">
-        <label>Size<input id="sz" value="${esc(last.size || "")}" placeholder="M"></label>
-        <label>Pieces<input id="qt" inputmode="numeric" value="${esc(last.qty || "")}"></label>
+        <label>Style no.<input id="sq" list="sl" value="${esc(String(last.styleLabel || "").split("·")[0].trim())}"><datalist id="sl">${(styles||[]).map(s => `<option value="${esc(s.style_no)}">`).join("")}</datalist></label>
+        <label>Colour<input id="col"></label>
       </div>
-      <label>Line<input id="ln" inputmode="numeric" value="${esc(last.line || "1")}"></label>
-      <label>Barcode<input id="bc" inputmode="numeric" placeholder="fills when you scan / photo"></label>
-      <button class="pri big" id="photo">Photo of sticker · reads all</button>
-      <div class="grid2"><button id="scan">Scan barcode · save</button><button id="manual">No barcode · save typed</button></div>
-      <button id="savebc" class="hide">Save this bundle</button>
+      <label>Bundle no.<input id="bn" inputmode="numeric"></label>
+      <label>Size<input id="sz"></label>
+      <div id="szb" class="row" style="justify-content:flex-start;gap:6px;flex-wrap:wrap">${sizeList.map(z => `<button class="sm" data-sz="${esc(z)}" style="min-width:52px">${esc(z)}</button>`).join("")}</div>
+      <label>Pieces<input id="qt" inputmode="numeric"></label>
+      <label>Barcode<input id="bc" inputmode="numeric"></label>
+      <button class="pri big" id="savebc">Save this bundle</button>
+      <button class="pri big" id="photo">Photo of sticker</button>
       <div id="m" class="hide"></div>
+      <div class="grid2"><button id="scan">Scan barcode</button><button id="manual">No barcode · save typed</button></div>
       <div class="mut">Only these details are saved. The photo is not saved.</div>
-    </div>`);
-  const m = document.getElementById("m");
-  const findStyle = () => {
-    const k = styleKey(document.getElementById("sq").value);
-    return (styles || []).find(s => styleKey(s.style_no) === k);
+    </div>
+    <div class="card"><h2>Total scanned by style</h2><div id="totals"></div></div>
+    <div class="card"><h2>Saved today</h2><div id="saved"></div></div>`);
+  const $ = id => document.getElementById(id), m = $("m");
+  const paint = (id, c) => $(id).style.background = c;
+  const findStyle = () => { const k = styleKey($("sq").value); return (styles || []).find(s => styleKey(s.style_no) === k); };
+  const showColour = () => { const st = findStyle(); $("col").value = (st && st.colour) || ""; };
+  $("sq").oninput = () => { paint("sq", ""); showColour(); }; showColour();
+  document.querySelectorAll("#szb [data-sz]").forEach(b => b.onclick = () => { $("sz").value = b.dataset.sz; paint("sz", ""); });
+
+  // running total of pieces scanned in for each style, size by size; the style being scanned comes first
+  const drawTotals = async () => {
+    const { data } = await db.rpc("style_size_progress");
+    const T = {}; (data || []).forEach(r => { const n = Number(r.received || 0); if (!n) return; const t = T[r.style_id] || (T[r.style_id] = { total: 0, sizes: [] }); t.total += n; t.sizes.push(esc(r.size || "-") + " " + n.toLocaleString("en-IN")); });
+    const cur = findStyle(), list = (styles || []).filter(st => T[st.id]).sort((a, b) => (b === cur) - (a === cur));
+    $("totals").innerHTML = list.map(st => `<div class="item"><div><b>${esc(st.style_no)}</b> <span class="mut">${esc(st.colour || "")}</span><div class="mut">${T[st.id].sizes.join(" · ")}</div></div><b style="white-space:nowrap">${T[st.id].total.toLocaleString("en-IN")} pcs</b></div>`).join("") || `<div class="mut">Nothing scanned yet</div>`;
   };
-  const showColour = () => { const st = findStyle(); document.getElementById("col").value = (st && st.colour) || ""; };
-  document.getElementById("sq").oninput = showColour; showColour();
+  const drawSaved = async () => {
+    drawTotals();
+    const d0 = new Date(); d0.setHours(0, 0, 0, 0);
+    const { data } = await db.from("bundles").select("id,barcode,bundle_no,size,qty,created_at,styles(style_no,colour)").gte("created_at", d0.toISOString()).order("created_at", { ascending: false }).limit(50);
+    $("saved").innerHTML = (data || []).map(b => `<div class="item"><div><b>Bundle ${esc(b.bundle_no || b.barcode)}</b> · ${esc(b.size || "")} · ${b.qty} pcs<div class="mut">${esc(b.styles?.style_no)} ${esc(b.styles?.colour || "")}</div></div><button class="sm danger" data-del="${b.id}" data-n="${esc(b.bundle_no || b.barcode)}">Delete</button></div>`).join("") || `<div class="mut">Nothing saved yet</div>`;
+    $("saved").querySelectorAll("[data-del]").forEach(x => x.onclick = async () => {
+      // deleting a bundle also removes its tailor entries (and their pay), so block it once work exists
+      const { data: w, error: we } = await db.from("work").select("id").eq("bundle_id", x.dataset.del).limit(1);
+      if (we) return alert(errText(we));
+      if (w && w.length) return alert("A tailor has already marked work on this bundle, so it cannot be deleted here.");
+      if (!confirm("Delete bundle " + x.dataset.n + "?")) return;
+      const { error } = await db.from("bundles").delete().eq("id", x.dataset.del);
+      if (error) return alert(errText(error));
+      drawSaved();
+    });
+  };
+
   const save = async (barcode, manual) => {
     let st = findStyle();
-    const newNo = document.getElementById("sq").value.trim(), newCol = document.getElementById("col").value.trim();
+    const newNo = $("sq").value.trim(), newCol = $("col").value.trim();
     if (!st && !styleKey(newNo)) return msg(m, "Type the style no.", "err");
-    const size = document.getElementById("sz").value.trim(), qty = parseInt(document.getElementById("qt").value, 10),
-          line = parseInt(document.getElementById("ln").value, 10) || 1, bn = document.getElementById("bn").value.trim();
-    if (!qty) return msg(m, "Type the pieces", "err");
+    const size = $("sz").value.trim(), qty = parseInt($("qt").value, 10), bn = $("bn").value.trim();
+    if (!size) return msg(m, "Tap the size", "err");
+    if (!(qty > 0)) return msg(m, "Type the pieces", "err");
     if (manual && !bn) return msg(m, "Type the bundle no. for a bundle with no barcode", "err");
     if (!st) {
       if (!confirm("New style " + newNo + (newCol ? " · " + newCol : "") + "\nCheck the number. Add this style?")) return;
@@ -558,46 +587,49 @@ async function paneScanIn(){
     const row = { barcode, style_id: st.id, size, qty, line, bundle_no: bn || null, manual, created_by: ME.id };
     const { error } = await db.from("bundles").insert(row);
     if (error) return msg(m, /duplicate/i.test(errText(error)) ? "This bundle is already scanned in" : errText(error), "err");
-    localStorage.setItem("sg_last", JSON.stringify({ styleLabel: document.getElementById("sq").value, size, qty, line }));
-    document.getElementById("bn").value = "";
+    localStorage.setItem("sg_last", JSON.stringify({ styleLabel: $("sq").value }));
+    ["bn", "sz", "qt", "bc"].forEach(id => { $(id).value = ""; paint(id, ""); });
     msg(m, `Saved: ${bn || barcode} · ${st.style_no} · ${size} · ${qty} pcs`, "ok");
+    drawSaved();
     return true;
   };
-  document.getElementById("scan").onclick = () => openScanner(c => { document.getElementById("bc").value = c; save(c, false); });
-  document.getElementById("savebc").onclick = () => { const c = document.getElementById("bc").value.trim();
-    if (!c && !confirm("No barcode attached, so the tailor cannot scan this bundle. Save anyway?")) return;
-    save(c || "M-" + Date.now(), !c).then(ok => { if (!ok) return; document.getElementById("savebc").classList.add("hide"); document.getElementById("bc").value = ""; }); };
-  document.getElementById("photo").onclick = () => {
-    const inp = document.getElementById("photoin"); inp.value = "";
+
+  const takePhoto = () => {
+    const inp = $("photoin"); inp.value = "";
     inp.onchange = async () => {
       const f = inp.files[0]; if (!f) return;
       msg(m, "Reading the sticker… (first time takes a little longer)", "warn");
-      let code = null;
-      code = await readBarcodeFile(f);
-      let info = {};
-      try { const [a, b] = (await ocrText(f)).map(t => parseSticker(t, styles || []));
-        info = { ...b, ...a }; if (b.style && !a.style) info.style = b.style; } catch (e) {}
+      $("savebc").disabled = true;
+      let code = await readBarcodeFile(f), info = {};
+      try { info = await readSticker(f, styles || []); } catch (e) {}
+      if (!$("savebc")) return;
+      $("savebc").disabled = false;
       code = code || info.barcode;
-      ["sq", "col", "sz", "qt", "bn", "bc"].forEach(id => document.getElementById(id).value = "");
-      document.getElementById("col").value = (info.style && info.style.colour) || info.colour || "";
-      if (code) document.getElementById("bc").value = code;
-      if (info.styleText) document.getElementById("sq").value = info.styleText;
-      if (info.style) document.getElementById("sq").value = info.style.style_no;
-      if (info.size) document.getElementById("sz").value = info.size;
-      if (info.qty) document.getElementById("qt").value = info.qty;
-      if (info.line) document.getElementById("ln").value = info.line;
-      if (info.bundle) document.getElementById("bn").value = info.bundle;
-      const got = [code ? "barcode" : null, info.style ? "style" : (info.styleText ? "style " + info.styleText + " (new)" : null), info.size ? "size" : null, info.qty ? "pieces" : null, info.bundle ? "bundle no." : null, info.line ? "line" : null].filter(Boolean);
-      ["bc","sq","sz","qt","ln","bn"].forEach(id => document.getElementById(id).style.background = "");
-      const mark = (id, ok) => { if (ok) document.getElementById(id).style.background = "#FEF9C3"; };
-      mark("bc", code); mark("sq", info.style); mark("sz", info.size); mark("qt", info.qty); mark("ln", info.line); mark("bn", info.bundle);
-      document.getElementById("savebc").classList.toggle("hide", !got.length);
-      if (!code && got.length) openScanner(c => { document.getElementById("bc").value = c; msg(m, "Barcode attached. Check the boxes, then tap Save this bundle.", "ok"); });
-      msg(m, got.length ? "Read: " + got.join(", ") + ". Yellow boxes were read from the photo — check them" + (info.size ? "" : ", type the size") + (code ? ", then tap Save this bundle." : ". Scan the barcode now to attach it, then tap Save this bundle.") : "Could not read the sticker. Take it closer, straight and in good light.", got.length ? "ok" : "err");
+      const styleRead = info.style ? info.style.style_no : info.styleText;
+      if (!(styleRead || info.size || info.qty || info.bundle || code)) return msg(m, "Could not read the sticker. Take it closer, straight and in good light.", "err");
+      ["sz", "qt", "bn", "bc"].forEach(id => $(id).value = "");
+      // style stays from the last bundle if this photo missed it (shown orange so it gets checked)
+      if (styleRead) { $("sq").value = styleRead; $("col").value = (info.style && info.style.colour) || info.colour || ""; }
+      $("bc").value = code || ""; $("sz").value = info.size || ""; $("qt").value = info.qty || ""; $("bn").value = info.bundle || "";
+      const got = { sq: styleRead, bn: info.bundle, sz: info.size, qt: info.qty, bc: code };
+      for (const id in got) paint(id, got[id] ? "#FEF9C3" : "#FFEDD5");
+      const names = { sq: "style no.", bn: "bundle no.", sz: "size", qt: "pieces" };
+      const missed = Object.keys(names).filter(k => !got[k]).map(k => names[k]);
+      const text = () => missed.length ? "Check the orange boxes: " + missed.join(", ") + "." : "All read. Check, then tap Save this bundle.";
+      msg(m, text(), missed.length ? "warn" : "ok");
+      if (!code) openScanner(c => { $("bc").value = c; paint("bc", "#FEF9C3"); msg(m, "Barcode attached. " + text(), missed.length ? "warn" : "ok"); });
     };
     inp.click();
   };
-  document.getElementById("manual").onclick = () => save("M-" + Date.now(), true);
+  $("photo").onclick = takePhoto;
+  $("scan").onclick = () => openScanner(c => { $("bc").value = c; paint("bc", "#FEF9C3"); msg(m, "Barcode attached. Check, then tap Save this bundle.", "ok"); });
+  $("savebc").onclick = async () => {
+    const c = $("bc").value.trim();
+    if (!c && !confirm("No barcode attached, so the tailor cannot scan this bundle. Save anyway?")) return;
+    if (await save(c || "M-" + Date.now(), !c)) takePhoto(); // next bundle
+  };
+  $("manual").onclick = () => save("M-" + Date.now(), true);
+  drawSaved();
   checkListCard();
 }
 
@@ -1514,23 +1546,48 @@ async function paneSupHome(){
   };
 }
 
-async function ocrText(file){
+let OCRW = null;
+async function readSticker(file, styles){
   if (!TESS) TESS = new Promise((ok, no) => { const sc = document.createElement("script"); sc.src = "https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"; sc.onload = ok; sc.onerror = no; document.head.appendChild(sc); });
   await TESS;
-  // clean the photo: grey, bigger, stronger contrast (reads small print much better)
+  if (!OCRW) OCRW = (async () => { const w = await Tesseract.createWorker("eng"); await w.setParameters({ tessedit_pageseg_mode: "6" }); return w; })().catch(e => { OCRW = null; throw e; });
+  const w = await OCRW;
   const img = new Image(); img.src = URL.createObjectURL(file); await img.decode();
-  const k = Math.min(2, 2400 / Math.max(img.width, img.height)) || 1;
-  const c = document.createElement("canvas"); c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
-  const g = c.getContext("2d"); g.drawImage(img, 0, 0, c.width, c.height);
-  const d = g.getImageData(0, 0, c.width, c.height), px = d.data, hist = new Array(256).fill(0);
-  for (let i = 0; i < px.length; i += 4) { const v = (px[i] * 0.299 + px[i + 1] * 0.587 + px[i + 2] * 0.114) | 0; px[i] = v; hist[v]++; }
-  const n = px.length / 4; let lo = 0, hi = 255, acc = 0; while (acc < n * 0.02 && lo < 255) acc += hist[lo++]; acc = 0; while (acc < n * 0.02 && hi > 0) acc += hist[hi--];
-  const sc2 = 255 / Math.max(1, hi - lo);
-  for (let i = 0; i < px.length; i += 4) { const v = Math.max(0, Math.min(255, (px[i] - lo) * sc2)); px[i] = px[i + 1] = px[i + 2] = v; }
-  g.putImageData(d, 0, 0);
-  const w = await Tesseract.createWorker("eng"); await w.setParameters({ tessedit_pageseg_mode: "6" });
-  // read the original and the cleaned photo: each gets some letters the other misses
-  const out = []; for (const src of [file, c]) out.push(((await w.recognize(src)).data.text || "").toUpperCase()); await w.terminate();
+  // find the white sticker so the cloth around it can be cut away
+  const t = document.createElement("canvas"), tk = 200 / Math.max(img.width, img.height);
+  t.width = Math.round(img.width * tk); t.height = Math.round(img.height * tk);
+  const tg = t.getContext("2d"); tg.drawImage(img, 0, 0, t.width, t.height);
+  const p = tg.getImageData(0, 0, t.width, t.height).data, cols = new Array(t.width).fill(0), rows = new Array(t.height).fill(0);
+  for (let y = 0; y < t.height; y++) for (let x = 0; x < t.width; x++) { const i = (y * t.width + x) * 4, hi = Math.max(p[i], p[i+1], p[i+2]), lo = Math.min(p[i], p[i+1], p[i+2]); if (lo > 110 && hi - lo < 45) { cols[x]++; rows[y]++; } }
+  const span = a => { const top = Math.max(...a), f = a.findIndex(v => v > top * 0.35); let l = a.length - 1; while (l > f && a[l] <= top * 0.35) l--; return [Math.max(0, f) / a.length, (l + 1) / a.length]; };
+  const [x0, x1] = span(cols), [y0, y1] = span(rows);
+  // one version of the photo: grey with stronger contrast, optionally cut to the sticker and turned a little
+  const version = (crop, deg) => {
+    const sx = crop ? x0 * img.width : 0, sy = crop ? y0 * img.height : 0, sw = crop ? (x1 - x0) * img.width : img.width, sh = crop ? (y1 - y0) * img.height : img.height;
+    const k = crop ? 1400 / sw : Math.min(2, 2400 / Math.max(sw, sh));
+    const c = document.createElement("canvas"); c.width = Math.round(sw * k); c.height = Math.round(sh * k);
+    const g = c.getContext("2d"); g.fillStyle = "#fff"; g.fillRect(0, 0, c.width, c.height);
+    g.translate(c.width / 2, c.height / 2); g.rotate(deg * Math.PI / 180); g.drawImage(img, sx, sy, sw, sh, -c.width / 2, -c.height / 2, c.width, c.height);
+    const d = g.getImageData(0, 0, c.width, c.height), px = d.data, hist = new Array(256).fill(0);
+    for (let i = 0; i < px.length; i += 4) { const v = (px[i] * 0.299 + px[i+1] * 0.587 + px[i+2] * 0.114) | 0; px[i] = v; hist[v]++; }
+    const n = px.length / 4; let lo = 0, hi = 255, acc = 0; while (acc < n * 0.02 && lo < 255) acc += hist[lo++]; acc = 0; while (acc < n * 0.02 && hi > 0) acc += hist[hi--];
+    const s = 255 / Math.max(1, hi - lo);
+    for (let i = 0; i < px.length; i += 4) { const v = Math.max(0, Math.min(255, (px[i] - lo) * s)); px[i] = px[i+1] = px[i+2] = v; }
+    g.putImageData(d, 0, 0); return c;
+  };
+  // read several versions and keep the answer most of them agree on
+  const tries = [() => file, () => version(false, 0), () => version(true, 0), () => version(true, 4), () => version(true, -4)];
+  const reads = [];
+  const vote = key => { const n = new Map(); reads.forEach(r => { if (r[key] !== undefined) n.set(r[key], (n.get(r[key]) || 0) + 1); });
+    return [...n].sort((a, b) => b[1] - a[1] || String(b[0]).length - String(a[0]).length)[0]; };
+  for (const make of tries) {
+    reads.push(parseSticker((await w.recognize(make())).data.text || "", styles));
+    const sure = k => { const v = vote(k); return v && v[1] >= 2; };
+    if (reads.length >= 2 && (sure("style") || sure("styleText")) && sure("size") && sure("bundle") && sure("qty")) break;
+  }
+  const out = {};
+  for (const k of ["barcode", "style", "styleText", "colour", "size", "bundle", "qty"]) { const v = vote(k); if (v) out[k] = v[0]; }
+  for (const k of ["styleText", "colour"]) if (reads[0][k]) out[k] = reads[0][k]; // letters read best from the untouched photo
   return out;
 }
 function editDist(a, b){ const m = a.length, n = b.length, d = [...Array(n + 1).keys()];
@@ -1548,7 +1605,7 @@ function parseSticker(t, styles){
   if (!out.styleText && !st) { const mm = T.match(/\b([A-Z]{2,6}\d{3,6}(?:[-–]\d{1,5})?)\b/); if (mm) out.styleText = mm[1]; }
   const col = T.match(/DESCRIPT\w*\W*([A-Z][A-Z .&-]{2,40})/); if (col) out.colour = col[1].split("/")[0].trim();
   const di = lines.findIndex(l => /DESCRIPTION/.test(l));
-  const cands = di >= 0 ? lines.slice(di, di + 3) : lines;
+  const cands = (di >= 0 ? lines.slice(di, di + 3) : lines).filter(l => !/SHIP|\d{1,2}\/\d{1,2}\/20\d\d|\d\d-\d\d\//.test(l));
   for (const l of cands) {
     const m = l.match(/(?:\/|\bJ|^)\s*(XXXL|XXL|XL|XS|S|M|L|[2-6]XL|\d{2})\s*\/\s*(\d{2,5})\s*$/);
     if (m) { out.size = m[1]; out.bundle = m[2]; break; }
