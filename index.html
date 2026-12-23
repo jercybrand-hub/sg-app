@@ -666,9 +666,17 @@ async function paneOps(){
   pane(`<div class="card"><h2>Add operation</h2>
       <div class="grid3"><label>Line<input id="ln" inputmode="numeric" value="${curLine}"></label><label>Order no.<input id="sq" inputmode="numeric" value="${nextSeq(curLine)}"></label><label>Name<input id="nm" placeholder="C-folding"></label></div>
       <button class="pri" id="add">Add</button><div id="m" class="hide"></div>
-      <div class="mut">Order 1 = first operation (bundles start here). The highest number = output.</div></div>
+      <div class="mut">Order 1 = first operation (bundles start here). Bundles move in this order.</div></div>
     <div class="card"><h2>Operations</h2>
-      ${OPS.map(o => `<div class="item"><div>Line ${o.line} · ${o.seq}. ${esc(o.name)}</div><button class="sm danger" data-d="${o.id}">Delete</button></div>`).join("") || `<div class="mut">None yet</div>`}</div>`);
+      <div class="mut">DC point = pieces count as "out" (DC, company bill, dashboard) when this operation is done. If none is chosen, the last operation is used.</div>
+      ${OPS.map(o => { const outSeq = (OPS.find(x => x.line === o.line && x.is_out) || OPS.filter(x => x.line === o.line).sort((a, b) => b.seq - a.seq)[0]).seq; const isOut = o.seq === outSeq;
+        return `<div class="item"><div>Line ${o.line} · ${o.seq}. ${esc(o.name)} ${isOut ? '<span class="pill" style="background:#DCFCE7;color:#166534">DC point</span>' : ""}</div>
+        <div class="row">${isOut ? "" : `<button class="sm" data-out="${o.id}">Set DC here</button>`}<button class="sm danger" data-d="${o.id}">Delete</button></div></div>`; }).join("") || `<div class="mut">None yet</div>`}</div>`);
+  document.querySelectorAll("[data-out]").forEach(b => b.onclick = async () => {
+    if (!confirm("Count pieces as out (DC and bill) after this operation for this line?")) return;
+    const { error } = await db.rpc("set_out_op", { p_op: b.dataset.out }); if (error) return alert(errText(error));
+    OPS = (await db.from("operations").select("*").order("line").order("seq")).data || []; paneOps();
+  });
   const m = document.getElementById("m");
   const lnEl = document.getElementById("ln"), sqEl = document.getElementById("sq");
   lnEl.oninput = () => { const l = parseInt(lnEl.value, 10); if (l) { localStorage.setItem("sg_op_line", l); sqEl.value = nextSeq(l); } };
@@ -957,9 +965,10 @@ async function paneBill(){
   const CE = ce || [];
   const got = CE.filter(e => e.kind === "received").reduce((a, e) => a + Number(e.amount), 0);
   const cuts = CE.filter(e => CO_CUTS.includes(e.kind)).reduce((a, e) => a + Number(e.amount), 0);
-  const CK = { received: "Received from company", tds: "TDS cut (" + cfg.tds + "%)", savings: "Savings kept by company (" + cfg.sav + "%)", canteen: "Canteen cut", esi: "ESI cut", pf: "PF cut", room: "Room rent cut", other_cut: "Other cut",
+  const CK = { passed: "Pieces passed by company", received: "Received from company", tds: "TDS cut (" + cfg.tds + "%)", savings: "Savings kept by company (" + cfg.sav + "%)", canteen: "Canteen cut", esi: "ESI cut", pf: "PF cut", room: "Room rent cut", other_cut: "Other cut",
     gst_received: "GST credited (month end)", gst_paid: "GST paid to auditor", savings_paid: "Savings paid out (Diwali)" };
-  const suggest = k => ({ received: total * cfg.adv / 100, tds: total * cfg.tds / 100, savings: total * cfg.sav / 100, gst_received: gst })[k];
+  const passed = CE.filter(e => e.kind === "passed").reduce((a, e) => a + Number(e.amount), 0);
+  const suggest = k => ({ passed: pcs, received: total * cfg.adv / 100, tds: total * cfg.tds / 100, savings: total * cfg.sav / 100, gst_received: gst })[k];
   const head = (title, no) => `<div class="row" style="align-items:flex-start"><div><h1 style="font-size:20px">Saravana Garments</h1><div class="mut">Contract stitching</div></div>
       <div style="text-align:right"><b>${title}</b><div class="mut">${no}</div><div class="mut">${dmy(from)} – ${dmy(to)}</div></div></div>
     <div class="mut">To: <b style="color:var(--ink)">Akruthi Apparrel Unit-II</b></div>`;
@@ -986,10 +995,11 @@ async function paneBill(){
     ${!can("sup_bill") ? "" : `<div class="card noprint"><h2>Company payment · week of ${dmy(wk)}</h2>
       <div class="mut">Bill ${rs(total)} (+ GST ${rs(gst)} credited at month end). Company pays ${cfg.adv}% now and the rest next week, after cutting TDS ${cfg.tds}% (${rs(total * cfg.tds / 100)}), savings ${cfg.sav}% (${rs(total * cfg.sav / 100)}), canteen and other cuts.</div>
       ${CE.map(e => `<div class="item"><div>${CK[e.kind]}${e.styles ? ` · <b>${esc(e.styles.style_no)}</b>` : ""}${e.pct ? " · " + Number(e.pct) + "%" : ""}${e.note ? ` <span class="mut">${esc(e.note)}</span>` : ""}${e.photo_path ? ` · <a href="#" data-ph="${esc(e.photo_path)}">photo</a>` : ""}</div>
-        <div class="row"><b style="color:${CO_PLUS.includes(e.kind) ? "#166534" : e.kind === "gst_paid" ? "#64748B" : "#B91C1C"}">${CO_PLUS.includes(e.kind) ? "+" : "−"}${rs(e.amount)}</b><button class="sm danger" data-cd="${e.id}">✕</button></div></div>`).join("") || `<div class="mut">Nothing entered yet for this week</div>`}
+        <div class="row"><b style="color:${CO_PLUS.includes(e.kind) ? "#166534" : e.kind === "gst_paid" || e.kind === "passed" ? "#64748B" : "#B91C1C"}">${e.kind === "passed" ? n0(e.amount) + " pcs" : (CO_PLUS.includes(e.kind) ? "+" : "−") + rs(e.amount)}</b><button class="sm danger" data-cd="${e.id}">✕</button></div></div>`).join("") || `<div class="mut">Nothing entered yet for this week</div>`}
+      ${passed ? `<div class="item"><div><b>Company passed ${n0(passed)} pcs</b><div class="mut">Our count ${n0(pcs)} pcs · difference ${pcs - passed > 0 ? "−" : "+"}${n0(Math.abs(pcs - passed))} pcs${pcs !== passed && total ? " · about " + rs(Math.abs(pcs - passed) * total / Math.max(pcs, 1)) : ""}</div></div><b style="color:${pcs === passed ? "#166534" : "#B91C1C"}">${pcs === passed ? "Match" : "Check"}</b></div>` : ""}
       <div class="item"><div><b>Net received this week</b><div class="mut">received − cuts (TDS, savings, canteen…)</div></div><b>${rs(got - cuts)}</b></div>
       <div class="grid2"><label>Type<select id="ck">${Object.entries(CK).map(([k, l]) => `<option value="${k}">${l}</option>`).join("")}</select></label>
-        <label>Amount ₹<input id="ca" inputmode="decimal" value="${(total * cfg.adv / 100).toFixed(2)}"></label></div>
+        <label id="calbl">Amount ₹ / pieces<input id="ca" inputmode="decimal" value="${pcs}"></label></div>
       <label>Style (optional)<select id="cs"><option value="">All styles / whole bill</option>${(stl || []).map(x => `<option value="${x.id}">${esc(x.style_no)} ${esc(x.colour || "")}</option>`).join("")}</select></label>
       <div class="grid2"><label>% of bill (for received)<input id="cp" inputmode="decimal" value="${cfg.adv}"></label><label>Note<input id="cn" placeholder="e.g. balance of last week"></label></div>
       <label>Photo (passed bill, 80% bill, canteen message…)<input type="file" id="cf" accept="image/*" capture="environment" style="height:auto;padding:10px"></label>
