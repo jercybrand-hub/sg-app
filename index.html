@@ -90,6 +90,13 @@ details>summary{list-style:none}details>summary::-webkit-details-marker{display:
 .opchips{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:8px}
 .chip{height:auto;padding:10px 12px;border-radius:14px;display:flex;flex-direction:column;align-items:flex-start;gap:2px;text-align:left;font-size:15px}
 .chip span{font-size:11px;color:var(--mut);font-weight:500}.chip.on{background:var(--ink);color:#fff;border-color:var(--ink)}.chip.on span{color:#CBD5E1}
+.grid2.two{grid-template-columns:1fr}
+.days{display:flex;flex-direction:column;gap:8px}
+.dayrow{display:grid;grid-template-columns:1fr auto;gap:4px 10px;align-items:center;background:#F8FAFC;border-radius:14px;padding:12px 14px}
+.dayrow.today{background:#EFF6FF;border:2px solid #BFDBFE}.dayrow.total{background:#0F172A;color:#fff}.dayrow.total .dname span,.dayrow.total .dvals{color:#CBD5E1}
+.dname{display:flex;align-items:baseline;gap:8px}.dname b{font-size:17px}.dname span{font-size:14px;color:var(--mut)}
+.dvals{grid-column:1;display:flex;flex-wrap:wrap;gap:4px 14px;font-size:15px;color:#334155}
+.dpm{grid-column:2;grid-row:1 / span 2;font-size:18px;text-align:right}
 </style>
 <script>
 /* tall touch phone laid out wider than a phone (tiny display size, zoom or desktop mode): scale up to phone size */
@@ -903,9 +910,10 @@ async function paneDash(){
     <div class="banner" style="background:${bal >= 0 ? "#DCFCE7" : "#FEE2E2"};color:${bal >= 0 ? "#166534" : "#991B1B"}"><div><div style="font-size:14px;font-weight:600">Balance this week · ${bal >= 0 ? "in plus (வரவு)" : "in minus (செலவு)"}</div><div style="font-size:13px">${bal >= 0 ? "earnings more than salaries" : "salaries more than earnings received"}</div></div><span class="display" style="font-size:28px">${bal >= 0 ? "+" : "−"}${rs(Math.abs(bal))}</span></div>
     <a href="#" data-t="bill" class="banner" style="background:#FFE4DC;color:#9A3412;text-decoration:none"><span style="font-size:14px;font-weight:600">Still to come from company</span><span class="display" style="font-size:22px">${rs(pendingCo)} ›</span></a>
     <section class="sec"><div class="row"><h2 style="font-size:20px">Day by day · plus or minus</h2><span class="mut">green = plus · red = minus</span></div>
-      <div style="overflow-x:auto"><table><tr class="mut"><th>Day</th><th>Pcs</th><th>Earned</th><th>Salaries</th><th>+ / −</th></tr>
-      ${dayVals.map(x => `<tr${x.d === tIso ? ' style="background:#F8FAFC"' : ""}><td><b>${new Date(x.d).toLocaleDateString("en-IN", { weekday: "short" })}</b> <span class="mut">${dmy(x.d)}${x.d === tIso ? " · today" : ""}</span></td><td>${x.future ? "–" : x.pcs}</td><td>${x.future ? "–" : rs(x.e)}</td><td>${x.future ? "–" : rs(x.s)}</td><td>${x.future ? "–" : pm(x.e - x.s)}</td></tr>`).join("")}
-      <tr><th>Week</th><th>${n0(pcsOut)}</th><th>${rs(earn)}</th><th>${rs(sal)}</th><th>${pm(earn - sal)}</th></tr></table></div>
+      <div class="days">${dayVals.map(x => `<div class="dayrow${x.d === tIso ? " today" : ""}">
+        <div class="dname"><b>${new Date(x.d).toLocaleDateString("en-IN", { weekday: "long" })}</b><span>${dmy(x.d)}${x.d === tIso ? " · today" : ""}</span></div>
+        ${x.future ? `<div class="dvals mut">—</div>` : `<div class="dvals"><span>${n0(x.pcs)} pcs</span><span>Earned <b>${rs(x.e)}</b></span><span>Salaries <b>${rs(x.s)}</b></span></div><div class="dpm">${pm(x.e - x.s)}</div>`}</div>`).join("")}
+        <div class="dayrow total"><div class="dname"><b>Week</b><span>${n0(pcsOut)} pcs</span></div><div class="dvals"><span>Earned <b>${rs(earn)}</b></span><span>Salaries <b>${rs(sal)}</b></span></div><div class="dpm">${pm(earn - sal)}</div></div></div>
       <span class="mut">Day rows use the billed amount. The top box uses money received.</span></section>
     <section class="sec"><div class="row"><h2 style="font-size:20px">Staff pay</h2><span class="mut">tap for details</span></div>
       <div class="grid3">${staffCard("supervisor", "Supervisors", "supers")}${staffCard("tailor", "Tailors", "tailors")}${staffCard("helper", "Helpers", "helpers")}</div></section>
@@ -913,7 +921,7 @@ async function paneDash(){
     <section class="sec"><h2 style="font-size:17px">Production by line</h2><div class="linegrid">${lineNos.map(lineCard).join("") || `<div class="mut">Add operations first</div>`}</div></section>
     <div class="grid2 two">
       <section class="sec"><div class="row"><h2 style="font-size:17px">Output by day</h2><span class="mut">pieces</span></div>
-        <div class="bars">${dayVals.map(x => `<div><span class="mut" style="font-size:11px">${x.future ? "–" : x.pcs}</span><div style="height:${x.future ? 4 : Math.max(4, Math.round(x.pcs / maxPcs * 120))}px;background:${x.future ? "#E2E8F0" : x.d === tIso ? "#93C5FD" : "#2563EB"}"></div><span class="mut" style="font-size:11px">${new Date(x.d).toLocaleDateString("en-IN", { weekday: "short" })}</span></div>`).join("")}</div></section>
+        <div class="bars">${dayVals.map(x => `<div><span class="mut" style="font-size:13px;font-weight:600">${x.future ? "–" : x.pcs}</span><div style="height:${x.future ? 4 : Math.max(4, Math.round(x.pcs / maxPcs * 120))}px;background:${x.future ? "#E2E8F0" : x.d === tIso ? "#93C5FD" : "#2563EB"}"></div><span style="font-size:13px;font-weight:600;color:${x.d === tIso ? "var(--blue)" : "var(--mut)"}">${new Date(x.d).toLocaleDateString("en-IN", { weekday: "short" })}</span></div>`).join("")}</div></section>
       <section class="sec"><h2 style="font-size:17px">Today at a glance</h2>
         <div class="grid2"><div class="tile"><span class="mut">Tailors in · first scan</span><b>${inT.size} / ${tailors.length}</b></div><div class="tile"><span class="mut">Helpers in</span><b>${inH.size} / ${helpers.length}</b></div>
         <div class="tile"><span class="mut">Bundles in line</span><b>${openAll}</b></div><div class="tile"><span class="mut">Wages today</span><b>${rs(todayV.s)}</b></div></div></section>
