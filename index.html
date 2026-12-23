@@ -285,7 +285,7 @@ window.addEventListener("online", flushQueue);
 
 /* ---------- tailor ---------- */
 /* ---------- helper (view only, shifts come in a later version) ---------- */
-const APPV = "5.3 · 24 Dec";
+const APPV = "5.4 · 24 Dec";
 let WTAB = "home";
 /* ---------- phone Back button: go to the previous page inside the app ---------- */
 let NAV_POP = false;
@@ -547,7 +547,7 @@ document.addEventListener("click", ev => { const a = ev.target.closest && ev.tar
 
 /* scan bundles in */
 async function paneScanIn(){
-  const [{ data: styles }, { data: sizes }] = await Promise.all([db.from("styles").select("id,style_no,colour").order("style_no"), db.from("style_sizes").select("size")]);
+  const [{ data: styles }, { data: sizes }] = await Promise.all([db.from("styles").select("id,style_no,colour,buyer,finished").order("style_no"), db.from("style_sizes").select("size")]);
   const last = JSON.parse(localStorage.getItem("sg_last") || "{}");
   // no line box: a bundle takes the operations' line, so tailors can mark it
   const line = OPS.length ? Math.min(...OPS.map(o => o.line)) : 1;
@@ -562,18 +562,21 @@ async function paneScanIn(){
       ${lineNos.map(l => { const i = (inputs || []).find(x => x.line === l), P = i ? (IP[i.id] || {}) : {};
         return `<div class="item"><div><b>Line ${l}</b> <span class="mut">starts at ${esc(firstOp(l)?.name || "")}</span><div>${i ? `<b>${esc(i.styles?.style_no)}</b> ${esc(i.styles?.colour || "")}` : '<span class="mut">no style set</span>'}</div>
           ${i ? `<div class="mut">${P.bundles || 0} bundles · ${n0(P.pcs || 0)} pcs in${i.qty ? " of " + n0(i.qty) : ""}${i.note ? " · DC " + esc(i.note) : ""} · since ${dmy(i.created_at)}</div>` : ""}</div>${i ? `<div style="display:flex;gap:6px"><button class="sm" data-ie="${i.id}" data-q="${i.qty || ""}" data-n="${esc(i.note || "")}">Edit</button><button class="sm" data-ic="${i.id}">Stop</button></div>` : ""}</div>`; }).join("")}
-      <label>Style<input id="iq" list="sl" placeholder="Type or pick style no."></label>
-      <div class="grid2"><label>Line<select id="il">${lineNos.map(l => `<option value="${l}">Line ${l}</option>`).join("")}</select></label>
-        <label>Total pieces (optional)<input id="iqt" inputmode="numeric" placeholder="e.g. 2000"></label></div>
+      <h3 style="margin:10px 0 0">Add new input</h3>
+      <label>1 · Line<select id="il">${lineNos.map(l => `<option value="${l}">Line ${l}</option>`).join("")}</select></label>
+      <label>2 · Style no. · colour<select id="iq"><option value="">— pick style —</option>${(styles || []).filter(x => !x.finished).map(x => `<option value="${x.id}">${esc(x.style_no)} · ${esc(x.colour || "no colour")}${x.buyer ? " · " + esc(x.buyer) : ""}</option>`).join("")}</select></label>
+      <div class="mut">Style not in the list? Add it in Style book first (buyer, style no., colour).</div>
+      <label>Total pieces (optional)<input id="iqt" inputmode="numeric" placeholder="e.g. 2000"></label>
       <label>Input DC / challan no.<input id="idc" placeholder="from company challan"></label>
       <button class="pri big" id="igo">Set running style</button><div id="im" class="hide"></div>
     </div>
     <div class="card">
       <h2>Or scan each bundle yourself</h2>
       <div class="grid2">
-        <label>Style no.<input id="sq" list="sl" value="${esc(String(last.styleLabel || "").split("·")[0].trim())}"><datalist id="sl">${(styles||[]).map(s => `<option value="${esc(s.style_no)}">`).join("")}</datalist></label>
-        <label>Colour<input id="col"></label>
+        <label>Style no.<input id="sq" list="sl" value="${esc(String(last.styleLabel || "").split("·")[0].trim())}"><datalist id="sl">${[...new Set((styles || []).map(s => s.style_no))].map(n => `<option value="${esc(n)}">`).join("")}</datalist></label>
+        <label>Colour<input id="col" list="cl"><datalist id="cl"></datalist></label>
       </div>
+      <label>Line<select id="bl">${lineNos.map(l => `<option value="${l}" ${l === Number(last.line) ? "selected" : ""}>Line ${l}</option>`).join("")}</select></label>
       <label>Bundle no.<input id="bn" inputmode="numeric"></label>
       <label>Size<input id="sz"></label>
       <div id="szb" class="row" style="justify-content:flex-start;gap:6px;flex-wrap:wrap">${sizeList.map(z => `<button class="sm" data-sz="${esc(z)}" style="min-width:52px">${esc(z)}</button>`).join("")}</div>
@@ -589,8 +592,8 @@ async function paneScanIn(){
     <div class="card"><h2>Saved today</h2><div id="saved"></div></div>`);
   const $ = id => document.getElementById(id), m = $("m");
   $("igo").onclick = async () => {
-    const im = $("im"), k = styleKey($("iq").value.split("·")[0]);
-    const st = (styles || []).find(x => styleKey(x.style_no) === k); if (!st) return msg(im, "Style not found. Add it first in Styles.", "err");
+    const im = $("im");
+    const st = (styles || []).find(x => x.id === $("iq").value); if (!st) return msg(im, "Pick the style and colour", "err");
     const qv = $("iqt").value.trim(), qty = qv ? parseInt(qv, 10) : null; if (qv && !(qty > 0)) return msg(im, "Pieces must be a number", "err");
     const { error } = await db.from("line_inputs").insert({ style_id: st.id, line: parseInt($("il").value, 10), qty, note: $("idc").value.trim() || null, created_by: ME.id });
     if (error) return msg(im, errText(error), "err"); paneScanIn();
@@ -603,8 +606,12 @@ async function paneScanIn(){
   document.querySelectorAll("[data-ic]").forEach(x => x.onclick = async () => { if (!confirm("Stop this style on the line?")) return;
     const { error } = await db.from("line_inputs").update({ closed: true }).eq("id", x.dataset.ic); if (error) alert(errText(error)); else paneScanIn(); });
   const paint = (id, c) => $(id).style.background = c;
-  const findStyle = () => { const k = styleKey($("sq").value); return (styles || []).find(s => styleKey(s.style_no) === k); };
-  const showColour = () => { const st = findStyle(); $("col").value = (st && st.colour) || ""; };
+  const findStyle = () => { const k = styleKey($("sq").value), c = ($("col").value || "").trim().toLowerCase();
+    const L = (styles || []).filter(s => styleKey(s.style_no) === k);
+    return c ? L.find(s => (s.colour || "").trim().toLowerCase() === c) : (L.length === 1 ? L[0] : null); };
+  const showColour = () => { const k = styleKey($("sq").value), L = (styles || []).filter(s => styleKey(s.style_no) === k);
+    $("cl").innerHTML = L.map(s => `<option value="${esc(s.colour || "")}">`).join("");
+    if (L.length === 1) $("col").value = L[0].colour || ""; else if (!L.some(s => (s.colour || "").toLowerCase() === ($("col").value || "").toLowerCase())) $("col").value = ""; };
   $("sq").oninput = () => { paint("sq", ""); showColour(); }; showColour();
   document.querySelectorAll("#szb [data-sz]").forEach(b => b.onclick = () => { $("sz").value = b.dataset.sz; paint("sz", ""); });
 
@@ -636,6 +643,7 @@ async function paneScanIn(){
     let st = findStyle();
     const newNo = $("sq").value.trim(), newCol = $("col").value.trim();
     if (!st && !styleKey(newNo)) return msg(m, "Type the style no.", "err");
+    if (!st && !newCol && (styles || []).some(x => styleKey(x.style_no) === styleKey(newNo))) return msg(m, "This style has more than one colour. Type or pick the colour.", "err");
     const size = $("sz").value.trim(), qty = parseInt($("qt").value, 10), bn = $("bn").value.trim();
     if (!size) return msg(m, "Tap the size", "err");
     if (!(qty > 0)) return msg(m, "Type the pieces", "err");
@@ -646,10 +654,10 @@ async function paneScanIn(){
       if (error) return msg(m, errText(error), "err");
       st = data; (styles || []).push(st);
     }
-    const row = { barcode, style_id: st.id, size, qty, line, bundle_no: bn || null, manual, created_by: ME.id };
+    const row = { barcode, style_id: st.id, size, qty, line: parseInt($("bl").value, 10) || line, bundle_no: bn || null, manual, created_by: ME.id };
     const { error } = await db.from("bundles").insert(row);
     if (error) return msg(m, /duplicate/i.test(errText(error)) ? "This bundle is already scanned in" : errText(error), "err");
-    localStorage.setItem("sg_last", JSON.stringify({ styleLabel: $("sq").value }));
+    localStorage.setItem("sg_last", JSON.stringify({ styleLabel: $("sq").value, line: $("bl").value }));
     ["bn", "sz", "qt", "bc"].forEach(id => { $(id).value = ""; paint(id, ""); });
     msg(m, `Saved: ${bn || barcode} · ${st.style_no} · ${size} · ${qty} pcs`, "ok");
     drawSaved();
