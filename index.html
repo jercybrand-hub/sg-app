@@ -1320,9 +1320,12 @@ async function checkListCard(){
   const box = document.getElementById("chk"); if (!box) return;
   const { data } = await db.from("bundles").select("id,barcode,bundle_no,size,qty,line,created_at,styles(style_no,colour),staff:created_by(name)").eq("needs_check", true).order("created_at");
   if (!(data || []).length) { box.innerHTML = ""; return; }
-  box.innerHTML = `<div class="card" style="background:#FEF3C7"><h2>Added by tailors · check</h2><div class="mut">The supervisor missed these. Check style, size and pieces with the bundle.</div>
+  box.innerHTML = `<div class="card" style="background:#FEF3C7"><div class="row"><h2>Added by tailors · check</h2>${data.length > 1 ? `<button class="sm pri" id="ckall">OK all ${data.length}</button>` : ""}</div><div class="mut">The supervisor missed these. Check style, size and pieces with the bundle.</div>
     ${data.map(b => `<div class="item"><div><b>${esc(b.bundle_no || b.barcode)}</b> <span class="mut">${esc(b.styles?.style_no)} ${esc(b.styles?.colour || "")} · ${esc(b.size)} · ${b.qty} pcs · Line ${b.line} · by ${esc(b.staff?.name || "")}</span></div>
       <div class="row"><button class="sm" data-cq="${b.id}" data-q="${b.qty}">Pcs</button><button class="sm pri" data-ck="${b.id}">OK</button></div></div>`).join("")}</div>`;
+  const ca = document.getElementById("ckall");
+  if (ca) ca.onclick = async () => { if (!confirm("Mark all " + data.length + " bundles as checked?")) return;
+    const { error } = await db.from("bundles").update({ needs_check: false }).in("id", data.map(b => b.id)); if (error) alert(errText(error)); else { checkListCard(); bellCount(); } };
   box.querySelectorAll("[data-ck]").forEach(x => x.onclick = async () => { const { error } = await db.from("bundles").update({ needs_check: false }).eq("id", x.dataset.ck); if (error) alert(errText(error)); else checkListCard(); });
   box.querySelectorAll("[data-cq]").forEach(x => x.onclick = async () => { const v = prompt("Correct pieces in this bundle", x.dataset.q); if (v === null) return; const q = parseInt(v, 10); if (!(q > 0)) return alert("Type a number");
     const { error } = await db.from("bundles").update({ qty: q, needs_check: false }).eq("id", x.dataset.cq); if (error) alert(errText(error)); else checkListCard(); });
@@ -1345,7 +1348,7 @@ async function paneAlerts(){
   const A = await alertsData();
   pane(`${A.advs.length ? `<div class="card"><h2>Advance requests</h2>${A.advs.map(r => `<div class="item"><div><b>${esc(r.staff?.name)}</b> <span class="pill">${esc(r.staff?.role || "")}</span> asks ${rs(r.amount)}<div class="mut">${dmy(r.created_at)}${r.note ? " · " + esc(r.note) : ""}</div></div>
       <div class="row"><button class="sm pri" data-ok="${r.id}">Approve</button><button class="sm danger" data-no="${r.id}">Reject</button></div></div>`).join("")}</div>` : ""}
-    ${A.sh.length ? `<div class="card"><h2>Supervisor shifts to confirm</h2>${A.sh.map(r => `<div class="item"><div>${esc(r.staff?.name)} · ${dmy(r.day)} · ${Number(r.shifts)} shift</div><button class="sm pri" data-cf="${r.id}">Confirm</button></div>`).join("")}</div>` : ""}
+    ${A.sh.length ? `<div class="card"><div class="row"><h2>Supervisor shifts to confirm</h2>${A.sh.length > 1 ? `<button class="sm pri" id="cfall">Confirm all ${A.sh.length}</button>` : ""}</div>${A.sh.map(r => `<div class="item"><div>${esc(r.staff?.name)} · ${dmy(r.day)} · ${Number(r.shifts)} shift</div><button class="sm pri" data-cf="${r.id}">Confirm</button></div>`).join("")}</div>` : ""}
     ${A.bn.length ? `<div class="card"><div class="row"><div><h2>Bundles added by tailors</h2><div class="mut">${A.bn.length} to check</div></div><button class="sm" data-t="scanin">Open</button></div></div>` : ""}
     ${!A.advs.length && !A.sh.length && !A.bn.length ? `<div class="card"><h2>All clear</h2><div class="mut">Nothing is waiting for you.</div></div>` : ""}`);
   document.querySelectorAll("[data-ok],[data-no]").forEach(bt => bt.onclick = async () => {
@@ -1354,6 +1357,8 @@ async function paneAlerts(){
     const { error } = await db.rpc("decide_advance", { p_req: id, p_ok: ok, p_week: ymd(weekStart()) }); if (error) return alert(errText(error));
     bellCount(); if (ok) payAdvanceBox(r, paneAlerts); else { notifyWA(r, false); paneAlerts(); } });
   document.querySelectorAll("[data-cf]").forEach(bt => bt.onclick = async () => { const { error } = await db.from("shifts").update({ confirmed: true }).eq("id", bt.dataset.cf); if (error) alert(errText(error)); else { paneAlerts(); bellCount(); } });
+  const cfa = document.getElementById("cfall");
+  if (cfa) cfa.onclick = async () => { const { error } = await db.from("shifts").update({ confirmed: true }).in("id", A.sh.map(r => r.id)); if (error) alert(errText(error)); else { paneAlerts(); bellCount(); } };
   document.querySelectorAll("#pane [data-t]").forEach(x => x.onclick = () => { TAB = x.dataset.t; bossView(); });
 }
 
