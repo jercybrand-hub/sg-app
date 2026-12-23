@@ -285,7 +285,7 @@ window.addEventListener("online", flushQueue);
 
 /* ---------- tailor ---------- */
 /* ---------- helper (view only, shifts come in a later version) ---------- */
-const APPV = "5.4 · 24 Dec";
+const APPV = "5.5 · 24 Dec";
 let WTAB = "home";
 /* ---------- phone Back button: go to the previous page inside the app ---------- */
 let NAV_POP = false;
@@ -504,7 +504,7 @@ function bossView(){
   if (can("sup_rates")) menu.push(["rates","Rate groups"]);
   menu.push(["ops","Operations"]);
   const bottom = owner ? [["dash","Dashboard","M3 12l9-8 9 8v8a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"],["tailors","Tailors","M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zm-8 9a8 8 0 0 1 16 0"],["helpers","Helpers","M16 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM8 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zm-6 9a6 6 0 0 1 12 0m-1 0a6 6 0 0 1 9-5"],["supers","Supervisors","M12 2l3 6 6 .9-4.5 4.3 1 6.3L12 16.8 6.5 19.5l1-6.3L3 8.9 9 8z"]]
-                     : [["shome","Home","M3 12l9-8 9 8v8a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"],["scanin","Scan in","M4 7V4h3M20 7V4h-3M4 17v3h3M20 17v3h-3M7 12h10"],["today","Today","M12 6v6l4 2M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20z"],["live","Live line","M3 12h4l3-8 4 16 3-8h4"],["bill","Bills","M6 2h12v20l-3-2-3 2-3-2-3 2zM9 7h6M9 11h6"]];
+                     : [["shome","Home","M3 12l9-8 9 8v8a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"],["scanin","Input","M4 7V4h3M20 7V4h-3M4 17v3h3M20 17v3h-3M7 12h10"],["book","Styles","M4 4h12a4 4 0 0 1 4 4v12H8a4 4 0 0 1-4-4zM8 8h8M8 12h8"],["live","Live line","M3 12h4l3-8 4 16 3-8h4"],["bill","Bills","M6 2h12v20l-3-2-3 2-3-2-3 2zM9 7h6M9 11h6"]];
   const title = TAB === "alerts" ? "Alerts" : (menu.find(m => m[0] === TAB) || [0, owner ? "Dashboard" : "Supervisor"])[1];
   const logo = SETTINGS && SETTINGS.logo;
   h(`<div class="topbar"><div style="display:flex;align-items:center;gap:10px;min-width:0">${logo ? `<img src="${esc(logo)}" class="logo">` : ""}<h1 class="display">${esc(title)}</h1></div>
@@ -564,8 +564,8 @@ async function paneScanIn(){
           ${i ? `<div class="mut">${P.bundles || 0} bundles · ${n0(P.pcs || 0)} pcs in${i.qty ? " of " + n0(i.qty) : ""}${i.note ? " · DC " + esc(i.note) : ""} · since ${dmy(i.created_at)}</div>` : ""}</div>${i ? `<div style="display:flex;gap:6px"><button class="sm" data-ie="${i.id}" data-q="${i.qty || ""}" data-n="${esc(i.note || "")}">Edit</button><button class="sm" data-ic="${i.id}">Stop</button></div>` : ""}</div>`; }).join("")}
       <h3 style="margin:10px 0 0">Add new input</h3>
       <label>1 · Line<select id="il">${lineNos.map(l => `<option value="${l}">Line ${l}</option>`).join("")}</select></label>
-      <label>2 · Style no. · colour<select id="iq"><option value="">— pick style —</option>${(styles || []).filter(x => !x.finished).map(x => `<option value="${x.id}">${esc(x.style_no)} · ${esc(x.colour || "no colour")}${x.buyer ? " · " + esc(x.buyer) : ""}</option>`).join("")}</select></label>
-      <div class="mut">Style not in the list? Add it in Style book first (buyer, style no., colour).</div>
+      <label>2 · Style no. · colour<select id="iq"><option value="">— pick style —</option><option value="new">+ New style</option>${(styles || []).filter(x => !x.finished).map(x => `<option value="${x.id}">${esc(x.style_no)} · ${esc(x.colour || "no colour")}${x.buyer ? " · " + esc(x.buyer) : ""}</option>`).join("")}</select></label>
+      <div id="inew" class="hide"><div class="grid2"><label>Buyer<input id="inb" placeholder="Walmart"></label><label>Style no.<input id="ins" placeholder="10101"></label></div><label>Colour<input id="inc" placeholder="Red"></label></div>
       <label>Total pieces (optional)<input id="iqt" inputmode="numeric" placeholder="e.g. 2000"></label>
       <label>Input DC / challan no.<input id="idc" placeholder="from company challan"></label>
       <button class="pri big" id="igo">Set running style</button><div id="im" class="hide"></div>
@@ -591,9 +591,18 @@ async function paneScanIn(){
     <div class="card"><h2>Total scanned by style</h2><div id="totals"></div></div>
     <div class="card"><h2>Saved today</h2><div id="saved"></div></div>`);
   const $ = id => document.getElementById(id), m = $("m");
+  $("iq").onchange = () => $("inew").classList.toggle("hide", $("iq").value !== "new");
   $("igo").onclick = async () => {
     const im = $("im");
-    const st = (styles || []).find(x => x.id === $("iq").value); if (!st) return msg(im, "Pick the style and colour", "err");
+    let st = (styles || []).find(x => x.id === $("iq").value);
+    if ($("iq").value === "new") {
+      const no = $("ins").value.trim(), col = $("inc").value.trim(), buyer = $("inb").value.trim();
+      if (!no || !col) return msg(im, "Type the style no. and colour", "err");
+      const { data, error } = await db.from("styles").insert({ buyer: buyer || null, style_no: no, colour: col, style_key: styleKey(no) }).select("id,style_no,colour").single();
+      if (error) return msg(im, /duplicate/i.test(errText(error)) ? "This style + colour already exists. Pick it from the list." : errText(error), "err");
+      st = data;
+    }
+    if (!st) return msg(im, "Pick the style and colour", "err");
     const qv = $("iqt").value.trim(), qty = qv ? parseInt(qv, 10) : null; if (qv && !(qty > 0)) return msg(im, "Pieces must be a number", "err");
     const { error } = await db.from("line_inputs").insert({ style_id: st.id, line: parseInt($("il").value, 10), qty, note: $("idc").value.trim() || null, created_by: ME.id });
     if (error) return msg(im, errText(error), "err"); paneScanIn();
@@ -1739,7 +1748,7 @@ async function readBarcodeFile(f){
 }
 
 /* ---------- Style book: one page per style, like the input notebook ---------- */
-let BOOK = null, BOOK_DONE = false;
+let BOOK = null, BOOK_DONE = false, BOOK_Q = "";
 async function paneBook(){
   navPush();
   pane(`<div class="card mut">Loading…</div>`);
@@ -1775,18 +1784,25 @@ async function paneBook(){
   const lines = [...new Set(OPS.map(o => o.line))].sort((a, b) => a - b);
   const st = (styles || []).find(x => x.id === BOOK);
   if (!st) {
-    const list = (styles || []).filter(x => !!x.finished === BOOK_DONE);
+    const q = (BOOK_Q || "").trim().toLowerCase();
+    const list = (styles || []).filter(x => !!x.finished === BOOK_DONE && (!q || [x.style_no, x.colour, x.buyer].join(" ").toLowerCase().includes(q)));
+    const card = x => { const S = sum(x); const left = S.hasOrd ? Math.max(S.ord - S.outPcs, 0) : null;
+        return `<a href="#" class="card" data-bk="${x.id}" style="text-decoration:none;color:inherit;gap:6px">
+          <div class="row"><div><span class="cap">${esc(x.buyer || "No buyer")}${x.created_at ? " · started " + dmy(x.created_at) : ""}</span><div style="font-size:18px;font-weight:700">${esc(x.style_no)} · ${esc(x.colour || "")}</div></div><span style="font-weight:700;color:var(--blue)">Open ›</span></div>
+          <div class="mut">Order ${S.hasOrd ? n0(S.ord) : "not given yet"} · DC in ${n0(S.dc)} · Cut in ${n0(S.cut)} · Out ${n0(S.outPcs)}${left != null ? " · <b>Left " + n0(left) + "</b>" : ""}</div></a>`; };
+    const onLine = l => list.filter(x => (runIn || []).some(r => r.style_id === x.id && r.line === l));
+    const offLine = list.filter(x => !(runIn || []).some(r => r.style_id === x.id));
+    const body = BOOK_DONE || q ? list.map(card).join("") : lines.map(l => `<h3 style="margin:14px 4px 6px">Line ${l} ${onLine(l).length ? "" : '<span class="mut" style="font-weight:400">· no style running</span>'}</h3>${onLine(l).map(card).join("")}`).join("") + (offLine.length ? `<h3 style="margin:14px 4px 6px">Not on a line now</h3>${offLine.map(card).join("")}` : "");
     pane(`<div class="card"><h2>Style book</h2><div class="mut">One page for each style · buyer, style no., colour. Order quantity can be added later. Input DCs go under the style.</div>
         <div class="grid2"><label>Buyer<input id="nb" placeholder="Walmart"></label><label>Style no.<input id="ns" placeholder="10101"></label></div>
         <div class="grid2"><label>Colour<input id="nc" placeholder="Red"></label><label>Rate group<select id="ng"><option value="">— later —</option>${(groups || []).map(g => `<option value="${g.id}">${esc(g.name)}</option>`).join("")}</select></label></div>
         <button class="pri big" id="nadd">Start new style</button><div id="nm" class="hide"></div></div>
       <div class="opchips"><button class="chip ${!BOOK_DONE ? "on" : ""}" data-bd="0">Running styles</button><button class="chip ${BOOK_DONE ? "on" : ""}" data-bd="1">Finished (saved)</button></div>
-      ${list.map(x => { const S = sum(x); const left = S.hasOrd ? Math.max(S.ord - S.outPcs, 0) : null;
-        return `<a href="#" class="card" data-bk="${x.id}" style="text-decoration:none;color:inherit;gap:6px">
-          <div class="row"><div><span class="cap">${esc(x.buyer || "No buyer")}</span><div style="font-size:17px;font-weight:700">${esc(x.style_no)} · ${esc(x.colour || "")}</div></div><span style="font-weight:700;color:var(--blue)">Open ›</span></div>
-          <div class="mut">Order ${S.hasOrd ? n0(S.ord) : "not given yet"} · DC in ${n0(S.dc)} · Cut in ${n0(S.cut)} · Out ${n0(S.outPcs)}${left != null ? " · <b>Left " + n0(left) + "</b>" : ""}</div>
-          ${S.running.length ? `<div style="color:#166534;font-size:13px;font-weight:600">Running on line ${S.running.join(", ")}</div>` : ""}</a>`; }).join("") || `<div class="card mut">${BOOK_DONE ? "No finished styles yet" : "No running styles. Start one above."}</div>`}`);
+      <label class="search"><input id="bq" placeholder="Search style no., colour, buyer" value="${esc(BOOK_Q || "")}" autocomplete="off"></label>
+      ${body || `<div class="card mut">${BOOK_DONE ? "No finished styles yet" : "No styles found"}</div>`}
+`);
     document.querySelectorAll("[data-bd]").forEach(b => b.onclick = () => { BOOK_DONE = b.dataset.bd === "1"; paneBook(); });
+    let bqt; document.getElementById("bq").oninput = e => { clearTimeout(bqt); bqt = setTimeout(() => { BOOK_Q = e.target.value; paneBook().then(() => { const i = document.getElementById("bq"); if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); } }); }, 400); };
     document.querySelectorAll("[data-bk]").forEach(b => b.onclick = e => { e.preventDefault(); BOOK = b.dataset.bk; paneBook(); });
     document.getElementById("nadd").onclick = async () => {
       const nm = document.getElementById("nm"), buyer = document.getElementById("nb").value.trim(), no = document.getElementById("ns").value.trim(), colour = document.getElementById("nc").value.trim();
