@@ -240,9 +240,11 @@ function header(sub){
 let scanner = null;
 function openScanner(onCode){
   const box = document.getElementById("scanbox"); box.style.display = "flex";
-  scanner = new Html5Qrcode("reader");
+  const F = window.Html5QrcodeSupportedFormats || {};
+  const formats = ["CODE_128","CODE_39","CODE_93","EAN_13","EAN_8","ITF","UPC_A","UPC_E","CODABAR","QR_CODE","DATA_MATRIX"].map(k => F[k]).filter(v => v !== undefined);
+  scanner = new Html5Qrcode("reader", { formatsToSupport: formats, experimentalFeatures: { useBarCodeDetectorIfSupported: true }, verbose: false });
   let done = false;
-  scanner.start({ facingMode: "environment" }, { fps: 10, qrbox: { width: 280, height: 140 } },
+  scanner.start({ facingMode: "environment" }, { fps: 15, qrbox: (w, h) => ({ width: Math.floor(w * 0.9), height: Math.floor(Math.min(h, w) * 0.45) }), aspectRatio: 1.333 },
     async text => { if (done) return; done = true; await closeScanner(); onCode(text.trim()); },
     () => {}
   ).catch(e => { closeScanner(); alert("Camera did not open: " + errText(e)); });
@@ -258,7 +260,7 @@ function readPhoto(onCode, onFail){
   inp.value = "";
   inp.onchange = async () => {
     const f = inp.files[0]; if (!f) return;
-    try { const q = new Html5Qrcode("reader"); const t = await q.scanFile(f, false); q.clear(); onCode(t.trim()); }
+    try { const q = new Html5Qrcode("reader", { experimentalFeatures: { useBarCodeDetectorIfSupported: true }, verbose: false }); const t = await q.scanFile(f, false); q.clear(); onCode(t.trim()); }
     catch(e){ onFail("Could not read the barcode in the photo. Take it closer and straight."); }
   };
   inp.click();
@@ -282,7 +284,7 @@ window.addEventListener("online", flushQueue);
 
 /* ---------- tailor ---------- */
 /* ---------- helper (view only, shifts come in a later version) ---------- */
-const APPV = "4.0 · 23 Dec";
+const APPV = "4.1 · 23 Dec";
 let WTAB = "home";
 function workerShell(inner, role){
   const tabs = [["home", role === "tailor" ? "Today" : "My shifts", "M3 12l9-8 9 8v8a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"], ["pay", "Weekly pay", "M2 7h20v12H2zM2 11h20"], ["history", "History", "M12 6v6l4 2M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20z"], ["profile", "Profile", "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zm-8 9a8 8 0 0 1 16 0"]];
@@ -524,8 +526,10 @@ async function paneScanIn(){
         <label>Line<input id="ln" inputmode="numeric" value="${esc(last.line || "1")}"></label>
       </div>
       <label>Bundle no.<input id="bn" placeholder="from sticker, e.g. 308"></label>
-      <button class="pri big" id="scan">Scan sticker barcode</button>
-      <div class="grid2"><button id="photo">Photo of barcode</button><button id="manual">No barcode · save typed</button></div>
+      <label>Barcode<input id="bc" inputmode="numeric" placeholder="fills when you scan / photo"></label>
+      <button class="pri big" id="photo">Photo of sticker · reads all</button>
+      <div class="grid2"><button id="scan">Scan barcode · same as last</button><button id="manual">No barcode · save typed</button></div>
+      <button id="savebc" class="hide">Save this bundle</button>
       <div id="m" class="hide"></div>
       <div class="mut">Style, size, pieces and line stay filled for the next bundle. Change only what is different.</div>
     </div>`);
@@ -548,8 +552,30 @@ async function paneScanIn(){
     document.getElementById("bn").value = "";
     msg(m, `Saved: ${bn || barcode} · ${st.style_no} · ${size} · ${qty} pcs`, "ok");
   };
-  document.getElementById("scan").onclick = () => openScanner(c => save(c, false));
-  document.getElementById("photo").onclick = () => readPhoto(c => save(c, false), t => msg(m, t, "err"));
+  document.getElementById("scan").onclick = () => openScanner(c => { document.getElementById("bc").value = c; save(c, false); });
+  document.getElementById("savebc").onclick = () => { const c = document.getElementById("bc").value.trim(); if (!c) return msg(m, "No barcode yet", "err"); save(c, false).then(() => { document.getElementById("savebc").classList.add("hide"); document.getElementById("bc").value = ""; }); };
+  document.getElementById("photo").onclick = () => {
+    const inp = document.getElementById("photoin"); inp.value = "";
+    inp.onchange = async () => {
+      const f = inp.files[0]; if (!f) return;
+      msg(m, "Reading the sticker… (first time takes a little longer)", "warn");
+      let code = null;
+      try { const q = new Html5Qrcode("reader", { experimentalFeatures: { useBarCodeDetectorIfSupported: true }, verbose: false }); code = (await q.scanFile(f, false)).trim(); q.clear(); } catch (e) {}
+      let info = {};
+      try { info = parseSticker(await ocrText(f), styles || []); } catch (e) {}
+      code = code || info.barcode;
+      if (code) document.getElementById("bc").value = code;
+      if (info.style) document.getElementById("sq").value = info.style.style_no + (info.style.colour ? " · " + info.style.colour : "");
+      if (info.size) document.getElementById("sz").value = info.size;
+      if (info.qty) document.getElementById("qt").value = info.qty;
+      if (info.line) document.getElementById("ln").value = info.line;
+      if (info.bundle) document.getElementById("bn").value = info.bundle;
+      const got = [code ? "barcode" : null, info.style ? "style" : (info.styleText ? "style " + info.styleText + " (not in Styles)" : null), info.size ? "size" : null, info.qty ? "pieces" : null, info.bundle ? "bundle no." : null, info.line ? "line" : null].filter(Boolean);
+      document.getElementById("savebc").classList.toggle("hide", !code);
+      msg(m, got.length ? "Read: " + got.join(", ") + ". Check the boxes, then tap Save this bundle." : "Could not read the sticker. Take it closer, straight and in good light.", got.length ? "ok" : "err");
+    };
+    inp.click();
+  };
   document.getElementById("manual").onclick = () => save("M-" + Date.now(), true);
   checkListCard();
 }
@@ -1314,7 +1340,7 @@ function photoFlow(onCode, m){
   const inp = document.getElementById("photoin"); inp.value = "";
   inp.onchange = async () => {
     const f = inp.files[0]; if (!f) return;
-    try { const q = new Html5Qrcode("reader"); const t = await q.scanFile(f, false); q.clear(); return onCode(t.trim(), "photo"); } catch (e) {}
+    try { const q = new Html5Qrcode("reader", { experimentalFeatures: { useBarCodeDetectorIfSupported: true }, verbose: false }); const t = await q.scanFile(f, false); q.clear(); return onCode(t.trim(), "photo"); } catch (e) {}
     msg(m, "Barcode not clear. Reading the numbers on the sticker…", "warn");
     try { const d = await ocrDigits(f); if (d && confirm("Number on sticker: " + d + "\nIs this right?")) return onCode(d, "photo"); } catch (e) {}
     msg(m, "Could not read it. Take the photo closer and straight, or type the bundle no.", "err");
@@ -1465,6 +1491,26 @@ async function paneSupHome(){
     const { error } = await db.from("shifts").upsert({ staff_id: ME.id, day: tIso, shifts: q, confirmed: false }, { onConflict: "staff_id,day" });
     if (error) return msg(m, errText(error), "err"); paneSupHome();
   };
+}
+
+async function ocrText(file){
+  if (!TESS) TESS = new Promise((ok, no) => { const sc = document.createElement("script"); sc.src = "https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"; sc.onload = ok; sc.onerror = no; document.head.appendChild(sc); });
+  await TESS;
+  const { data } = await Tesseract.recognize(file, "eng");
+  return (data.text || "").toUpperCase();
+}
+function parseSticker(t, styles){
+  const out = {}, flat = t.replace(/[|]/g, "/");
+  const bc = flat.replace(/[OQ]/g, "0").match(/\b\d{12,16}\b/); if (bc) out.barcode = bc[0];
+  const keyAll = styleKey(flat);
+  const st = styles.filter(s => s.style_key || s.style_no).map(s => ({ s, k: styleKey(s.style_no) })).filter(x => x.k.length >= 4 && keyAll.includes(x.k)).sort((a, b) => b.k.length - a.k.length)[0];
+  if (st) out.style = st.s;
+  else { const m = flat.match(/\b([A-Z]{2,6}\d{3,6}[-–]?\d{0,5})\b/); if (m) out.styleText = m[1]; }
+  const sz = flat.match(/\/\s*(XXXL|XXL|XL|XS|S|M|L|[2-6]XL|\d{2})\s*\/\s*(\d{1,5})/);
+  if (sz) { out.size = sz[1]; out.bundle = sz[2]; }
+  const q = flat.match(/Q\s*T\s*Y\s*[:.\-]?\s*(\d{1,4})/); if (q) out.qty = q[1];
+  const l = flat.match(/LINE\s*[:.\-]?\s*(\d{1,2})/); if (l) out.line = l[1];
+  return out;
 }
 
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
