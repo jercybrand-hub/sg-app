@@ -583,7 +583,7 @@ async function paneStaff(){
     ${accessCard()}
     <div class="card"><h2>People</h2>
       ${(data||[]).map(s => `<div class="item"><div><div>${esc(s.name)} <span class="pill">${s.role}</span>${s.active ? "" : ' <span class="pill" style="color:#B91C1C">off</span>'}</div><div class="mut">${esc(s.phone)} · ${s.user_id ? "has password" : "no password yet"}${s.role === "helper" || s.role === "supervisor" ? " · " + (s.shift_rate != null ? rs(s.shift_rate) + "/shift" : "shift rate not set") : ""}</div></div>
-      ${s.role !== "owner" ? `<div class="row">${s.role === "helper" || s.role === "supervisor" ? `<button class="sm" data-sr="${s.id}" data-v="${s.shift_rate ?? ""}">₹/shift</button>` : ""}<button class="sm" data-r="${s.id}">Reset login</button><button class="sm" data-a="${s.id}" data-v="${s.active ? 0 : 1}">${s.active ? "Turn off" : "Turn on"}</button></div>` : ""}</div>`).join("")}
+      ${s.role !== "owner" ? `<div class="row">${s.role === "helper" || s.role === "supervisor" ? `<button class="sm" data-sr="${s.id}" data-v="${s.shift_rate ?? ""}">₹/shift</button>` : ""}<button class="sm" data-wl="${esc(s.phone)}" data-n="${esc(s.name)}">Send app link</button><button class="sm" data-r="${s.id}">Reset login</button><button class="sm" data-a="${s.id}" data-v="${s.active ? 0 : 1}">${s.active ? "Turn off" : "Turn on"}</button></div>` : ""}</div>`).join("")}
     </div>`);
   const m = document.getElementById("m");
   document.getElementById("add").onclick = async () => {
@@ -601,6 +601,9 @@ async function paneStaff(){
     const { error } = await db.from("staff").update({ active: b.dataset.v === "1" }).eq("id", b.dataset.a); if (error) alert(errText(error)); else paneStaff();
   });
   bindAccess(paneStaff);
+  document.querySelectorAll("[data-wl]").forEach(x => x.onclick = () => {
+    const t = `வணக்கம் ${x.dataset.n}, Saravana Garments வேலை ஆப்:\nhttps://jercybrand-hub.github.io/sg-app/\n\n1. லிங்க்கை Chrome-ல திறங்க\n2. "First time? Make password" தொடுங்க\n3. உங்க நம்பர் ${x.dataset.wl} போட்டு, நீங்களே பாஸ்வேர்டு உருவாக்குங்க\n4. மேல மூணு புள்ளி → "Install" தொட்டா போன்ல ஆப் ஐகான் வரும்\n\nபாஸ்வேர்டை யாருக்கும் சொல்லாதீங்க.`;
+    window.open("https://wa.me/91" + x.dataset.wl + "?text=" + encodeURIComponent(t), "_blank"); });
   document.querySelectorAll("[data-sr]").forEach(b => b.onclick = async () => {
     const v = prompt("Pay for one full shift (₹)", b.dataset.v); if (v === null) return;
     const n = parseFloat(v); if (!(n >= 0)) return alert("Type a number");
