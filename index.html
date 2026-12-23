@@ -82,6 +82,11 @@ nav.bottom a.on{color:#0F172A;font-weight:700}
 .opbox span{font-size:11px;color:#64748B}.opbox b{font-size:22px}
 .opbox.late{background:#FEE2E2}.opbox.late span,.opbox.late b{color:#991B1B}
 details>summary{list-style:none}details>summary::-webkit-details-marker{display:none}
+.pick{height:auto;width:100%;display:flex;flex-direction:column;align-items:flex-start;gap:2px;padding:12px;margin-top:6px;text-align:left}.pick span{font-size:13px;color:var(--mut);font-weight:500}
+.bellnum{position:absolute;top:-2px;right:-2px;min-width:20px;height:20px;border-radius:10px;background:#DC2626;color:#fff;font-size:11px;font-weight:700;display:flex;align-items:center;justify-content:center;padding:0 5px}
+.opchips{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:8px}
+.chip{height:auto;padding:10px 12px;border-radius:14px;display:flex;flex-direction:column;align-items:flex-start;gap:2px;text-align:left;font-size:15px}
+.chip span{font-size:11px;color:var(--mut);font-weight:500}.chip.on{background:var(--ink);color:#fff;border-color:var(--ink)}.chip.on span{color:#CBD5E1}
 </style>
 </head>
 <body>
@@ -256,85 +261,142 @@ async function flushQueue(){
 window.addEventListener("online", flushQueue);
 
 /* ---------- tailor ---------- */
+/* ---------- helper (view only, shifts come in a later version) ---------- */
+let WTAB = "home";
+function workerShell(inner, role){
+  const tabs = [["home", role === "tailor" ? "Today" : "My shifts", "M3 12l9-8 9 8v8a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"], ["pay", "Weekly pay", "M2 7h20v12H2zM2 11h20"], ["history", "History", "M12 6v6l4 2M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20z"], ["profile", "Profile", "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zm-8 9a8 8 0 0 1 16 0"]];
+  h(`<div class="topbar"><div><div class="mut">${role === "tailor" ? "Tailor" : "Helper"}${role === "helper" && ME.shift_rate != null ? " · " + rs(ME.shift_rate) + " per shift" : ""}</div><h1 class="display">Hi ${esc(ME.name)}</h1></div></div>
+    ${inner}
+    <nav class="bottom">${tabs.map(([k, l, d]) => `<a href="#" data-w="${k}" class="${WTAB === k ? "on" : ""}"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="${d}"/></svg>${l}</a>`).join("")}</nav>`);
+  app.querySelectorAll("[data-w]").forEach(b => b.onclick = ev => { ev.preventDefault(); WTAB = b.dataset.w; (ME.role === "tailor" ? tailorView : helperView)(); window.scrollTo(0, 0); });
+}
+async function workerCommon(role){
+  if (WTAB === "pay") {
+    if (role === "tailor") {
+      const { data } = await db.from("work").select("qty,rate,deduct_pct").eq("staff_id", ME.id).gte("done_at", weekStart().toISOString());
+      workerShell(`<div id="sumbox"></div><div id="advbox"></div>`, role);
+      mySummary((data || []).reduce((a, r) => a + payOf(r), 0), localStorage.getItem("sg_hide") === "1");
+    } else { workerShell(`<div id="hpay"></div><div id="advbox"></div>`, role); helperPay(); }
+    advanceBox(); return true;
+  }
+  if (WTAB === "history") {
+    const year = (HIST && HIST.year) || today().getFullYear();
+    workerShell(`<div class="card" style="padding:10px 12px"><label>Year<select id="hy">${[0, 1, 2, 3, 4].map(i => today().getFullYear() - i).map(y => `<option ${y === year ? "selected" : ""}>${y}</option>`).join("")}</select></label></div><div id="hbody"><div class="card mut">Loading…</div></div>`, role);
+    document.getElementById("hy").onchange = e => { HIST = { year: Number(e.target.value) }; workerCommon(role); };
+    document.getElementById("hbody").innerHTML = await historyHtml(ME, year); return true;
+  }
+  if (WTAB === "profile") {
+    workerShell(`<div class="card"><h2>My profile</h2>
+      <div class="item"><div class="mut">Name</div><b>${esc(ME.name)}</b></div><div class="item"><div class="mut">Phone (login)</div><b>${esc(ME.phone)}</b></div>
+      <label>UPI ID (for GPay)<input id="pu" value="${esc(ME.upi || "")}" placeholder="98xxxxxx@ybl"></label>
+      <label>Bank name<input id="pb" value="${esc(ME.bank_name || "")}" placeholder="State Bank of India"></label>
+      <div class="grid2"><label>Account number<input id="pa" inputmode="numeric" value="${esc(ME.bank_acc || "")}"></label><label>IFSC<input id="pi" value="${esc(ME.bank_ifsc || "")}" placeholder="SBIN0001234"></label></div>
+      <button class="pri" id="psave">Save</button><div id="pm" class="hide"></div>
+      <div class="mut">Only the owner and supervisor see this, to pay you.</div></div>
+      <button class="danger" id="plo">Log out</button>`, role);
+    document.getElementById("plo").onclick = logout;
+    document.getElementById("psave").onclick = async () => {
+      const v = id => document.getElementById(id).value.trim(), m = document.getElementById("pm");
+      const { error } = await db.rpc("set_my_profile", { p_upi: v("pu"), p_bank_name: v("pb"), p_bank_acc: v("pa"), p_bank_ifsc: v("pi") });
+      if (error) return msg(m, errText(error), "err");
+      Object.assign(ME, { upi: v("pu"), bank_name: v("pb"), bank_acc: v("pa"), bank_ifsc: v("pi").toUpperCase() }); msg(m, "Saved", "ok"); };
+    return true;
+  }
+  return false;
+}
+
 async function tailorView(){
+  if (await workerCommon("tailor")) return;
   const opId = localStorage.getItem("sg_op") || (OPS[0] && OPS[0].id) || "";
   const hidden = localStorage.getItem("sg_hide") === "1";
+  const lastStart = addDays(weekStart(), -7);
   const { data: rows } = await db.from("work")
     .select("id,qty,rate,deduct_pct,done_at,how,bundles(bundle_no,barcode,size,styles(style_no,colour)),operations(name)")
-    .eq("staff_id", ME.id).gte("done_at", weekStart().toISOString()).order("done_at", { ascending: false });
-  const all = rows || [];
+    .eq("staff_id", ME.id).gte("done_at", lastStart.toISOString()).order("done_at", { ascending: false });
+  const allRows = rows || [], ws = weekStart().getTime();
+  const all = allRows.filter(r => new Date(r.done_at).getTime() >= ws), last = allRows.filter(r => new Date(r.done_at).getTime() < ws);
   const t0 = today().getTime();
   const todays = all.filter(r => new Date(r.done_at).getTime() >= t0);
   const sum = list => list.reduce((a, r) => a + payOf(r), 0);
   const pending = all.filter(r => r.rate == null).length;
-  const q = getQ();
-  h(`${header("Tailor")}
-    ${q.length ? `<div class="msg warn">No net · ${q.length} scan(s) saved on this phone · they send by themselves when net comes</div>` : ""}
-    <div class="card blue">
-      <div class="row"><span style="color:#DBEAFE;font-size:13px">Today's earnings</span><button class="sm" id="hide" style="background:#DBEAFE;border:none;color:#1E40AF">${hidden ? "Show" : "Hide"}</button></div>
-      <div class="num">${hidden ? "₹ • • • •" : rs(sum(todays))}</div>
-      <div style="color:#DBEAFE;font-size:13px">${hidden ? "" : "This week " + rs(sum(all))}${pending ? " · " + pending + " waiting for rate" : ""}</div>
-    </div>
-    <div class="card">
-      <label>My operation<select id="op">${OPS.map(o => `<option value="${o.id}" ${o.id === opId ? "selected" : ""}>Line ${o.line} · ${o.seq}. ${esc(o.name)}</option>`).join("")}</select></label>
+  const q = getQ(), H = v => hidden ? "₹ • • •" : rs(v);
+  const myOps = OPS;
+  workerShell(`
+    ${q.length ? `<div class="msg warn">No net right now · ${q.length} scan(s) saved on the phone · they send by themselves when net comes</div>` : ""}
+    <div class="bigbox" style="background:var(--blue);min-height:0">
+      <div><div class="row"><span class="cap" style="color:#DBEAFE">Today's earnings</span><button class="sm" id="hide" style="background:#DBEAFE;border:none;color:#1E40AF">${hidden ? "Show" : "Hide"}</button></div>
+      <div class="display amt">${H(sum(todays))}</div>
+      <div class="sub" style="color:#DBEAFE">This week ${H(sum(all))} · Last week ${H(sum(last))}${pending ? " · " + pending + " waiting for rate" : ""}</div></div></div>
+    <div class="sec">
+      <span class="cap">My operation</span>
+      <div class="opchips">${myOps.map(o => `<button class="chip ${o.id === opId ? "on" : ""}" data-op="${o.id}">${esc(o.name)}<span>Line ${o.line} · ${o.seq}</span></button>`).join("") || `<div class="mut">No operations yet. Ask the supervisor.</div>`}</div>
       <button class="pri big" id="scan">Scan bundle · done</button>
-      <div class="grid2"><button id="photo">Photo of sticker</button><button id="typed">Type (no-barcode bundle)</button></div>
-      <div id="typebox" class="hide row" style="flex-wrap:nowrap"><input id="tcode" placeholder="Bundle no."><button class="pri" id="tgo">OK</button></div>
+      <div class="grid2"><button id="photo">Photo</button><button id="typed">Type bundle no.</button></div>
+      <div id="typebox" class="hide row" style="flex-wrap:nowrap"><input id="tcode" placeholder="Bundle no. e.g. 308" inputmode="numeric"><button class="pri" id="tgo">OK</button></div>
+      <div id="tbox"></div>
       <div id="m" class="hide"></div>
     </div>
-    <div class="card"><h2>Today's work</h2>
-      ${todays.length ? todays.map(r => `<div class="item"><div><div>${esc(r.operations?.name)} · ${esc(r.bundles?.bundle_no || r.bundles?.barcode)}</div><div class="mut">${esc(r.bundles?.styles?.style_no)} ${esc(r.bundles?.styles?.colour || "")} · ${esc(r.bundles?.size || "")} · ${r.qty} pcs × ${r.rate == null ? "rate pending" : rs(r.rate)}${Number(r.deduct_pct) ? " − " + Number(r.deduct_pct) + "%" : ""}</div></div><strong>${hidden ? "•••" : (r.rate == null ? "—" : rs(payOf(r)))}</strong></div>`).join("") : `<div class="mut">Nothing yet today</div>`}
+    <div class="sec"><h2>Today's work</h2>
+      ${todays.length ? todays.map(r => `<div class="item"><div><div><b>${esc(r.operations?.name)}</b> · ${esc(r.bundles?.bundle_no || r.bundles?.barcode)}</div><div class="mut">${esc(r.bundles?.styles?.style_no)} ${esc(r.bundles?.styles?.colour || "")} ${esc(r.bundles?.size || "")} · ${r.qty} × ${r.rate == null ? "rate pending" : rs(r.rate)}${Number(r.deduct_pct) ? " − " + Number(r.deduct_pct) + "%" : ""}</div></div><strong>${hidden ? "•••" : (r.rate == null ? "—" : rs(payOf(r)))}</strong></div>`).join("")
+        + `<div class="item"><b>${todays.reduce((a, r) => a + r.qty, 0)} pcs today</b><b>${H(sum(todays))}</b></div>` : `<div class="mut">Nothing yet today</div>`}
     </div>
-    <div id="sumbox"></div>
-    <button id="myhist">My work history</button>
-    <div id="advbox"></div>`);
-  document.getElementById("myhist").onclick = myHistory;
-  mySummary(sum(all), hidden);
-  advanceBox();
+    <a href="#" data-w="history" class="banner" style="background:#fff;color:var(--ink);text-decoration:none"><div><div style="font-weight:600">My work history</div><div class="mut">every style, operation &amp; pay</div></div><b>Open ›</b></a>`, "tailor");
   const m = document.getElementById("m");
-  document.getElementById("op").onchange = e => localStorage.setItem("sg_op", e.target.value);
+  document.querySelectorAll("[data-op]").forEach(b => b.onclick = () => { localStorage.setItem("sg_op", b.dataset.op); document.querySelectorAll("[data-op]").forEach(x => x.classList.toggle("on", x === b)); });
   document.getElementById("hide").onclick = () => { localStorage.setItem("sg_hide", hidden ? "0" : "1"); tailorView(); };
   const submit = async (code, how) => {
-    const op = document.getElementById("op").value;
-    if (!op) return msg(m, "No operations yet. Ask the supervisor.", "err");
+    const op = localStorage.getItem("sg_op") || opId;
+    if (!op) return msg(m, "Tap your operation first.", "err");
     if (!navigator.onLine){ const qq = getQ(); qq.push({ code, op, how }); setQ(qq); return tailorView(); }
-    const { data, error } = await db.rpc("complete_bundle", { p_barcode: code, p_operation: op, p_how: how });
-    if (error){
-      if (/fetch|network/i.test(errText(error))){ const qq = getQ(); qq.push({ code, op, how }); setQ(qq); return tailorView(); }
-      return msg(m, errText(error), "err");
-    }
-    await tailorView();
-    msg(document.getElementById("m"), `Done: ${data.bundle} · ${data.style || ""} ${data.size || ""} · ${data.qty} pcs · ${data.amount == null ? "rate pending" : "+" + rs(data.amount)}`, "ok");
+    const done = async data => { await tailorView();
+      msg(document.getElementById("m"), `Last: ${data.bundle} · ${data.style || ""} ${data.size || ""} · ${data.qty} pcs · ${data.amount == null ? "rate pending" : "+" + rs(data.amount) + " added"}`, "ok"); };
+    const { data: chk, error: ce } = await db.rpc("mark_work", { p_barcode: code, p_operation: op, p_how: how, p_staff: null });
+    if (!ce) return done(chk);
+    if (/fetch|network/i.test(errText(ce))){ const qq = getQ(); qq.push({ code, op, how }); setQ(qq); return tailorView(); }
+    const t = errText(ce);
+    if (/^MANY:|not in the list/i.test(t)) return markFlow(code, how, op, null, document.getElementById("tbox"), m, done);
+    return msg(m, t, "err");
   };
   document.getElementById("scan").onclick = () => openScanner(c => submit(c, "scan"));
-  document.getElementById("photo").onclick = () => readPhoto(c => submit(c, "photo"), t => msg(m, t, "err"));
+  document.getElementById("photo").onclick = () => photoFlow((c, hw) => submit(c, hw), m);
   document.getElementById("typed").onclick = () => document.getElementById("typebox").classList.toggle("hide");
   document.getElementById("tgo").onclick = () => { const v = document.getElementById("tcode").value.trim(); if (v) submit(v, "typed"); };
 }
 
-/* ---------- helper (view only, shifts come in a later version) ---------- */
+async function helperPay(){
+  const box = document.getElementById("hpay"); if (!box) return;
+  const { data } = await db.from("pay_entries").select("kind,reason,amount,note").eq("staff_id", ME.id).eq("week_start", ymd(weekStart()));
+  const { data: sh } = await db.from("shifts").select("shifts,confirmed").eq("staff_id", ME.id).gte("day", ymd(weekStart()));
+  const n = (sh || []).filter(x => x.confirmed).reduce((a, x) => a + Number(x.shifts), 0), work = n * Number(ME.shift_rate || 0);
+  const list = data || [], plus = list.filter(e => e.kind === "bonus").reduce((a, e) => a + Number(e.amount), 0), minus = list.filter(e => e.kind === "advance" || e.kind === "deduct").reduce((a, e) => a + Number(e.amount), 0), paid = list.filter(e => e.kind.startsWith("paid")).reduce((a, e) => a + Number(e.amount), 0);
+  box.innerHTML = `<div class="sec"><h2>This week's pay</h2><div class="item"><div>${n} shifts × ${rs(ME.shift_rate || 0)}</div><b>${rs(work)}</b></div>
+    ${list.filter(e => !e.kind.startsWith("paid")).map(e => `<div class="item"><div>${entryLabel(e)}${e.note ? ` <span class="mut">${esc(e.note)}</span>` : ""}</div><b style="color:${e.kind === "bonus" ? "#166534" : "#B91C1C"}">${e.kind === "bonus" ? "+" : "−"}${rs(e.amount)}</b></div>`).join("")}
+    <div class="item"><b>Total</b><b>${rs(work + plus - minus)}</b></div>${paid ? `<div class="item"><div>Paid</div><b>${rs(paid)}</b></div>` : ""}<div class="mut">Final pay is counted on Wednesday.</div></div>`;
+}
 async function helperView(){
-  const [a] = wkRange(), lastA = addDays(a, -7);
-  const { data: sh } = await db.from("shifts").select("day,shifts,confirmed").eq("staff_id", ME.id).gte("day", ymd(lastA)).order("day", { ascending: false });
-  const { data: pe } = await db.from("pay_entries").select("week_start,kind,reason,amount,note").eq("staff_id", ME.id).gte("week_start", ymd(lastA));
-  const rate = Number(ME.shift_rate || 0);
-  const block = (from, title) => {
-    const to = ymd(addDays(from, 6)), f = ymd(from);
-    const list = (sh || []).filter(x => x.day >= f && x.day <= to);
-    const n = list.reduce((s, x) => s + Number(x.shifts), 0);
-    const adj = (pe || []).filter(x => x.week_start === f);
-    const plus = adj.filter(x => x.kind === "bonus").reduce((s, x) => s + Number(x.amount), 0);
-    const minus = adj.filter(x => x.kind === "advance" || x.kind === "deduct").reduce((s, x) => s + Number(x.amount), 0);
-    const paid = adj.filter(x => x.kind.startsWith("paid")).reduce((s, x) => s + Number(x.amount), 0);
-    return `<div class="card"><h2>${title}</h2><div class="mut">${dmy(from)} – ${dmy(addDays(from, 6))}</div>
-      <div class="grid2"><div><div class="mut">Shifts</div><div class="num">${n}</div></div><div><div class="mut">Pay</div><div class="num">${rs(n * rate + plus - minus)}</div></div></div>
-      <div class="mut">${rate ? rs(rate) + " per shift" : "Shift rate not set yet"}${paid ? " · paid " + rs(paid) : ""}</div>
-      ${adj.filter(x => !x.kind.startsWith("paid")).map(x => `<div class="item"><div>${entryLabel(x)}${x.note ? ` <span class="mut">${esc(x.note)}</span>` : ""}</div><b style="color:${x.kind === "bonus" ? "#166534" : "#B91C1C"}">${x.kind === "bonus" ? "+" : "−"}${rs(x.amount)}</b></div>`).join("")}
-      ${list.map(x => `<div class="item"><div>${dmy(x.day)}</div><div>${Number(x.shifts)} shift${x.confirmed ? "" : " · waiting for owner OK"}</div></div>`).join("") || `<div class="mut">No shifts yet</div>`}</div>`;
-  };
-  h(`${header("Helper")}${block(a, "This week")}${block(lastA, "Last week")}<button id="myhist">My work history</button><div id="advbox"></div>`);
-  document.getElementById("myhist").onclick = myHistory;
-  advanceBox();
+  if (await workerCommon("helper")) return;
+  const a = weekStart(), from = ymd(addDays(a, -28));
+  const hidden = localStorage.getItem("sg_hide") === "1", H = v => hidden ? "₹ • • •" : rs(v);
+  const [{ data: sh }, { data: pe }] = await Promise.all([
+    db.from("shifts").select("day,shifts,confirmed").eq("staff_id", ME.id).gte("day", from).order("day", { ascending: false }),
+    db.from("pay_entries").select("week_start,kind,amount").eq("staff_id", ME.id).gte("week_start", from)]);
+  const rate = Number(ME.shift_rate || 0), S = sh || [];
+  const days = [...Array(7)].map((_, i) => ymd(addDays(a, i))), tIso = ymd(today());
+  const wk = S.filter(x => x.day >= ymd(a)), n = wk.filter(x => x.confirmed).reduce((s, x) => s + Number(x.shifts), 0);
+  const todayN = wk.filter(x => x.day === tIso).reduce((s, x) => s + Number(x.shifts), 0);
+  const past = [1, 2, 3, 4].map(i => { const f = ymd(addDays(a, -7 * i)), t = ymd(addDays(a, -7 * i + 6));
+    const L = S.filter(x => x.day >= f && x.day <= t && x.confirmed), c = L.reduce((s, x) => s + Number(x.shifts), 0);
+    const paid = (pe || []).filter(e => e.week_start === f && e.kind.startsWith("paid"));
+    return { f, t, c, paid: paid.length ? (paid.some(e => e.kind === "paid_gpay") ? "paid GPay" : "paid cash") : "" }; }).filter(x => x.c);
+  workerShell(`
+    <div class="bigbox" style="background:var(--blue);min-height:0"><div><div class="row"><span class="cap" style="color:#DBEAFE">This week · ${dmy(a)} – ${dmy(addDays(a, 6))}</span><button class="sm" id="hide" style="background:#DBEAFE;border:none;color:#1E40AF">${hidden ? "Show" : "Hide"}</button></div>
+      <div class="display amt">${H(n * rate)}</div><div class="sub" style="color:#DBEAFE">${n} shifts in ${wk.length} days · today ${todayN || "–"} shift</div></div></div>
+    <div class="sec"><h2>Shifts this week, day by day</h2>
+      <div class="bars" style="height:auto;border:none;align-items:stretch">${days.map(d => { const x = wk.find(r => r.day === d);
+        return `<div class="tile" style="align-items:center;${d === tIso ? "border:2px solid var(--blue)" : ""}"><span class="mut" style="font-size:11px">${new Date(d).toLocaleDateString("en-IN", { weekday: "short" })}</span><b>${x ? Number(x.shifts) : "–"}</b>${x && !x.confirmed ? '<span class="mut" style="font-size:10px">wait</span>' : ""}</div>`; }).join("")}</div>
+      <div class="mut">Shifts are typed by the supervisor.</div></div>
+    <div class="sec"><h2>Past weeks</h2>${past.map(x => `<div class="item"><div><b>${dmy(x.f)} – ${dmy(x.t)}</b><div class="mut">${x.c} shifts${x.paid ? " · " + x.paid : ""}</div></div><b>${H(x.c * rate)}</b></div>`).join("") || `<div class="mut">No past weeks yet</div>`}</div>`, "helper");
+  document.getElementById("hide").onclick = () => { localStorage.setItem("sg_hide", hidden ? "0" : "1"); helperView(); };
 }
 
 /* this week's pay summary for a tailor */
@@ -357,11 +419,14 @@ async function mySummary(earned, hidden){
 /* advance request (tailor, helper, supervisor) */
 async function advanceBox(){
   const box = document.getElementById("advbox"); if (!box) return;
-  const { data } = await db.from("advance_requests").select("amount,note,status,created_at").eq("staff_id", ME.id).order("created_at", { ascending: false }).limit(5);
+  const { data } = await db.from("advance_requests").select("amount,note,status,paid_by,created_at").eq("staff_id", ME.id).order("created_at", { ascending: false }).limit(5);
   box.innerHTML = `<div class="card"><h2>Ask for advance</h2>
     <div class="grid2"><label>Amount ₹<input id="advamt" inputmode="numeric"></label><label>Reason (optional)<input id="advnote"></label></div>
     <button class="pri" id="advgo">Send request</button><div id="advm" class="hide"></div>
-    ${(data||[]).map(r => `<div class="item"><div>${rs(r.amount)} <span class="mut">${dmy(r.created_at)}${r.note ? " · " + esc(r.note) : ""}</span></div><span class="pill" style="${r.status === "approved" ? "background:#F0FDF4;color:#166534" : r.status === "rejected" ? "background:#FEF2F2;color:#B91C1C" : "background:#FEF3C7;color:#92400E"}">${r.status}</span></div>`).join("")}</div>`;
+    <div class="row" style="flex-wrap:nowrap"><input id="myupi" placeholder="My UPI ID e.g. 98xxxxxx@ybl" value="${esc(ME.upi || "")}"><button class="sm" id="upisave">Save</button></div>
+    ${(data||[]).map(r => `<div class="item"><div>${rs(r.amount)} <span class="mut">${dmy(r.created_at)}${r.note ? " · " + esc(r.note) : ""}</span></div><span class="pill" style="${r.status === "approved" ? "background:#F0FDF4;color:#166534" : r.status === "rejected" ? "background:#FEF2F2;color:#B91C1C" : "background:#FEF3C7;color:#92400E"}">${r.status}${r.paid_by ? " · paid " + (r.paid_by === "gpay" ? "GPay" : "cash") : ""}</span></div>`).join("")}</div>`;
+  document.getElementById("upisave").onclick = async () => { const v = document.getElementById("myupi").value.trim();
+    const { error } = await db.rpc("set_my_upi", { p_upi: v }); if (error) return msg(document.getElementById("advm"), errText(error), "err"); ME.upi = v; msg(document.getElementById("advm"), "UPI ID saved", "ok"); };
   document.getElementById("advgo").onclick = async () => {
     const m = document.getElementById("advm"), amount = parseFloat(document.getElementById("advamt").value);
     if (!(amount > 0)) return msg(m, "Type the amount", "err");
@@ -379,16 +444,18 @@ function bossView(){
   menu.push(["scanin","Scan bundles in"],["live","Live line"],["today","Today's work"],["shifts","Shifts"]);
   if (can("sup_pay")) menu.push(["pay","Weekly pay"]);
   menu.push(["bill","Company bill & DC"],["tailors","Tailors"],["helpers","Helpers"],["supers","Supervisors"],["history","Work history"]);
+  if (!owner) menu.push(["myadv","Ask owner for advance"]);
   if (owner) menu.push(["staff","Staff & access"]);
   if (can("sup_styles")) menu.push(["styles","Styles & orders"]);
   if (can("sup_rates")) menu.push(["rates","Rate groups"]);
   menu.push(["ops","Operations"]);
   const bottom = owner ? [["dash","Dashboard","M3 12l9-8 9 8v8a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"],["tailors","Tailors","M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zm-8 9a8 8 0 0 1 16 0"],["helpers","Helpers","M16 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM8 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zm-6 9a6 6 0 0 1 12 0m-1 0a6 6 0 0 1 9-5"],["supers","Supervisors","M12 2l3 6 6 .9-4.5 4.3 1 6.3L12 16.8 6.5 19.5l1-6.3L3 8.9 9 8z"]]
                      : [["scanin","Scan in","M4 7V4h3M20 7V4h-3M4 17v3h3M20 17v3h-3M7 12h10"],["today","Today","M12 6v6l4 2M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20z"],["live","Live line","M3 12h4l3-8 4 16 3-8h4"],["shifts","Shifts","M8 2v4M16 2v4M3 10h18M5 4h14a2 2 0 0 1 2 2v14H3V6a2 2 0 0 1 2-2z"]];
-  const title = (menu.find(m => m[0] === TAB) || [0, owner ? "Dashboard" : "Supervisor"])[1];
+  const title = TAB === "alerts" ? "Alerts" : (menu.find(m => m[0] === TAB) || [0, owner ? "Dashboard" : "Supervisor"])[1];
   const logo = SETTINGS && SETTINGS.logo;
   h(`<div class="topbar"><div style="display:flex;align-items:center;gap:10px;min-width:0">${logo ? `<img src="${esc(logo)}" class="logo">` : ""}<h1 class="display">${esc(title)}</h1></div>
-      <button class="round" id="menubtn" aria-label="Open menu"><svg width="22" height="22" viewBox="0 0 24 24" fill="#0F172A"><circle cx="12" cy="5" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="12" cy="19" r="2"/></svg></button></div>
+      <div style="display:flex;gap:8px"><button class="round" id="bell" aria-label="Alerts" style="position:relative"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#0F172A" stroke-width="2" stroke-linecap="round"><path d="M6 8a6 6 0 1 1 12 0c0 7 3 8 3 8H3s3-1 3-8M10 21h4"/></svg><span id="belln" class="bellnum hide"></span></button>
+      <button class="round" id="menubtn" aria-label="Open menu"><svg width="22" height="22" viewBox="0 0 24 24" fill="#0F172A"><circle cx="12" cy="5" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="12" cy="19" r="2"/></svg></button></div></div>
     <div id="pane"></div>
     <div id="drawerbg" class="hide"></div>
     <aside id="drawer" class="hide"><div class="brand"><div class="logobox" id="logobox">${logo ? `<img src="${esc(logo)}">` : "Logo"}</div>
@@ -400,6 +467,8 @@ function bossView(){
   const dr = document.getElementById("drawer"), bg = document.getElementById("drawerbg");
   const toggle = () => { dr.classList.toggle("hide"); bg.classList.toggle("hide"); };
   document.getElementById("menubtn").onclick = toggle; bg.onclick = toggle;
+  document.getElementById("bell").onclick = () => { TAB = "alerts"; bossView(); };
+  bellCount();
   app.querySelectorAll("[data-t]").forEach(b => b.onclick = ev => { ev.preventDefault(); TAB = b.dataset.t; bossView(); window.scrollTo(0, 0); });
   document.getElementById("lo").onclick = ev => { ev.preventDefault(); logout(); };
   const cl = document.getElementById("chlogo");
@@ -416,7 +485,8 @@ function bossView(){
   const gate = { pay: "sup_pay", styles: "sup_styles", rates: "sup_rates" };
   if (gate[TAB] && !can(gate[TAB])) return pane(`<div class="card warn">The owner has turned this off for you.</div>`);
   ({ dash: paneDash, scanin: paneScanIn, today: paneToday, shifts: paneShifts, pay: panePay, bill: paneBill, staff: paneStaff, styles: paneStyles, rates: paneRates, ops: paneOps,
-     live: paneLive, history: paneHistory, tailors: () => panePeople("tailor"), helpers: () => panePeople("helper"), supers: () => panePeople("supervisor") }[TAB] || paneToday)();
+     live: paneLive, history: paneHistory, alerts: paneAlerts,
+     myadv: () => { pane(`<div id="advbox"></div>`); advanceBox(); }, tailors: () => panePeople("tailor"), helpers: () => panePeople("helper"), supers: () => panePeople("supervisor") }[TAB] || paneToday)();
 }
 const pane = html => document.getElementById("pane").innerHTML = html;
 
@@ -424,7 +494,7 @@ const pane = html => document.getElementById("pane").innerHTML = html;
 async function paneScanIn(){
   const { data: styles } = await db.from("styles").select("id,style_no,colour").order("style_no");
   const last = JSON.parse(localStorage.getItem("sg_last") || "{}");
-  pane(`<div class="card">
+  pane(`<div id="chk"></div><div class="card">
       <h2>Scan bundles in</h2>
       <label>Style<input id="sq" list="sl" placeholder="Type or pick style no." value="${esc(last.styleLabel || "")}"><datalist id="sl">${(styles||[]).map(s => `<option value="${esc(s.style_no)}${s.colour ? " · " + esc(s.colour) : ""}">`).join("")}</datalist></label>
       <div class="grid3">
@@ -460,6 +530,7 @@ async function paneScanIn(){
   document.getElementById("scan").onclick = () => openScanner(c => save(c, false));
   document.getElementById("photo").onclick = () => readPhoto(c => save(c, false), t => msg(m, t, "err"));
   document.getElementById("manual").onclick = () => save("M-" + Date.now(), true);
+  checkListCard();
 }
 
 /* today */
@@ -472,7 +543,7 @@ async function paneToday(){
   rows.forEach(r => { const n = r.staff?.name || "?"; byStaff[n] = byStaff[n] || { pcs: 0, amt: 0 }; byStaff[n].pcs += r.qty; byStaff[n].amt += payOf(r); });
   const wages = Object.values(byStaff).reduce((a, x) => a + x.amt, 0);
   const pending = rows.filter(r => r.rate == null).length;
-  pane(`<div class="grid2">
+  pane(`<div id="chk"></div><div id="mft"></div><div class="grid2">
       <div class="card dark"><span style="color:#CBD5E1;font-size:13px">Tailor wages today</span><div class="num">${rs(wages)}</div></div>
       <div class="card"><span class="mut">Entries today</span><div class="num">${rows.length}</div>${pending ? `<span class="pill" style="background:#FEF3C7;color:#92400E">${pending} waiting for rate</span>` : ""}</div>
     </div>
@@ -487,6 +558,7 @@ async function paneToday(){
     const { error } = await db.rpc("undo_work", { p_work: b.dataset.u });
     if (error) alert(errText(error)); else paneToday();
   });
+  checkListCard(); markForTailorCard();
 }
 
 /* staff (owner) */
@@ -928,7 +1000,10 @@ async function panePay(){
   const so = document.getElementById("showown"); if (so) so.onclick = () => { localStorage.setItem("sg_showpay", "1"); panePay(); };
   document.querySelectorAll("[data-ok],[data-no]").forEach(bt => bt.onclick = async () => {
     const ok = !!bt.dataset.ok; if (!confirm(ok ? "Approve this advance? It will be cut from this week's pay." : "Reject this request?")) return;
-    const { error } = await db.rpc("decide_advance", { p_req: bt.dataset.ok || bt.dataset.no, p_ok: ok, p_week: ymd(weekStart()) }); if (error) alert(errText(error)); else panePay();
+    const id = bt.dataset.ok || bt.dataset.no;
+    const { error } = await db.rpc("decide_advance", { p_req: id, p_ok: ok, p_week: ymd(weekStart()) }); if (error) return alert(errText(error));
+    const { data: rr } = await db.from("advance_requests").select("id,amount,staff(name,phone,upi)").eq("id", id).single();
+    if (ok && rr) payAdvanceBox(rr, panePay); else { if (rr) notifyWA(rr, false); panePay(); }
   });
   document.querySelectorAll("[data-pe]").forEach(bt => bt.onclick = async () => {
     const kind = bt.dataset.pe, reason = bt.dataset.r || null, label = kind === "deduct" ? REASON[reason] + " cut" : { advance: "Advance given", bonus: "Bonus", paid_gpay: "Paid by GPay", paid_cash: "Paid in cash" }[kind];
@@ -1149,6 +1224,159 @@ async function searchAll(t, people, qr){
   qr.innerHTML = html || `<div class="card mut">No match</div>`;
   qr.querySelectorAll("[data-t]").forEach(x => x.onclick = ev => { ev.preventDefault(); TAB = x.dataset.t; bossView(); window.scrollTo(0, 0); });
   qr.querySelectorAll("[data-hist]").forEach(x => x.onclick = () => { HIST = { id: x.dataset.hist }; TAB = "history"; bossView(); window.scrollTo(0, 0); });
+}
+
+/* ---------- read numbers printed on the sticker (when the barcode can't be read) ---------- */
+let TESS = null;
+async function ocrDigits(file){
+  if (!TESS) TESS = new Promise((ok, no) => { const s = document.createElement("script"); s.src = "https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"; s.onload = ok; s.onerror = no; document.head.appendChild(s); });
+  await TESS;
+  const { data } = await Tesseract.recognize(file, "eng", { tessedit_char_whitelist: "0123456789" });
+  const txt = (data.text || "").replace(/[Oo]/g, "0");
+  const long = (txt.match(/\d[\d ]{10,20}\d/g) || []).map(x => x.replace(/\s/g, "")).filter(x => x.length >= 12 && x.length <= 16);
+  return long[0] || null;
+}
+
+/* ---------- several bundles with the same bundle no. ---------- */
+async function pickBundle(box, code, opId, onPick){
+  const { data } = await db.rpc("bundle_choices", { p_code: code, p_operation: opId });
+  box.innerHTML = `<div class="msg warn">More than one bundle ${esc(code)}. Tap the right one:</div>
+    ${(data || []).map(b => `<button class="pick" data-bc="${esc(b.barcode)}"><b>${esc(b.style_no)} ${esc(b.colour || "")}</b><span>Size ${esc(b.size || "")} · ${b.qty} pcs</span></button>`).join("")}`;
+  box.querySelectorAll("[data-bc]").forEach(x => x.onclick = () => { box.innerHTML = ""; onPick(x.dataset.bc); });
+}
+
+/* ---------- new bundle at the first operation (supervisor missed it) ---------- */
+async function intakeForm(box, code, opId, how, staffId, done){
+  const [{ data: styles }, { data: sizes }] = await Promise.all([db.from("styles").select("id,style_no,colour").order("style_no"), db.from("style_sizes").select("style_id,size")]);
+  const last = JSON.parse(localStorage.getItem("sg_tin") || "{}");
+  const barcodeLess = !code || how === "typed";
+  box.innerHTML = `<div class="card" style="background:#EFF6FF;padding:12px">
+    <b>New bundle — not scanned in by supervisor</b><div class="mut">${barcodeLess ? "Bundle no. " + esc(code || "") : "Barcode " + esc(code)} · fill once, it goes to the supervisor to check</div>
+    <label>Style<select id="tis">${(styles || []).map(s => `<option value="${s.id}" ${s.id === last.style ? "selected" : ""}>${esc(s.style_no)} ${esc(s.colour || "")}</option>`).join("")}</select></label>
+    <div id="tisz" class="row" style="justify-content:flex-start;gap:6px"></div>
+    <div class="grid2"><label>Pieces<input id="tiq" inputmode="numeric" value="${esc(last.qty || "")}"></label><label>Bundle no.<input id="tib" value="${esc(barcodeLess ? code || "" : "")}"></label></div>
+    <button class="pri big" id="tigo">Save bundle · mark done</button><div id="tim" class="hide"></div></div>`;
+  let size = last.size || "";
+  const drawSizes = () => { const sid = document.getElementById("tis").value; const L = [...new Set((sizes || []).filter(z => z.style_id === sid).map(z => z.size))];
+    const el = document.getElementById("tisz");
+    el.innerHTML = (L.length ? L : ["S","M","L","XL","XXL"]).map(z => `<button class="sm ${z === size ? "pri" : ""}" data-sz="${esc(z)}" style="min-width:52px">${esc(z)}</button>`).join("");
+    el.querySelectorAll("[data-sz]").forEach(x => x.onclick = () => { size = x.dataset.sz; drawSizes(); }); };
+  document.getElementById("tis").onchange = drawSizes; drawSizes();
+  document.getElementById("tigo").onclick = async () => {
+    const m = document.getElementById("tim"), qty = parseInt(document.getElementById("tiq").value, 10), bno = document.getElementById("tib").value.trim(), sid = document.getElementById("tis").value;
+    if (!sid) return msg(m, "Pick the style", "err"); if (!size) return msg(m, "Tap the size", "err"); if (!(qty > 0)) return msg(m, "Type the pieces", "err");
+    const { data, error } = await db.rpc("tailor_intake", { p_barcode: barcodeLess ? null : code, p_style: sid, p_size: size, p_qty: qty, p_bundle_no: bno || null, p_operation: opId, p_how: how, p_staff: staffId || null });
+    if (error) return msg(m, errText(error), "err");
+    localStorage.setItem("sg_tin", JSON.stringify({ style: sid, size, qty }));
+    box.innerHTML = ""; done(data);
+  };
+}
+
+/* shared: mark one bundle done, with all the fallbacks */
+async function markFlow(code, how, opId, staffId, box, m, after){
+  if (!opId) return msg(m, "Pick the operation", "err");
+  const { data, error } = await db.rpc("mark_work", { p_barcode: code, p_operation: opId, p_how: how, p_staff: staffId || null });
+  if (!error) return after(data);
+  const t = errText(error);
+  if (/^MANY:/.test(t)) return pickBundle(box, code, opId, bc => markFlow(bc, how, opId, staffId, box, m, after));
+  if (/not in the list/i.test(t)) {
+    const op = OPS.find(o => o.id === opId);
+    if (op && op.seq === Math.min(...OPS.filter(o => o.line === op.line).map(o => o.seq))) return intakeForm(box, code, opId, how, staffId, after);
+  }
+  msg(m, t.replace(/^MANY:/, ""), "err");
+}
+function photoFlow(onCode, m){
+  const inp = document.getElementById("photoin"); inp.value = "";
+  inp.onchange = async () => {
+    const f = inp.files[0]; if (!f) return;
+    try { const q = new Html5Qrcode("reader"); const t = await q.scanFile(f, false); q.clear(); return onCode(t.trim(), "photo"); } catch (e) {}
+    msg(m, "Barcode not clear. Reading the numbers on the sticker…", "warn");
+    try { const d = await ocrDigits(f); if (d && confirm("Number on sticker: " + d + "\nIs this right?")) return onCode(d, "photo"); } catch (e) {}
+    msg(m, "Could not read it. Take the photo closer and straight, or type the bundle no.", "err");
+  };
+  inp.click();
+}
+
+/* supervisor: mark work for a tailor */
+async function markForTailorCard(){
+  const box = document.getElementById("mft"); if (!box) return;
+  const { data: tl } = await db.from("staff").select("id,name").eq("role", "tailor").eq("active", true).order("name");
+  const lastT = localStorage.getItem("sg_mft_t"), lastO = localStorage.getItem("sg_mft_o");
+  box.innerHTML = `<div class="card"><h2>Mark work for a tailor</h2><div class="mut">When a tailor can't scan. It is logged with your name.</div>
+    <div class="grid2"><label>Tailor<select id="mt">${(tl || []).map(t => `<option value="${t.id}" ${t.id === lastT ? "selected" : ""}>${esc(t.name)}</option>`).join("")}</select></label>
+    <label>Operation<select id="mo">${OPS.map(o => `<option value="${o.id}" ${o.id === lastO ? "selected" : ""}>Line ${o.line} · ${o.seq}. ${esc(o.name)}</option>`).join("")}</select></label></div>
+    <div class="grid2"><button class="pri" id="msc">Scan</button><button id="mph">Photo</button></div>
+    <div class="row" style="flex-wrap:nowrap"><input id="mcode" placeholder="or type bundle no."><button class="pri" id="mgo">OK</button></div>
+    <div id="mbox"></div><div id="mm" class="hide"></div></div>`;
+  const run = (code, how) => { const t = document.getElementById("mt").value, o = document.getElementById("mo").value; localStorage.setItem("sg_mft_t", t); localStorage.setItem("sg_mft_o", o);
+    markFlow(code, how, o, t, document.getElementById("mbox"), document.getElementById("mm"), d => { paneToday().then(() => msg(document.getElementById("mm"), `Done for ${d.tailor}: ${d.bundle} · ${d.style || ""} ${d.size || ""} · ${d.qty} pcs`, "ok")); }); };
+  document.getElementById("msc").onclick = () => openScanner(c => run(c, "scan"));
+  document.getElementById("mph").onclick = () => photoFlow(run, document.getElementById("mm"));
+  document.getElementById("mgo").onclick = () => { const v = document.getElementById("mcode").value.trim(); if (v) run(v, "typed"); };
+}
+
+/* supervisor: bundles a tailor added at the first operation */
+async function checkListCard(){
+  const box = document.getElementById("chk"); if (!box) return;
+  const { data } = await db.from("bundles").select("id,barcode,bundle_no,size,qty,line,created_at,styles(style_no,colour),staff:created_by(name)").eq("needs_check", true).order("created_at");
+  if (!(data || []).length) { box.innerHTML = ""; return; }
+  box.innerHTML = `<div class="card" style="background:#FEF3C7"><h2>Added by tailors · check</h2><div class="mut">The supervisor missed these. Check style, size and pieces with the bundle.</div>
+    ${data.map(b => `<div class="item"><div><b>${esc(b.bundle_no || b.barcode)}</b> <span class="mut">${esc(b.styles?.style_no)} ${esc(b.styles?.colour || "")} · ${esc(b.size)} · ${b.qty} pcs · Line ${b.line} · by ${esc(b.staff?.name || "")}</span></div>
+      <div class="row"><button class="sm" data-cq="${b.id}" data-q="${b.qty}">Pcs</button><button class="sm pri" data-ck="${b.id}">OK</button></div></div>`).join("")}</div>`;
+  box.querySelectorAll("[data-ck]").forEach(x => x.onclick = async () => { const { error } = await db.from("bundles").update({ needs_check: false }).eq("id", x.dataset.ck); if (error) alert(errText(error)); else checkListCard(); });
+  box.querySelectorAll("[data-cq]").forEach(x => x.onclick = async () => { const v = prompt("Correct pieces in this bundle", x.dataset.q); if (v === null) return; const q = parseInt(v, 10); if (!(q > 0)) return alert("Type a number");
+    const { error } = await db.from("bundles").update({ qty: q, needs_check: false }).eq("id", x.dataset.cq); if (error) alert(errText(error)); else checkListCard(); });
+}
+
+/* ---------- bell: things waiting for a decision ---------- */
+async function alertsData(){
+  const [{ data: adv }, { data: sh }, { data: bn }] = await Promise.all([
+    db.from("advance_requests").select("id,staff_id,amount,note,created_at,staff(name,role,phone,upi)").eq("status", "pending").order("created_at"),
+    ME.role === "owner" ? db.from("shifts").select("id,day,shifts,staff(name)").eq("confirmed", false).order("day") : Promise.resolve({ data: [] }),
+    db.from("bundles").select("id").eq("needs_check", true)]);
+  const advs = (adv || []).filter(r => ME.role === "owner" || r.staff_id !== ME.id);
+  return { advs, sh: sh || [], bn: bn || [] };
+}
+async function bellCount(){
+  try { const A = await alertsData(); const n = A.advs.length + A.sh.length + A.bn.length, el = document.getElementById("belln");
+    if (el) { el.textContent = n > 9 ? "9+" : n; el.classList.toggle("hide", !n); } } catch (e) {}
+}
+async function paneAlerts(){
+  const A = await alertsData();
+  pane(`${A.advs.length ? `<div class="card"><h2>Advance requests</h2>${A.advs.map(r => `<div class="item"><div><b>${esc(r.staff?.name)}</b> <span class="pill">${esc(r.staff?.role || "")}</span> asks ${rs(r.amount)}<div class="mut">${dmy(r.created_at)}${r.note ? " · " + esc(r.note) : ""}</div></div>
+      <div class="row"><button class="sm pri" data-ok="${r.id}">Approve</button><button class="sm danger" data-no="${r.id}">Reject</button></div></div>`).join("")}</div>` : ""}
+    ${A.sh.length ? `<div class="card"><h2>Supervisor shifts to confirm</h2>${A.sh.map(r => `<div class="item"><div>${esc(r.staff?.name)} · ${dmy(r.day)} · ${Number(r.shifts)} shift</div><button class="sm pri" data-cf="${r.id}">Confirm</button></div>`).join("")}</div>` : ""}
+    ${A.bn.length ? `<div class="card"><div class="row"><div><h2>Bundles added by tailors</h2><div class="mut">${A.bn.length} to check</div></div><button class="sm" data-t="scanin">Open</button></div></div>` : ""}
+    ${!A.advs.length && !A.sh.length && !A.bn.length ? `<div class="card"><h2>All clear</h2><div class="mut">Nothing is waiting for you.</div></div>` : ""}`);
+  document.querySelectorAll("[data-ok],[data-no]").forEach(bt => bt.onclick = async () => {
+    const ok = !!bt.dataset.ok; if (!confirm(ok ? "Approve this advance? It will be cut from this week's pay." : "Reject this request?")) return;
+    const id = bt.dataset.ok || bt.dataset.no, r = A.advs.find(x => x.id === id);
+    const { error } = await db.rpc("decide_advance", { p_req: id, p_ok: ok, p_week: ymd(weekStart()) }); if (error) return alert(errText(error));
+    bellCount(); if (ok) payAdvanceBox(r, paneAlerts); else { notifyWA(r, false); paneAlerts(); } });
+  document.querySelectorAll("[data-cf]").forEach(bt => bt.onclick = async () => { const { error } = await db.from("shifts").update({ confirmed: true }).eq("id", bt.dataset.cf); if (error) alert(errText(error)); else { paneAlerts(); bellCount(); } });
+  document.querySelectorAll("#pane [data-t]").forEach(x => x.onclick = () => { TAB = x.dataset.t; bossView(); });
+}
+
+/* after approving an advance: pay it and tell the person */
+function notifyWA(r, ok, by){
+  const t = ok ? `Saravana Garments: your advance of ${rs(r.amount)} is approved${by ? " and paid by " + (by === "gpay" ? "GPay" : "cash") : ""}. It will be cut from this week's pay.`
+               : `Saravana Garments: your advance request of ${rs(r.amount)} was not approved this time.`;
+  if (r.staff?.phone) window.open("https://wa.me/91" + r.staff.phone + "?text=" + encodeURIComponent(t), "_blank");
+}
+function payAdvanceBox(r, after){
+  const upi = r.staff?.upi;
+  const link = upi ? `upi://pay?pa=${encodeURIComponent(upi)}&pn=${encodeURIComponent(r.staff.name)}&am=${Number(r.amount).toFixed(2)}&cu=INR&tn=${encodeURIComponent("Advance")}` : null;
+  pane(`<div class="card"><h2>Approved · ${esc(r.staff?.name)} · ${rs(r.amount)}</h2>
+    <div class="mut">Now give the money. It is already set to be cut from this week's pay.</div>
+    ${link ? `<a class="btn pri" style="display:flex;align-items:center;justify-content:center;text-decoration:none;background:var(--blue);color:#fff;border:none" href="${link}" id="upi">Pay ${rs(r.amount)} by GPay / UPI app</a><div class="mut">UPI ID ${esc(upi)} · you confirm the payment in your own UPI app</div>`
+          : `<div class="msg warn">${esc(r.staff?.name)} has no UPI ID yet. They can add it in their app (Ask for advance → My UPI ID), or pay in cash.</div>`}
+    <div class="grid2"><button id="pg">Paid by GPay ✓</button><button id="pc">Paid in cash ✓</button></div>
+    <button id="later">Pay later</button><div id="pm" class="hide"></div></div>`);
+  const fin = async by => { if (by) { const { error } = await db.rpc("mark_advance_paid", { p_req: r.id, p_by: by }); if (error) return msg(document.getElementById("pm"), errText(error), "err"); }
+    notifyWA(r, true, by); after(); };
+  document.getElementById("pg").onclick = () => fin("gpay");
+  document.getElementById("pc").onclick = () => fin("cash");
+  document.getElementById("later").onclick = () => { notifyWA(r, true, null); after(); };
 }
 
 boot();
