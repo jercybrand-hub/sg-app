@@ -796,7 +796,8 @@ async function paneBill(){
   const noRate = lines.filter(l => l.rate == null);
   const cfg = await settings(), gst = total * cfg.gst / 100;
   const wk = ymd(weekStart(from));
-  const { data: ce } = await db.from("company_entries").select("*").eq("week_start", wk).order("created_at");
+  const [{ data: ce }, { data: stl }] = await Promise.all([db.from("company_entries").select("*,styles(style_no,colour)").eq("week_start", wk).order("created_at"),
+    db.from("styles").select("id,style_no,colour").order("style_no")]);
   const CE = ce || [];
   const got = CE.filter(e => e.kind === "received").reduce((a, e) => a + Number(e.amount), 0);
   const cuts = CE.filter(e => CO_CUTS.includes(e.kind)).reduce((a, e) => a + Number(e.amount), 0);
@@ -828,13 +829,14 @@ async function paneBill(){
     </div>
     <div class="card noprint"><h2>Company payment · week of ${dmy(wk)}</h2>
       <div class="mut">Bill ${rs(total)} (+ GST ${rs(gst)} credited at month end). Company pays ${cfg.adv}% now and the rest next week, after cutting TDS ${cfg.tds}% (${rs(total * cfg.tds / 100)}), savings ${cfg.sav}% (${rs(total * cfg.sav / 100)}), canteen and other cuts.</div>
-      ${CE.map(e => `<div class="item"><div>${CK[e.kind]}${e.pct ? " · " + Number(e.pct) + "%" : ""}${e.note ? ` <span class="mut">${esc(e.note)}</span>` : ""}${e.photo_path ? ` · <a href="#" data-ph="${esc(e.photo_path)}">photo</a>` : ""}</div>
+      ${CE.map(e => `<div class="item"><div>${CK[e.kind]}${e.styles ? ` · <b>${esc(e.styles.style_no)}</b>` : ""}${e.pct ? " · " + Number(e.pct) + "%" : ""}${e.note ? ` <span class="mut">${esc(e.note)}</span>` : ""}${e.photo_path ? ` · <a href="#" data-ph="${esc(e.photo_path)}">photo</a>` : ""}</div>
         <div class="row"><b style="color:${CO_PLUS.includes(e.kind) ? "#166534" : e.kind === "gst_paid" ? "#64748B" : "#B91C1C"}">${CO_PLUS.includes(e.kind) ? "+" : "−"}${rs(e.amount)}</b><button class="sm danger" data-cd="${e.id}">✕</button></div></div>`).join("") || `<div class="mut">Nothing entered yet for this week</div>`}
       <div class="item"><div><b>Net received this week</b><div class="mut">received − cuts (TDS, savings, canteen…)</div></div><b>${rs(got - cuts)}</b></div>
       <div class="grid2"><label>Type<select id="ck">${Object.entries(CK).map(([k, l]) => `<option value="${k}">${l}</option>`).join("")}</select></label>
         <label>Amount ₹<input id="ca" inputmode="decimal" value="${(total * cfg.adv / 100).toFixed(2)}"></label></div>
+      <label>Style (optional)<select id="cs"><option value="">All styles / whole bill</option>${(stl || []).map(x => `<option value="${x.id}">${esc(x.style_no)} ${esc(x.colour || "")}</option>`).join("")}</select></label>
       <div class="grid2"><label>% of bill (for received)<input id="cp" inputmode="decimal" value="${cfg.adv}"></label><label>Note<input id="cn" placeholder="e.g. balance of last week"></label></div>
-      <label>Photo of passed bill (optional)<input type="file" id="cf" accept="image/*" capture="environment" style="height:auto;padding:10px"></label>
+      <label>Photo (passed bill, 80% bill, canteen message…)<input type="file" id="cf" accept="image/*" capture="environment" style="height:auto;padding:10px"></label>
       <button class="pri" id="csave">Save</button><div id="cm" class="hide"></div>
     </div>`);
   const ckEl = document.getElementById("ck"), caEl = document.getElementById("ca"), cpEl = document.getElementById("cp");
@@ -846,7 +848,7 @@ async function paneBill(){
     let photo_path = null; const f = document.getElementById("cf").files[0];
     if (f) { photo_path = wk + "/" + Date.now() + "-" + f.name.replace(/[^A-Za-z0-9.]/g, "");
       const { error: ue } = await db.storage.from("bill-photos").upload(photo_path, f); if (ue) return msg(cm, "Photo upload failed: " + errText(ue), "err"); }
-    const { error } = await db.from("company_entries").insert({ week_start: wk, kind: ckEl.value, amount, pct: ckEl.value === "received" ? parseFloat(cpEl.value) || null : null, note: document.getElementById("cn").value.trim() || null, photo_path });
+    const { error } = await db.from("company_entries").insert({ week_start: wk, kind: ckEl.value, amount, pct: ckEl.value === "received" ? parseFloat(cpEl.value) || null : null, note: document.getElementById("cn").value.trim() || null, photo_path, style_id: document.getElementById("cs").value || null });
     if (error) return msg(cm, errText(error), "err"); paneBill();
   };
   document.querySelectorAll("[data-cd]").forEach(bt => bt.onclick = async () => { if (!confirm("Remove this entry?")) return;
