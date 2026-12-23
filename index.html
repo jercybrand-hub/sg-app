@@ -284,7 +284,7 @@ window.addEventListener("online", flushQueue);
 
 /* ---------- tailor ---------- */
 /* ---------- helper (view only, shifts come in a later version) ---------- */
-const APPV = "4.5 · 23 Dec";
+const APPV = "4.6 · 24 Dec";
 let WTAB = "home";
 function workerShell(inner, role){
   const tabs = [["home", role === "tailor" ? "Today" : "My shifts", "M3 12l9-8 9 8v8a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"], ["pay", "Weekly pay", "M2 7h20v12H2zM2 11h20"], ["history", "History", "M12 6v6l4 2M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20z"], ["profile", "Profile", "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zm-8 9a8 8 0 0 1 16 0"]];
@@ -330,7 +330,7 @@ async function workerCommon(role){
 
 async function tailorView(){
   if (await workerCommon("tailor")) return;
-  const opId = localStorage.getItem("sg_op") || (OPS[0] && OPS[0].id) || "";
+  let opId = "";
   const hidden = localStorage.getItem("sg_hide") === "1";
   const lastStart = addDays(weekStart(), -7);
   const { data: rows } = await db.from("work")
@@ -343,7 +343,10 @@ async function tailorView(){
   const sum = list => list.reduce((a, r) => a + payOf(r), 0);
   const pending = all.filter(r => r.rate == null).length;
   const q = getQ(), H = v => hidden ? "₹ • • •" : rs(v);
-  const myOps = OPS;
+  const lines = [...new Set(OPS.map(o => o.line))].sort((a, b) => a - b);
+  const myLine = Number(localStorage.getItem("sg_line")) || (lines.length === 1 ? lines[0] : null);
+  const myOps = OPS.filter(o => o.line === myLine).sort((a, b) => a.seq - b.seq);
+  if (!myOps.some(o => o.id === localStorage.getItem("sg_op"))) localStorage.removeItem("sg_op");
   workerShell(`
     ${q.length ? `<div class="msg warn">No net right now · ${q.length} scan(s) saved on the phone · they send by themselves when net comes</div>` : ""}
     <div class="bigbox" style="background:var(--blue);min-height:0">
@@ -351,8 +354,11 @@ async function tailorView(){
       <div class="display amt">${H(sum(todays))}</div>
       <div class="sub" style="color:#DBEAFE">This week ${H(sum(all))} · Last week ${H(sum(last))}${pending ? " · " + pending + " waiting for rate" : ""}</div></div></div>
     <div class="sec">
-      <span class="cap">My operation</span>
-      <div class="opchips">${myOps.map(o => `<button class="chip ${o.id === opId ? "on" : ""}" data-op="${o.id}">${esc(o.name)}<span>Line ${o.line} · ${o.seq}</span></button>`).join("") || `<div class="mut">No operations yet. Ask the supervisor.</div>`}</div>
+      ${myLine && myOps.find(o => o.id === localStorage.getItem("sg_op")) && localStorage.getItem("sg_pick") !== "1" ? `<div class="row" style="background:#F8FAFC;border-radius:14px;padding:10px 12px"><div><span class="cap">My work</span><div style="font-size:18px;font-weight:700">Line ${myLine} · ${esc(myOps.find(o => o.id === localStorage.getItem("sg_op")).name)}</div></div><button class="sm" id="chg">🔒 Edit</button></div>` : `
+      <span class="cap">1 · My line today</span>
+      <div class="opchips">${lines.map(l => `<button class="chip ${l === myLine ? "on" : ""}" data-ln="${l}">Line ${l}<span>${OPS.filter(o => o.line === l).length} operations</span></button>`).join("") || `<div class="mut">No lines yet. Ask the supervisor.</div>`}</div>
+      ${myLine ? `<span class="cap">2 · My operation on line ${myLine}</span>
+      <div class="opchips">${myOps.map(o => `<button class="chip ${o.id === localStorage.getItem("sg_op") ? "on" : ""}" data-op="${o.id}">${esc(o.name)}<span>${o.seq}${o.seq === myOps[0].seq ? " · first" : ""}</span></button>`).join("")}</div>` : `<div class="msg warn">Tap the line you are sewing on today.</div>`}`}
       <button class="pri big" id="scan">Scan bundle · done</button>
       <div class="grid2"><button id="photo">Photo</button><button id="typed">Type bundle no.</button></div>
       <div id="typebox" class="hide row" style="flex-wrap:nowrap"><input id="tcode" placeholder="Bundle no. e.g. 308" inputmode="numeric"><button class="pri" id="tgo">OK</button></div>
@@ -365,10 +371,13 @@ async function tailorView(){
     </div>
     <a href="#" data-w="history" class="banner" style="background:#fff;color:var(--ink);text-decoration:none"><div><div style="font-weight:600">My work history</div><div class="mut">every style, operation &amp; pay</div></div><b>Open ›</b></a>`, "tailor");
   const m = document.getElementById("m");
-  document.querySelectorAll("[data-op]").forEach(b => b.onclick = () => { localStorage.setItem("sg_op", b.dataset.op); document.querySelectorAll("[data-op]").forEach(x => x.classList.toggle("on", x === b)); });
+  document.querySelectorAll("[data-ln]").forEach(b => b.onclick = () => { localStorage.setItem("sg_line", b.dataset.ln); localStorage.removeItem("sg_op"); localStorage.setItem("sg_pick", "1"); tailorView(); });
+  document.querySelectorAll("[data-op]").forEach(b => b.onclick = () => { localStorage.setItem("sg_op", b.dataset.op); localStorage.removeItem("sg_pick"); tailorView(); });
+  const chg = document.getElementById("chg"); if (chg) chg.onclick = () => { localStorage.setItem("sg_pick", "1"); tailorView(); };
   document.getElementById("hide").onclick = () => { localStorage.setItem("sg_hide", hidden ? "0" : "1"); tailorView(); };
   const submit = async (code, how) => {
-    const op = localStorage.getItem("sg_op") || opId;
+    const op = localStorage.getItem("sg_op");
+    if (!myLine) return msg(m, "Tap your line first.", "err");
     if (!op) return msg(m, "Tap your operation first.", "err");
     if (!navigator.onLine){ const qq = getQ(); qq.push({ code, op, how }); setQ(qq); return tailorView(); }
     const done = async data => { await tailorView();
@@ -520,8 +529,23 @@ async function paneScanIn(){
   // no line box: a bundle takes the operations' line, so tailors can mark it
   const line = OPS.length ? Math.min(...OPS.map(o => o.line)) : 1;
   const sizeList = [...new Set(["S", "M", "L", "XL", "XXL", ...(sizes || []).map(z => z.size)])];
-  pane(`<div id="chk"></div><div class="card">
-      <h2>Scan bundles in</h2>
+  const [{ data: inputs }, { data: iprog }] = await Promise.all([db.from("line_inputs").select("id,style_id,line,qty,note,created_at,styles(style_no,colour)").eq("closed", false).order("line"), db.rpc("input_progress")]);
+  const IP = {}; (iprog || []).forEach(r => IP[r.input_id] = r);
+  const lineNos = [...new Set(OPS.map(o => o.line))].sort((a, b) => a - b);
+  const firstOp = l => OPS.filter(o => o.line === l).sort((a, b) => a.seq - b.seq)[0];
+  pane(`<div id="chk"></div>
+    <div class="card"><h2>Running style on each line</h2>
+      <div class="mut">Set the style once. The first-operation tailor just scans each bundle and types bundle no. and pieces — the style comes by itself.</div>
+      ${lineNos.map(l => { const i = (inputs || []).find(x => x.line === l), P = i ? (IP[i.id] || {}) : {};
+        return `<div class="item"><div><b>Line ${l}</b> <span class="mut">starts at ${esc(firstOp(l)?.name || "")}</span><div>${i ? `<b>${esc(i.styles?.style_no)}</b> ${esc(i.styles?.colour || "")}` : '<span class="mut">no style set</span>'}</div>
+          ${i ? `<div class="mut">${P.bundles || 0} bundles · ${n0(P.pcs || 0)} pcs in${i.qty ? " of " + n0(i.qty) : ""} · since ${dmy(i.created_at)}</div>` : ""}</div>${i ? `<button class="sm" data-ic="${i.id}">Stop</button>` : ""}</div>`; }).join("")}
+      <label>Style<input id="iq" list="sl" placeholder="Type or pick style no."></label>
+      <div class="grid2"><label>Line<select id="il">${lineNos.map(l => `<option value="${l}">Line ${l}</option>`).join("")}</select></label>
+        <label>Total pieces (optional)<input id="iqt" inputmode="numeric" placeholder="e.g. 2000"></label></div>
+      <button class="pri big" id="igo">Set running style</button><div id="im" class="hide"></div>
+    </div>
+    <div class="card">
+      <h2>Or scan each bundle yourself</h2>
       <div class="grid2">
         <label>Style no.<input id="sq" list="sl" value="${esc(String(last.styleLabel || "").split("·")[0].trim())}"><datalist id="sl">${(styles||[]).map(s => `<option value="${esc(s.style_no)}">`).join("")}</datalist></label>
         <label>Colour<input id="col"></label>
@@ -540,6 +564,15 @@ async function paneScanIn(){
     <div class="card"><h2>Total scanned by style</h2><div id="totals"></div></div>
     <div class="card"><h2>Saved today</h2><div id="saved"></div></div>`);
   const $ = id => document.getElementById(id), m = $("m");
+  $("igo").onclick = async () => {
+    const im = $("im"), k = styleKey($("iq").value.split("·")[0]);
+    const st = (styles || []).find(x => styleKey(x.style_no) === k); if (!st) return msg(im, "Style not found. Add it first in Styles.", "err");
+    const qv = $("iqt").value.trim(), qty = qv ? parseInt(qv, 10) : null; if (qv && !(qty > 0)) return msg(im, "Pieces must be a number", "err");
+    const { error } = await db.from("line_inputs").insert({ style_id: st.id, line: parseInt($("il").value, 10), qty, created_by: ME.id });
+    if (error) return msg(im, errText(error), "err"); paneScanIn();
+  };
+  document.querySelectorAll("[data-ic]").forEach(x => x.onclick = async () => { if (!confirm("Stop this style on the line?")) return;
+    const { error } = await db.from("line_inputs").update({ closed: true }).eq("id", x.dataset.ic); if (error) alert(errText(error)); else paneScanIn(); });
   const paint = (id, c) => $(id).style.background = c;
   const findStyle = () => { const k = styleKey($("sq").value); return (styles || []).find(s => styleKey(s.style_no) === k); };
   const showColour = () => { const st = findStyle(); $("col").value = (st && st.colour) || ""; };
@@ -1351,12 +1384,16 @@ async function pickBundle(box, code, opId, onPick){
 
 /* ---------- new bundle at the first operation (supervisor missed it) ---------- */
 async function intakeForm(box, code, opId, how, staffId, done){
-  const [{ data: styles }, { data: sizes }] = await Promise.all([db.from("styles").select("id,style_no,colour").order("style_no"), db.from("style_sizes").select("style_id,size")]);
+  const op = OPS.find(o => o.id === opId) || {};
+  const [{ data: styles }, { data: sizes }, { data: inputs }] = await Promise.all([db.from("styles").select("id,style_no,colour").order("style_no"), db.from("style_sizes").select("style_id,size"),
+    db.from("line_inputs").select("id,style_id").eq("closed", false).eq("line", op.line).order("created_at", { ascending: false }).limit(1)]);
   const last = JSON.parse(localStorage.getItem("sg_tin") || "{}");
+  const running = (inputs || [])[0] || null, inputId = running ? running.id : null;
   const barcodeLess = !code || how === "typed";
   box.innerHTML = `<div class="card" style="background:#EFF6FF;padding:12px">
-    <b>New bundle — not scanned in by supervisor</b><div class="mut">${barcodeLess ? "Bundle no. " + esc(code || "") : "Barcode " + esc(code)} · fill once, it goes to the supervisor to check</div>
-    <label>Style<select id="tis">${(styles || []).map(s => `<option value="${s.id}" ${s.id === last.style ? "selected" : ""}>${esc(s.style_no)} ${esc(s.colour || "")}</option>`).join("")}</select></label>
+    <b>New bundle</b><div class="mut">${barcodeLess ? "Bundle no. " + esc(code || "") : "Barcode " + esc(code)} · type bundle no. and pieces${running ? "" : " · it goes to the supervisor to check"}</div>
+    ${running ? `<select id="tis" class="hide"><option value="${running.style_id}" selected></option></select>`
+      : `<label>Style<select id="tis">${(styles || []).map(s => `<option value="${s.id}" ${s.id === last.style ? "selected" : ""}>${esc(s.style_no)} ${esc(s.colour || "")}</option>`).join("")}</select></label>`}
     <div id="tisz" class="row" style="justify-content:flex-start;gap:6px"></div>
     <div class="grid2"><label>Pieces<input id="tiq" inputmode="numeric" value="${esc(last.qty || "")}"></label><label>Bundle no.<input id="tib" value="${esc(barcodeLess ? code || "" : "")}"></label></div>
     <button class="pri big" id="tigo">Save bundle · mark done</button><div id="tim" class="hide"></div></div>`;
@@ -1369,7 +1406,7 @@ async function intakeForm(box, code, opId, how, staffId, done){
   document.getElementById("tigo").onclick = async () => {
     const m = document.getElementById("tim"), qty = parseInt(document.getElementById("tiq").value, 10), bno = document.getElementById("tib").value.trim(), sid = document.getElementById("tis").value;
     if (!sid) return msg(m, "Pick the style", "err"); if (!size) return msg(m, "Tap the size", "err"); if (!(qty > 0)) return msg(m, "Type the pieces", "err");
-    const { data, error } = await db.rpc("tailor_intake", { p_barcode: barcodeLess ? null : code, p_style: sid, p_size: size, p_qty: qty, p_bundle_no: bno || null, p_operation: opId, p_how: how, p_staff: staffId || null });
+    const { data, error } = await db.rpc("tailor_intake", { p_barcode: barcodeLess ? null : code, p_style: sid, p_size: size, p_qty: qty, p_bundle_no: bno || null, p_operation: opId, p_how: how, p_staff: staffId || null, p_input: inputId });
     if (error) return msg(m, errText(error), "err");
     localStorage.setItem("sg_tin", JSON.stringify({ style: sid, size, qty }));
     box.innerHTML = ""; done(data);
