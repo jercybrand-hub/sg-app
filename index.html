@@ -284,7 +284,7 @@ window.addEventListener("online", flushQueue);
 
 /* ---------- tailor ---------- */
 /* ---------- helper (view only, shifts come in a later version) ---------- */
-const APPV = "4.1 · 23 Dec";
+const APPV = "4.3 · 23 Dec";
 let WTAB = "home";
 function workerShell(inner, role){
   const tabs = [["home", role === "tailor" ? "Today" : "My shifts", "M3 12l9-8 9 8v8a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"], ["pay", "Weekly pay", "M2 7h20v12H2zM2 11h20"], ["history", "History", "M12 6v6l4 2M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20z"], ["profile", "Profile", "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zm-8 9a8 8 0 0 1 16 0"]];
@@ -528,7 +528,7 @@ async function paneScanIn(){
       <label>Bundle no.<input id="bn" placeholder="from sticker, e.g. 308"></label>
       <label>Barcode<input id="bc" inputmode="numeric" placeholder="fills when you scan / photo"></label>
       <button class="pri big" id="photo">Photo of sticker · reads all</button>
-      <div class="grid2"><button id="scan">Scan barcode · same as last</button><button id="manual">No barcode · save typed</button></div>
+      <div class="grid2"><button id="scan">Scan barcode · save</button><button id="manual">No barcode · save typed</button></div>
       <button id="savebc" class="hide">Save this bundle</button>
       <div id="m" class="hide"></div>
       <div class="mut">Style, size, pieces and line stay filled for the next bundle. Change only what is different.</div>
@@ -560,7 +560,7 @@ async function paneScanIn(){
       const f = inp.files[0]; if (!f) return;
       msg(m, "Reading the sticker… (first time takes a little longer)", "warn");
       let code = null;
-      try { const q = new Html5Qrcode("reader", { experimentalFeatures: { useBarCodeDetectorIfSupported: true }, verbose: false }); code = (await q.scanFile(f, false)).trim(); q.clear(); } catch (e) {}
+      code = await readBarcodeFile(f);
       let info = {};
       try { info = parseSticker(await ocrText(f), styles || []); } catch (e) {}
       code = code || info.barcode;
@@ -571,8 +571,12 @@ async function paneScanIn(){
       if (info.line) document.getElementById("ln").value = info.line;
       if (info.bundle) document.getElementById("bn").value = info.bundle;
       const got = [code ? "barcode" : null, info.style ? "style" : (info.styleText ? "style " + info.styleText + " (not in Styles)" : null), info.size ? "size" : null, info.qty ? "pieces" : null, info.bundle ? "bundle no." : null, info.line ? "line" : null].filter(Boolean);
+      ["bc","sq","sz","qt","ln","bn"].forEach(id => document.getElementById(id).style.background = "");
+      const mark = (id, ok) => { if (ok) document.getElementById(id).style.background = "#FEF9C3"; };
+      mark("bc", code); mark("sq", info.style); mark("sz", info.size); mark("qt", info.qty); mark("ln", info.line); mark("bn", info.bundle);
+      if (!info.size) document.getElementById("sz").value = "";
       document.getElementById("savebc").classList.toggle("hide", !code);
-      msg(m, got.length ? "Read: " + got.join(", ") + ". Check the boxes, then tap Save this bundle." : "Could not read the sticker. Take it closer, straight and in good light.", got.length ? "ok" : "err");
+      msg(m, got.length ? "Read: " + got.join(", ") + ". Yellow boxes were read from the photo — check them" + (info.size ? "" : ", type the size") + ", then tap Save this bundle." : "Could not read the sticker. Take it closer, straight and in good light.", got.length ? "ok" : "err");
     };
     inp.click();
   };
@@ -1340,7 +1344,7 @@ function photoFlow(onCode, m){
   const inp = document.getElementById("photoin"); inp.value = "";
   inp.onchange = async () => {
     const f = inp.files[0]; if (!f) return;
-    try { const q = new Html5Qrcode("reader", { experimentalFeatures: { useBarCodeDetectorIfSupported: true }, verbose: false }); const t = await q.scanFile(f, false); q.clear(); return onCode(t.trim(), "photo"); } catch (e) {}
+    { const t = await readBarcodeFile(f); if (t) return onCode(t, "photo"); }
     msg(m, "Barcode not clear. Reading the numbers on the sticker…", "warn");
     try { const d = await ocrDigits(f); if (d && confirm("Number on sticker: " + d + "\nIs this right?")) return onCode(d, "photo"); } catch (e) {}
     msg(m, "Could not read it. Take the photo closer and straight, or type the bundle no.", "err");
@@ -1496,21 +1500,50 @@ async function paneSupHome(){
 async function ocrText(file){
   if (!TESS) TESS = new Promise((ok, no) => { const sc = document.createElement("script"); sc.src = "https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"; sc.onload = ok; sc.onerror = no; document.head.appendChild(sc); });
   await TESS;
-  const { data } = await Tesseract.recognize(file, "eng");
+  // clean the photo: grey, bigger, stronger contrast (reads small print much better)
+  const img = new Image(); img.src = URL.createObjectURL(file); await img.decode();
+  const k = Math.min(2, 2400 / Math.max(img.width, img.height)) || 1;
+  const c = document.createElement("canvas"); c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+  const g = c.getContext("2d"); g.drawImage(img, 0, 0, c.width, c.height);
+  const d = g.getImageData(0, 0, c.width, c.height), px = d.data, hist = new Array(256).fill(0);
+  for (let i = 0; i < px.length; i += 4) { const v = (px[i] * 0.299 + px[i + 1] * 0.587 + px[i + 2] * 0.114) | 0; px[i] = v; hist[v]++; }
+  const n = px.length / 4; let lo = 0, hi = 255, acc = 0; while (acc < n * 0.02 && lo < 255) acc += hist[lo++]; acc = 0; while (acc < n * 0.02 && hi > 0) acc += hist[hi--];
+  const sc2 = 255 / Math.max(1, hi - lo);
+  for (let i = 0; i < px.length; i += 4) { const v = Math.max(0, Math.min(255, (px[i] - lo) * sc2)); px[i] = px[i + 1] = px[i + 2] = v; }
+  g.putImageData(d, 0, 0);
+  const w = await Tesseract.createWorker("eng"); await w.setParameters({ tessedit_pageseg_mode: "6" });
+  const { data } = await w.recognize(c); await w.terminate();
   return (data.text || "").toUpperCase();
 }
+function editDist(a, b){ const m = a.length, n = b.length, d = [...Array(n + 1).keys()];
+  for (let i = 1; i <= m; i++) { let prev = d[0]; d[0] = i; for (let j = 1; j <= n; j++) { const t = d[j]; d[j] = Math.min(d[j] + 1, d[j - 1] + 1, prev + (a[i - 1] === b[j - 1] ? 0 : 1)); prev = t; } } return d[n]; }
 function parseSticker(t, styles){
-  const out = {}, flat = t.replace(/[|]/g, "/");
-  const bc = flat.replace(/[OQ]/g, "0").match(/\b\d{12,16}\b/); if (bc) out.barcode = bc[0];
-  const keyAll = styleKey(flat);
-  const st = styles.filter(s => s.style_key || s.style_no).map(s => ({ s, k: styleKey(s.style_no) })).filter(x => x.k.length >= 4 && keyAll.includes(x.k)).sort((a, b) => b.k.length - a.k.length)[0];
+  const out = {}, T = t.toUpperCase().replace(/[|]/g, " "), lines = T.split(/\n/).map(x => x.trim()).filter(Boolean);
+  const digits = T.replace(/[OQ]/g, "0").match(/\b\d{14}\b/); if (digits) out.barcode = digits[0];
+  const keyAll = styleKey(T);
+  const sl = lines.find(l => /STYLE/.test(l)) || "";
+  const m0 = sl.match(/([A-Z]{2,6}\d{3,6}[-–]\d{2,5})/); if (m0) out.styleText = m0[1];
+  let st = styles.map(s => ({ s, k: styleKey(s.style_no) })).filter(x => x.k.length >= 4 && keyAll.includes(x.k)).sort((a, b) => b.k.length - a.k.length)[0];
+  if (!st && out.styleText) { const ck = styleKey(out.styleText);
+    st = styles.map(s => ({ s, k: styleKey(s.style_no) })).filter(x => x.k.length >= 8).map(x => ({ ...x, e: editDist(ck, x.k) })).filter(x => x.e <= 2).sort((a, b) => a.e - b.e)[0]; if (st) out.fuzzy = true; }
   if (st) out.style = st.s;
-  else { const m = flat.match(/\b([A-Z]{2,6}\d{3,6}[-–]?\d{0,5})\b/); if (m) out.styleText = m[1]; }
-  const sz = flat.match(/\/\s*(XXXL|XXL|XL|XS|S|M|L|[2-6]XL|\d{2})\s*\/\s*(\d{1,5})/);
-  if (sz) { out.size = sz[1]; out.bundle = sz[2]; }
-  const q = flat.match(/Q\s*T\s*Y\s*[:.\-]?\s*(\d{1,4})/); if (q) out.qty = q[1];
-  const l = flat.match(/LINE\s*[:.\-]?\s*(\d{1,2})/); if (l) out.line = l[1];
+  const di = lines.findIndex(l => /DESCRIPTION/.test(l));
+  const cands = di >= 0 ? lines.slice(di, di + 3) : lines;
+  for (const l of cands) {
+    const m = l.match(/(?:\/|\bJ|^)\s*(XXXL|XXL|XL|XS|S|M|L|[2-6]XL|\d{2})\s*\/\s*(\d{2,5})\s*$/);
+    if (m) { out.size = m[1]; out.bundle = m[2]; break; }
+    const m2 = l.match(/[\/\]]\s*(\d{2,5})\s*$/); if (m2) { out.bundle = m2[1]; break; }
+  }
+  const ql = lines.find(l => /^\W*Q\s*T\s*Y\b/.test(l)); if (ql) { const ns = ql.replace(/^\W*Q\s*T\s*Y/, "").match(/\d{1,4}/g); if (ns) out.qty = ns.sort((a, b) => b.length - a.length || b - a)[0]; }
+  const ll = lines.find(l => /^\W*LINE\b/.test(l)); if (ll) { const m = ll.match(/LINE\W+LINE\s*(\d{1,2})|LINE\D*(\d{1,2})/); if (m) out.line = m[1] || m[2]; }
   return out;
+}
+
+async function readBarcodeFile(f){
+  const timeout = new Promise(r => setTimeout(() => r(null), 8000));
+  const work = (async () => { try { const q = new Html5Qrcode("reader", { experimentalFeatures: { useBarCodeDetectorIfSupported: true }, verbose: false });
+    const t = await q.scanFile(f, false); try { q.clear(); } catch (e) {} return (t || "").trim() || null; } catch (e) { return null; } })();
+  return Promise.race([work, timeout]);
 }
 
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
