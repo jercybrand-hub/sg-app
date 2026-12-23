@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0F172A">
 <title>Saravana Garments</title>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
 <style>
@@ -43,6 +43,40 @@ button:disabled{opacity:.45}
 .pill{display:inline-block;padding:3px 9px;border-radius:999px;font-size:12px;font-weight:600;background:var(--bg)}
 table{width:100%;border-collapse:collapse;font-size:14px}td,th{padding:8px 6px;border-bottom:1px solid var(--line);text-align:left}
 @media print{body{background:#fff}.wrap{padding:0;max-width:none}.noprint,.tabs,.row>button,h1+.mut~button,#crash{display:none!important}.wrap>*:not(#pane){display:none!important}#pane>*:not(.printarea){display:none!important}.printarea{padding:0}}
+
+.display{font-family:'Space Grotesk',Inter,sans-serif;font-weight:700}
+h1.display{font-size:30px;margin:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.topbar{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.round{width:48px;height:48px;border-radius:24px;border:1px solid var(--line);background:#fff;display:flex;align-items:center;justify-content:center;padding:0;flex-shrink:0}
+.logo{width:40px;height:40px;border-radius:10px;object-fit:contain;background:#fff}
+#drawerbg{position:fixed;inset:0;background:rgba(15,23,42,.45);z-index:30}
+#drawer{position:fixed;top:0;left:0;bottom:0;width:270px;z-index:31;overflow-y:auto;background:#0F172A;color:#CBD5E1;padding:24px 16px 40px;display:flex;flex-direction:column;gap:4px;box-shadow:8px 0 24px rgba(15,23,42,.25)}
+#drawer a{padding:11px 12px;border-radius:9px;color:#CBD5E1;font-size:14px;text-decoration:none}
+#drawer a.on{background:#1E293B;color:#fff;font-weight:600}
+.brand{display:flex;align-items:center;gap:10px;padding:0 8px 20px}
+.logobox{width:44px;height:44px;border-radius:10px;background:#1E293B;color:#94A3B8;font-size:10px;display:flex;align-items:center;justify-content:center;flex-shrink:0;overflow:hidden}
+.logobox img{width:100%;height:100%;object-fit:contain}
+nav.bottom{position:fixed;left:0;right:0;bottom:0;z-index:20;background:#fff;border-top:1px solid var(--line);display:grid;grid-template-columns:repeat(4,minmax(0,1fr));padding-bottom:env(safe-area-inset-bottom)}
+nav.bottom a{display:flex;flex-direction:column;align-items:center;gap:4px;padding:10px 0;text-decoration:none;color:#64748B;font-size:12px;font-weight:500}
+nav.bottom a.on{color:#0F172A;font-weight:700}
+.search{flex-direction:row;align-items:center;gap:12px;height:56px;padding:0 18px;border-radius:16px;background:#fff;border:1px solid var(--line)}
+.search input{border:none;height:auto;padding:0;outline:none;background:transparent;font-weight:400}
+.pillbtn{height:40px;border-radius:20px;padding:0 14px}
+.bigbox{border-radius:24px;padding:20px;color:#fff;display:flex;flex-direction:column;justify-content:space-between;gap:12px;min-height:200px}
+.bigbox .amt{font-size:32px;margin:6px 0}.bigbox .sub{font-size:13px;margin-top:2px}
+.cap{font-size:12px;letter-spacing:.12em;font-weight:600;text-transform:uppercase;color:var(--mut)}
+.whitebtn{align-self:flex-start;height:40px;padding:0 14px;border-radius:14px;background:#fff;color:#0F172A;font-size:14px;font-weight:600;text-decoration:none;display:flex;align-items:center}
+.banner{border-radius:20px;padding:14px 18px;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.sec{background:#fff;border-radius:22px;padding:18px;display:flex;flex-direction:column;gap:10px}
+.mini{background:#F8FAFC;border-radius:14px;padding:12px;display:flex;flex-direction:column;gap:4px;text-decoration:none;color:var(--ink)}
+.linegrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px}
+.linecard{border:1px solid var(--line);border-radius:14px;padding:14px;display:flex;flex-direction:column;gap:8px}
+.bar{height:8px;background:#E2E8F0;border-radius:4px;overflow:hidden}.bar>div{height:8px;background:var(--blue);border-radius:4px}
+.bars{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:8px;align-items:end;height:170px;border-bottom:1px solid var(--line);padding-bottom:4px}
+.bars>div{display:flex;flex-direction:column;align-items:center;gap:6px}.bars>div>div{width:100%;border-radius:6px 6px 0 0}
+.tile{background:#F8FAFC;border-radius:12px;padding:10px 12px;display:flex;flex-direction:column;gap:2px}.tile b{font-size:18px}
+.callbtn{height:40px;padding:0 14px;border-radius:12px;background:#EFF6FF;color:#1E40AF;font-size:13px;font-weight:600;text-decoration:none;display:flex;align-items:center}
+@media (max-width:520px){.bigbox{padding:16px;min-height:0}.bigbox .amt{font-size:24px}.grid2.two{grid-template-columns:1fr}.grid3 .mini .display{font-size:18px!important}}
 </style>
 </head>
 <body>
@@ -158,6 +192,7 @@ async function boot(){
   const { data, error } = await db.rpc("me");
   if (error || !data || !data.id) { await db.auth.signOut(); return loginView(); }
   ME = data;
+  try { await settings(); } catch (e) {}
   const o = await db.from("operations").select("*").order("line").order("seq");
   OPS = o.data || [];
   flushQueue();
@@ -330,15 +365,45 @@ async function advanceBox(){
 
 /* ---------- supervisor + owner ---------- */
 function bossView(){
-  const tabs = ME.role === "owner" ? [["dash","Dashboard"]] : [];
-  tabs.push(["scanin","Scan bundles in"],["today","Today"],["shifts","Shifts"],["pay","Weekly pay"],["bill","Bill & DC"]);
-  if (ME.role === "owner") tabs.push(["staff","Staff"]);
-  tabs.push(["styles","Styles"],["rates","Rate groups"],["ops","Operations"]);
-  h(`${header(ME.role === "owner" ? "Owner" : "Supervisor")}
-    <div class="tabs">${tabs.map(([k,l]) => `<button class="${TAB === k ? "on" : ""}" data-t="${k}">${l}</button>`).join("")}</div>
-    <div id="pane"></div>`);
-  app.querySelectorAll("[data-t]").forEach(b => b.onclick = () => { TAB = b.dataset.t; bossView(); });
-  ({ dash: paneDash, scanin: paneScanIn, today: paneToday, shifts: paneShifts, pay: panePay, bill: paneBill, staff: paneStaff, styles: paneStyles, rates: paneRates, ops: paneOps }[TAB] || paneToday)();
+  const owner = ME.role === "owner";
+  const menu = [];
+  if (owner) menu.push(["dash","Dashboard"]);
+  menu.push(["scanin","Scan bundles in"],["today","Today's work"],["shifts","Shifts"],["pay","Weekly pay"],["bill","Company bill & DC"]);
+  menu.push(["tailors","Tailors"],["helpers","Helpers"],["supers","Supervisors"]);
+  if (owner) menu.push(["staff","Staff & access"]);
+  menu.push(["styles","Styles & orders"],["rates","Rate groups"],["ops","Operations"]);
+  const bottom = owner ? [["dash","Dashboard","M3 12l9-8 9 8v8a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"],["tailors","Tailors","M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zm-8 9a8 8 0 0 1 16 0"],["helpers","Helpers","M16 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM8 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zm-6 9a6 6 0 0 1 12 0m-1 0a6 6 0 0 1 9-5"],["supers","Supervisors","M12 2l3 6 6 .9-4.5 4.3 1 6.3L12 16.8 6.5 19.5l1-6.3L3 8.9 9 8z"]]
+                     : [["scanin","Scan in","M4 7V4h3M20 7V4h-3M4 17v3h3M20 17v3h-3M7 12h10"],["today","Today","M12 6v6l4 2M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20z"],["shifts","Shifts","M8 2v4M16 2v4M3 10h18M5 4h14a2 2 0 0 1 2 2v14H3V6a2 2 0 0 1 2-2z"],["pay","Pay","M2 7h20v12H2zM2 11h20"]];
+  const title = (menu.find(m => m[0] === TAB) || [0, owner ? "Dashboard" : "Supervisor"])[1];
+  const logo = SETTINGS && SETTINGS.logo;
+  h(`<div class="topbar"><div style="display:flex;align-items:center;gap:10px;min-width:0">${logo ? `<img src="${esc(logo)}" class="logo">` : ""}<h1 class="display">${esc(title)}</h1></div>
+      <button class="round" id="menubtn" aria-label="Open menu"><svg width="22" height="22" viewBox="0 0 24 24" fill="#0F172A"><circle cx="12" cy="5" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="12" cy="19" r="2"/></svg></button></div>
+    <div id="pane"></div>
+    <div id="drawerbg" class="hide"></div>
+    <aside id="drawer" class="hide"><div class="brand"><div class="logobox" id="logobox">${logo ? `<img src="${esc(logo)}">` : "Logo"}</div>
+      <div style="display:flex;flex-direction:column;min-width:0"><strong style="color:#fff;font-size:15px">Saravana Garments</strong><span style="font-size:12px;color:#94A3B8">${esc(ME.name)} · ${owner ? "Owner · full access" : "Supervisor"}</span>${owner ? `<a href="#" id="chlogo" style="font-size:11px;color:#93C5FD">Change logo</a>` : ""}</div></div>
+      ${menu.map(([k, l]) => `<a href="#" data-t="${k}" class="${TAB === k ? "on" : ""}">${l}</a>`).join("")}
+      <a href="#" id="lo" style="margin-top:12px;color:#FCA5A5">Log out</a></aside>
+    <nav class="bottom">${bottom.map(([k, l, d]) => `<a href="#" data-t="${k}" class="${TAB === k ? "on" : ""}"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="${d}"/></svg>${l}</a>`).join("")}</nav>
+    <input type="file" id="logoin" accept="image/*" class="hide">`);
+  const dr = document.getElementById("drawer"), bg = document.getElementById("drawerbg");
+  const toggle = () => { dr.classList.toggle("hide"); bg.classList.toggle("hide"); };
+  document.getElementById("menubtn").onclick = toggle; bg.onclick = toggle;
+  app.querySelectorAll("[data-t]").forEach(b => b.onclick = ev => { ev.preventDefault(); TAB = b.dataset.t; bossView(); window.scrollTo(0, 0); });
+  document.getElementById("lo").onclick = ev => { ev.preventDefault(); logout(); };
+  const cl = document.getElementById("chlogo");
+  if (cl) cl.onclick = ev => { ev.preventDefault(); document.getElementById("logoin").click(); };
+  document.getElementById("logoin").onchange = async e => {
+    const f = e.target.files[0]; if (!f) return;
+    const img = new Image(); img.src = URL.createObjectURL(f); await img.decode();
+    const c = document.createElement("canvas"), k = 160 / Math.max(img.width, img.height); c.width = img.width * k; c.height = img.height * k;
+    c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+    const url = c.toDataURL("image/png");
+    const { error } = await db.from("settings").upsert({ key: "logo", value: url }); if (error) return alert(errText(error));
+    SETTINGS.logo = url; bossView();
+  };
+  ({ dash: paneDash, scanin: paneScanIn, today: paneToday, shifts: paneShifts, pay: panePay, bill: paneBill, staff: paneStaff, styles: paneStyles, rates: paneRates, ops: paneOps,
+     tailors: () => panePeople("tailor"), helpers: () => panePeople("helper"), supers: () => panePeople("supervisor") }[TAB] || paneToday)();
 }
 const pane = html => document.getElementById("pane").innerHTML = html;
 
@@ -635,72 +700,147 @@ const billOf = outs => { const m = {}; outs.forEach(o => { const k = o.style_no 
 
 /* ---------- owner dashboard ---------- */
 async function paneDash(){
-  pane(weekBar(paneDash) + `<div class="card mut">Loading…</div>`);
+  pane(`<div class="card mut">Loading…</div>`);
   const [a, b] = wkRange();
   const D = await weekData(a, b);
-  const people = Object.values(D.P);
-  const earn = D.outs.reduce((s, o) => s + Number(o.pcs) * Number(o.company_rate || 0), 0);
-  const noRate = D.outs.filter(o => o.company_rate == null).reduce((s, o) => s + Number(o.pcs), 0);
-  const sal = people.reduce((s, x) => s + x.earned + x.bonus, 0);
   const cfg = await settings();
+  const people = Object.values(D.P);
+  const tIso = ymd(today());
   const mStart = new Date(a.getFullYear(), a.getMonth(), 1), mEnd = new Date(a.getFullYear(), a.getMonth() + 1, 0);
-  const [{ data: ce }, { data: mo }, { data: allCe }] = await Promise.all([
+  const [{ data: ce }, { data: mo }, { data: allCe }, { data: everOut }, { data: bundles }, { data: sizes }, { data: reqs }, { data: styles }] = await Promise.all([
     db.from("company_entries").select("kind,amount").eq("week_start", D.from),
     db.rpc("out_rows", { p_from: ymd(mStart), p_to: ymd(mEnd) }),
-    db.from("company_entries").select("kind,amount,week_start")]);
-  const got = (ce || []).filter(e => e.kind === "received").reduce((s, e) => s + Number(e.amount), 0);
-  const ccut = (ce || []).filter(e => CO_CUTS.includes(e.kind)).reduce((s, e) => s + Number(e.amount), 0);
-  const sumK = (k, f) => (allCe || []).filter(e => e.kind === k && (!f || f(e))).reduce((s, e) => s + Number(e.amount), 0);
-  const savBal = sumK("savings") - sumK("savings_paid");
-  const yr = a.getFullYear(), tdsYear = sumK("tds", e => e.week_start.startsWith(String(yr)));
-  const gstPaidM = sumK("gst_paid", e => e.week_start >= ymd(weekStart(mStart)) && e.week_start <= ymd(mEnd));
+    db.from("company_entries").select("kind,amount,week_start"),
+    db.rpc("out_rows", { p_from: "2020-01-01", p_to: ymd(b) }),
+    db.from("bundles").select("id,barcode,style_id,line,qty,created_at").order("created_at", { ascending: false }).limit(5000),
+    db.from("style_sizes").select("style_id,qty"),
+    db.from("advance_requests").select("id").eq("status", "pending"),
+    db.from("styles").select("id,style_no,colour")]);
+  const N = v => Number(v || 0);
+  const earn = D.outs.reduce((s, o) => s + N(o.pcs) * N(o.company_rate), 0);
+  const pcsOut = D.outs.reduce((s, o) => s + N(o.pcs), 0);
+  const noRate = D.outs.filter(o => o.company_rate == null).reduce((s, o) => s + N(o.pcs), 0);
+  const sumK = (k, f) => (allCe || []).filter(e => e.kind === k && (!f || f(e))).reduce((s, e) => s + N(e.amount), 0);
+  const got = (ce || []).filter(e => e.kind === "received").reduce((s, e) => s + N(e.amount), 0);
+  const ccut = (ce || []).filter(e => CO_CUTS.includes(e.kind)).reduce((s, e) => s + N(e.amount), 0);
   const netGot = got - ccut;
+  const tailorPay = people.reduce((s, x) => s + x.piece, 0), shiftPay = people.reduce((s, x) => s + x.shiftPay, 0), bonus = people.reduce((s, x) => s + x.bonus, 0);
+  const sal = tailorPay + shiftPay + bonus;
+  const toPay = people.reduce((s, x) => s + Math.max(x.balance, 0), 0);
   const bal = netGot - sal;
-  const billedAll = await (async () => { const { data } = await db.rpc("out_rows", { p_from: "2020-01-01", p_to: ymd(b) }); return (data || []).reduce((s, o) => s + Number(o.pcs) * Number(o.company_rate || 0), 0); })();
-  const recAll = (allCe || []).filter(e => e.kind === "received" && e.week_start <= D.from).reduce((s, e) => s + Number(e.amount), 0);
+  const billedAll = (everOut || []).reduce((s, o) => s + N(o.pcs) * N(o.company_rate), 0);
+  const recAll = sumK("received", e => e.week_start <= D.from);
   const pendingCo = Math.max(billedAll - recAll, 0);
-  const gstMonth = (mo || []).reduce((s, o) => s + Number(o.pcs) * Number(o.company_rate || 0), 0) * cfg.gst / 100;
-  const ms = ymd(mStart), me2 = ymd(mEnd);
-  const gstGot = (allCe || []).filter(e => e.kind === "gst_received" && e.week_start >= ymd(weekStart(mStart)) && e.week_start <= me2).reduce((s, e) => s + Number(e.amount), 0);
+  const gstMonth = (mo || []).reduce((s, o) => s + N(o.pcs) * N(o.company_rate), 0) * cfg.gst / 100;
+  const gstGot = sumK("gst_received", e => e.week_start >= ymd(weekStart(mStart)) && e.week_start <= ymd(mEnd));
+  const gstPaid = sumK("gst_paid", e => e.week_start >= ymd(weekStart(mStart)) && e.week_start <= ymd(mEnd));
+  const savBal = sumK("savings") - sumK("savings_paid");
+  const tdsYear = sumK("tds", e => e.week_start.startsWith(String(a.getFullYear())));
+  // days
   const days = [...Array(7)].map((_, i) => ymd(addDays(a, i)));
-  const dayRow = d => {
-    const o = D.outs.filter(x => x.day === d), pcs = o.reduce((s, x) => s + Number(x.pcs), 0), e = o.reduce((s, x) => s + Number(x.pcs) * Number(x.company_rate || 0), 0);
+  const dayVals = days.map(d => {
+    const o = D.outs.filter(x => x.day === d);
+    const e = o.reduce((s, x) => s + N(x.pcs) * N(x.company_rate), 0), pcs = o.reduce((s, x) => s + N(x.pcs), 0);
     const w = D.work.filter(r => ymd(r.done_at) === d).reduce((s, r) => s + payOf(r), 0);
-    const sp = D.shifts.filter(r => r.day === d && r.confirmed).reduce((s, r) => s + Number(r.shifts) * Number(D.P[r.staff_id]?.s.shift_rate || 0), 0);
-    const pm = e - w - sp;
-    return `<tr><td>${dmy(d)}</td><td>${pcs}</td><td>${rs(e)}</td><td>${rs(w + sp)}</td><td style="color:${pm >= 0 ? "#166534" : "#B91C1C"};font-weight:700">${pm >= 0 ? "+" : "−"}${rs(Math.abs(pm))}</td></tr>`;
+    const sp = D.shifts.filter(r => r.day === d && r.confirmed).reduce((s, r) => s + N(r.shifts) * N(D.P[r.staff_id]?.s.shift_rate), 0);
+    return { d, e, pcs, s: w + sp, future: d > tIso };
+  });
+  const pm = v => `<span style="color:${v >= 0 ? "#166534" : "#B91C1C"};font-weight:700">${v >= 0 ? "+" : "−"}${rs(Math.abs(v))}</span>`;
+  const maxPcs = Math.max(1, ...dayVals.map(x => x.pcs));
+  // lines
+  const finished = new Set((everOut || []).map(o => o.barcode));
+  const lineNos = [...new Set(OPS.map(o => o.line))].sort((x, y) => x - y);
+  const SN = {}; (styles || []).forEach(s => SN[s.id] = s);
+  const orderOf = sid => (sizes || []).filter(z => z.style_id === sid).reduce((s, z) => s + N(z.qty), 0);
+  const doneOf = sid => (everOut || []).filter(o => SN[sid] && o.style_no === SN[sid].style_no && (o.colour || "") === (SN[sid].colour || "")).reduce((s, o) => s + N(o.pcs), 0);
+  const lineCard = l => {
+    const lb = (bundles || []).filter(x => x.line === l);
+    const cur = lb[0] && SN[lb[0].style_id];
+    const wk = D.outs.filter(o => o.line === l).reduce((s, o) => s + N(o.pcs), 0);
+    const open = lb.filter(x => !finished.has(x.barcode)).length;
+    let prog = `<span class="mut">No bundles yet</span>`;
+    if (cur) { const ord = orderOf(cur.id), dn = doneOf(cur.id), pct = ord ? Math.min(100, Math.round(dn / ord * 100)) : 0;
+      prog = `<span class="cap">Running now</span><strong>${esc(cur.style_no)}${cur.colour ? " · " + esc(cur.colour) : ""}</strong>
+        <div class="bar"><div style="width:${pct}%"></div></div><span class="mut">${ord ? pct + "% · " + n0(Math.max(ord - dn, 0)) + " pcs left" : "Add sizes in Styles to see progress"}</span>`; }
+    return `<div class="linecard"><div class="row"><strong style="font-size:15px">Line ${l}</strong><span class="mut">${OPS.filter(o => o.line === l).length} operations</span></div>${prog}
+      <div class="row" style="border-top:1px solid var(--line);padding-top:8px;font-size:13px"><span class="mut">Out this week</span><b>${n0(wk)} pcs</b></div>
+      <div class="row" style="font-size:13px"><span class="mut">Bundles in line</span><b>${open}</b></div></div>`;
   };
-  const lines = {}; D.outs.forEach(o => lines[o.line] = (lines[o.line] || 0) + Number(o.pcs));
+  // today
+  const tailors = people.filter(x => x.s.role === "tailor" && x.s.active), helpers = people.filter(x => x.s.role === "helper" && x.s.active);
+  const inT = new Set(D.work.filter(r => ymd(r.done_at) === tIso).map(r => r.staff_id));
+  const inH = new Set(D.shifts.filter(r => r.day === tIso && D.P[r.staff_id]?.s.role === "helper").map(r => r.staff_id));
+  const todayV = dayVals.find(x => x.d === tIso) || { e: 0, s: 0, pcs: 0 };
+  const openAll = (bundles || []).filter(x => !finished.has(x.barcode)).length;
   const unconf = D.shifts.filter(r => !r.confirmed);
-  const { data: reqs } = await db.from("advance_requests").select("id").eq("status", "pending");
-  pane(weekBar(paneDash) + `
-    <div class="card" style="padding:10px 12px"><input id="q" placeholder="Search a name…" autocomplete="off"><div id="qres"></div></div>
-    <div class="grid2">
-      <div class="card dark"><span style="color:#CBD5E1;font-size:13px">Earnings (received)</span><div class="num">${rs(netGot)}</div><span style="color:#CBD5E1;font-size:12px">billed ${rs(earn)} · ${D.outs.reduce((s, o) => s + Number(o.pcs), 0)} pcs out${ccut ? " · company cuts " + rs(ccut) : ""}${noRate ? " · " + noRate + " pcs have no company rate" : ""}</span></div>
-      <div class="card"><span class="mut">Salaries</span><div class="num">${rs(sal)}</div><span class="mut" style="font-size:12px">tailors ${rs(people.reduce((s, x) => s + x.piece, 0))} · shifts ${rs(people.reduce((s, x) => s + x.shiftPay, 0))}${people.reduce((s, x) => s + x.bonus, 0) ? " · bonus " + rs(people.reduce((s, x) => s + x.bonus, 0)) : ""}</span></div>
+  const roleSum = r => people.filter(x => x.s.role === r);
+  const staffCard = (r, label, tab) => { const L = roleSum(r); return `<a href="#" data-t="${tab}" class="mini"><span class="mut" style="font-size:14px">${label} · ${L.filter(x => x.s.active).length}</span><span class="display" style="font-size:24px">${rs(L.reduce((s, x) => s + x.earned + x.bonus, 0))}</span><span style="font-size:13px;color:var(--blue);font-weight:600">details ›</span></a>`; };
+  const W = WEEKOFF.v === 0 ? "This week" : WEEKOFF.v === -1 ? "Last week" : Math.abs(WEEKOFF.v) + " weeks ago";
+  pane(`
+    <label class="search"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#64748B" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg><input id="q" placeholder="Search tailor, helper, supervisor…" autocomplete="off"></label>
+    <div id="qres"></div>
+    ${unconf.length || (reqs || []).length ? `<div class="card" style="background:#FEF3C7;border-radius:20px"><h2>Needs your OK</h2>
+      ${unconf.map(r => `<div class="item"><div>${esc(D.P[r.staff_id]?.s.name)} · ${dmy(r.day)} · ${N(r.shifts)} shift</div><button class="sm pri" data-cf="${r.id}">Confirm</button></div>`).join("")}
+      ${(reqs || []).length ? `<div class="item"><div>${reqs.length} advance request(s)</div><button class="sm" data-t="pay">Open</button></div>` : ""}</div>` : ""}
+    <div class="row"><div><h2 style="font-size:22px">Overview</h2><span class="mut" style="font-size:14px">Week Thu ${dmy(a)} – Wed ${dmy(b)}</span></div>
+      <div style="display:flex;gap:6px"><button class="pillbtn" id="wkp">‹</button><button class="pillbtn" style="cursor:default">${W}</button><button class="pillbtn" id="wkn" ${WEEKOFF.v >= 0 ? "disabled" : ""}>›</button></div></div>
+    <div class="grid2 ov">
+      <div class="bigbox" style="background:#0F172A"><div><span class="cap" style="color:#CBD5E1">EARNINGS</span><div class="display amt">${rs(netGot)}</div>
+        <div class="sub" style="color:#CBD5E1">Received this week${ccut ? " after cuts " + rs(ccut) : ""}</div><div class="sub" style="color:#CBD5E1">Billed ${rs(earn)} · ${n0(pcsOut)} pcs${noRate ? " · " + noRate + " pcs no rate" : ""}</div></div>
+        <a href="#" data-t="bill" class="whitebtn">Bill &amp; payments ›</a></div>
+      <div class="bigbox" style="background:#7C2D12"><div><span class="cap" style="color:#FED7AA">SALARIES</span><div class="display amt">${rs(sal)}</div>
+        <div class="sub" style="color:#FED7AA">Today ${rs(todayV.s)}</div><div class="sub" style="color:#FED7AA">To pay Wed ${rs(toPay)}</div></div>
+        <a href="#" data-t="pay" class="whitebtn">Weekly pay ›</a></div>
     </div>
-    <div class="card" style="background:${bal >= 0 ? "#F0FDF4" : "#FEF2F2"}"><span class="mut">Balance this week (received − salaries)</span><div class="num" style="color:${bal >= 0 ? "#166534" : "#B91C1C"}">${bal >= 0 ? "+ " : "− "}${rs(Math.abs(bal))}</div>
-      <span class="mut">Still to come from company: ${rs(pendingCo)}${got ? "" : " · enter this week's payment in Bill &amp; DC"}</span></div>
-    <div class="card"><div class="row"><h2>GST · ${mStart.toLocaleDateString("en-IN", { month: "long" })}</h2><span class="pill">${cfg.gst}% · paid at month end</span></div>
-      <div class="grid2"><div><div class="mut">GST on bills</div><div class="num" style="font-size:22px">${rs(gstMonth)}</div></div><div><div class="mut">GST received</div><div class="num" style="font-size:22px">${rs(gstGot)}</div></div></div>
-      <div class="mut">Kept separate from earnings. Still to be credited: ${rs(Math.max(gstMonth - gstGot, 0))} · paid to auditor: ${rs(gstPaidM)} · to pay: ${rs(Math.max(gstGot - gstPaidM, 0))}</div></div>
-    <div class="grid2">
-      <div class="card"><span class="mut">Company savings (Diwali)</span><div class="num" style="font-size:22px">${rs(savBal)}</div><span class="mut" style="font-size:12px">${cfg.sav}% kept by company each week</span></div>
-      <div class="card"><span class="mut">TDS cut in ${yr}</span><div class="num" style="font-size:22px">${rs(tdsYear)}</div><span class="mut" style="font-size:12px">${cfg.tds}% each week</span></div>
+    <div class="banner" style="background:${bal >= 0 ? "#DCFCE7" : "#FEE2E2"};color:${bal >= 0 ? "#166534" : "#991B1B"}"><div><div style="font-size:14px;font-weight:600">Balance this week · ${bal >= 0 ? "in plus (வரவு)" : "in minus (செலவு)"}</div><div style="font-size:13px">${bal >= 0 ? "earnings more than salaries" : "salaries more than earnings received"}</div></div><span class="display" style="font-size:28px">${bal >= 0 ? "+" : "−"}${rs(Math.abs(bal))}</span></div>
+    <a href="#" data-t="bill" class="banner" style="background:#FFE4DC;color:#9A3412;text-decoration:none"><span style="font-size:14px;font-weight:600">Still to come from company</span><span class="display" style="font-size:22px">${rs(pendingCo)} ›</span></a>
+    <section class="sec"><div class="row"><h2 style="font-size:20px">Day by day · plus or minus</h2><span class="mut">green = plus · red = minus</span></div>
+      <div style="overflow-x:auto"><table><tr class="mut"><th>Day</th><th>Pcs</th><th>Earned</th><th>Salaries</th><th>+ / −</th></tr>
+      ${dayVals.map(x => `<tr${x.d === tIso ? ' style="background:#F8FAFC"' : ""}><td><b>${new Date(x.d).toLocaleDateString("en-IN", { weekday: "short" })}</b> <span class="mut">${dmy(x.d)}${x.d === tIso ? " · today" : ""}</span></td><td>${x.future ? "–" : x.pcs}</td><td>${x.future ? "–" : rs(x.e)}</td><td>${x.future ? "–" : rs(x.s)}</td><td>${x.future ? "–" : pm(x.e - x.s)}</td></tr>`).join("")}
+      <tr><th>Week</th><th>${n0(pcsOut)}</th><th>${rs(earn)}</th><th>${rs(sal)}</th><th>${pm(earn - sal)}</th></tr></table></div>
+      <span class="mut">Day rows use the billed amount. The top box uses money received.</span></section>
+    <section class="sec"><div class="row"><h2 style="font-size:20px">Staff pay</h2><span class="mut">tap for details</span></div>
+      <div class="grid3">${staffCard("supervisor", "Supervisors", "supers")}${staffCard("tailor", "Tailors", "tailors")}${staffCard("helper", "Helpers", "helpers")}</div></section>
+    <section class="sec"><h2 style="font-size:17px">Production by line</h2><div class="linegrid">${lineNos.map(lineCard).join("") || `<div class="mut">Add operations first</div>`}</div></section>
+    <div class="grid2 two">
+      <section class="sec"><div class="row"><h2 style="font-size:17px">Output by day</h2><span class="mut">pieces</span></div>
+        <div class="bars">${dayVals.map(x => `<div><span class="mut" style="font-size:11px">${x.future ? "–" : x.pcs}</span><div style="height:${x.future ? 4 : Math.max(4, Math.round(x.pcs / maxPcs * 120))}px;background:${x.future ? "#E2E8F0" : x.d === tIso ? "#93C5FD" : "#2563EB"}"></div><span class="mut" style="font-size:11px">${new Date(x.d).toLocaleDateString("en-IN", { weekday: "short" })}</span></div>`).join("")}</div></section>
+      <section class="sec"><h2 style="font-size:17px">Today at a glance</h2>
+        <div class="grid2"><div class="tile"><span class="mut">Tailors in · first scan</span><b>${inT.size} / ${tailors.length}</b></div><div class="tile"><span class="mut">Helpers in</span><b>${inH.size} / ${helpers.length}</b></div>
+        <div class="tile"><span class="mut">Bundles in line</span><b>${openAll}</b></div><div class="tile"><span class="mut">Wages today</span><b>${rs(todayV.s)}</b></div></div></section>
     </div>
-    ${unconf.length || (reqs || []).length ? `<div class="card" style="background:#FEF3C7"><h2>Needs your OK</h2>
-      ${unconf.map(r => `<div class="item"><div>${esc(D.P[r.staff_id]?.s.name)} · ${dmy(r.day)} · ${Number(r.shifts)} shift</div><button class="sm pri" data-cf="${r.id}">Confirm</button></div>`).join("")}
-      ${(reqs || []).length ? `<div class="item"><div>${reqs.length} advance request(s)</div><button class="sm" id="goreq">Open</button></div>` : ""}</div>` : ""}
-    <div class="card"><h2>Day by day</h2><table><tr><th>Day</th><th>Pcs out</th><th>Earned</th><th>Pay</th><th>±</th></tr>${days.map(dayRow).join("")}</table></div>
-    <div class="card"><h2>Line-wise output</h2>${Object.keys(lines).length ? Object.entries(lines).sort().map(([l, n]) => `<div class="item"><div>Line ${l}</div><b>${n} pcs</b></div>`).join("") : `<div class="mut">No output yet this week</div>`}</div>`);
+    <section class="sec"><div class="row"><h2 style="font-size:17px">GST · ${mStart.toLocaleDateString("en-IN", { month: "long" })}</h2><span class="pill">${cfg.gst}% · credited month end</span></div>
+      <div class="grid3"><div class="tile"><span class="mut">On bills</span><b>${rs(gstMonth)}</b></div><div class="tile"><span class="mut">Credited</span><b>${rs(gstGot)}</b></div><div class="tile"><span class="mut">Paid to auditor</span><b>${rs(gstPaid)}</b></div></div>
+      <span class="mut">Kept apart from earnings. To pay auditor: ${rs(Math.max(gstGot - gstPaid, 0))} · not yet credited: ${rs(Math.max(gstMonth - gstGot, 0))}</span></section>
+    <div class="grid2">
+      <div class="sec"><span class="mut">Company savings (Diwali)</span><span class="display" style="font-size:24px">${rs(savBal)}</span><span class="mut" style="font-size:12px">${cfg.sav}% kept each week</span></div>
+      <div class="sec"><span class="mut">TDS cut in ${a.getFullYear()}</span><span class="display" style="font-size:24px">${rs(tdsYear)}</span><span class="mut" style="font-size:12px">${cfg.tds}% each week</span></div>
+    </div>`);
+  document.getElementById("wkp").onclick = () => { WEEKOFF.v--; paneDash(); };
+  document.getElementById("wkn").onclick = () => { if (WEEKOFF.v < 0) { WEEKOFF.v++; paneDash(); } };
+  document.querySelectorAll("#pane [data-t]").forEach(x => x.onclick = ev => { ev.preventDefault(); TAB = x.dataset.t; bossView(); window.scrollTo(0, 0); });
   const q = document.getElementById("q"), qr = document.getElementById("qres");
   q.oninput = () => { const t = q.value.trim().toLowerCase(); if (!t) { qr.innerHTML = ""; return; }
-    qr.innerHTML = people.filter(x => x.s.name.toLowerCase().includes(t) || x.s.phone.includes(t)).slice(0, 5).map(x => `<div class="card" style="background:var(--soft);margin-top:8px;gap:4px">
-      <div class="row"><b>${esc(x.s.name)}</b><span class="pill">${x.s.role}</span></div>
-      <div class="mut">${x.s.role === "tailor" ? x.pcs + " pcs · " + rs(x.piece) : x.shifts + " shifts · " + rs(x.shiftPay)}${x.bonus ? " · bonus " + rs(x.bonus) : ""}${x.cut ? " · advance " + rs(x.cut) : ""}</div>
-      <div><b>Due ${rs(x.due)}</b> · paid ${rs(x.paid)} · balance ${rs(x.balance)}</div></div>`).join("") || `<div class="mut">No match</div>`; };
+    qr.innerHTML = people.filter(x => x.s.name.toLowerCase().includes(t) || x.s.phone.includes(t)).slice(0, 5).map(personCard).join("") || `<div class="card mut">No match</div>`; };
   document.querySelectorAll("[data-cf]").forEach(bt => bt.onclick = async () => { const { error } = await db.from("shifts").update({ confirmed: true }).eq("id", bt.dataset.cf); if (error) alert(errText(error)); else paneDash(); });
-  const gr = document.getElementById("goreq"); if (gr) gr.onclick = () => { TAB = "pay"; bossView(); };
+}
+const n0 = v => Number(v || 0).toLocaleString("en-IN");
+function personCard(x){
+  return `<div class="card" style="border:1px solid #BFDBFE;border-radius:20px;gap:10px">
+    <div class="row"><div><strong style="font-size:17px">${esc(x.s.name)}</strong><div class="mut">${x.s.role}${x.s.active ? "" : " · off"} · ${esc(x.s.phone)}</div></div><a href="tel:${esc(x.s.phone)}" class="callbtn">Call</a></div>
+    <div class="grid3"><div class="tile"><span class="mut">${x.s.role === "tailor" ? "Pieces" : "Shifts"}</span><b>${x.s.role === "tailor" ? x.pcs : x.shifts}</b></div><div class="tile"><span class="mut">This week</span><b>${rs(x.due)}</b></div><div class="tile"><span class="mut">Advance / cuts</span><b style="color:#B91C1C">${x.cut ? "−" + rs(x.cut) : "—"}</b></div></div>
+    <div class="row" style="justify-content:flex-start"><span class="mut">Paid ${rs(x.paid)} · balance ${rs(x.balance)}</span></div></div>`;
+}
+async function panePeople(role){
+  pane(weekBar(() => panePeople(role)) + `<div class="card mut">Loading…</div>`);
+  const [a, b] = wkRange();
+  const D = await weekData(a, b);
+  const L = Object.values(D.P).filter(x => x.s.role === role).sort((x, y) => (y.s.active - x.s.active) || x.s.name.localeCompare(y.s.name));
+  const hideOwn = x => x.s.id === ME.id && localStorage.getItem("sg_showpay") !== "1";
+  pane(weekBar(() => panePeople(role)) + `<div class="card dark"><span style="color:#CBD5E1;font-size:13px">${{ tailor: "Tailors", helper: "Helpers", supervisor: "Supervisors" }[role]} · ${L.filter(x => x.s.active).length} working</span>
+      <div class="num">${rs(L.filter(x => !hideOwn(x)).reduce((s, x) => s + x.earned + x.bonus, 0))}</div><span style="color:#CBD5E1;font-size:12px">${role === "tailor" ? n0(L.reduce((s, x) => s + x.pcs, 0)) + " pcs this week" : L.reduce((s, x) => s + x.shifts, 0) + " shifts this week"}</span></div>
+    ${L.map(x => hideOwn(x) ? `<div class="card"><div class="row"><b>${esc(x.s.name)} (you)</b><button class="sm" id="showown">Show</button></div></div>` : personCard(x)).join("") || `<div class="card mut">Nobody added yet</div>`}`);
+  const so = document.getElementById("showown"); if (so) so.onclick = () => { localStorage.setItem("sg_showpay", "1"); panePeople(role); };
 }
 
 /* ---------- shifts (helpers + supervisors) ---------- */
