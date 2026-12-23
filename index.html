@@ -285,7 +285,7 @@ window.addEventListener("online", flushQueue);
 
 /* ---------- tailor ---------- */
 /* ---------- helper (view only, shifts come in a later version) ---------- */
-const APPV = "5.9 · 24 Dec";
+const APPV = "6.0 · 24 Dec";
 let WTAB = "home";
 /* ---------- phone Back button: go to the previous page inside the app ---------- */
 let NAV_POP = false;
@@ -1630,35 +1630,22 @@ async function paneSupHome(){
   const alerts = A.advs.length + A.bn.length;
   pane(`
     ${alerts ? `<a href="#" data-t="alerts" class="banner" style="background:#FEF3C7;color:#92400E;text-decoration:none"><b>${alerts} thing(s) need you</b><span>${A.advs.length ? A.advs.length + " advance · " : ""}${A.bn.length ? A.bn.length + " bundles to check" : ""} ›</span></a>` : ""}
-    <a href="#" data-t="myacct" class="banner" style="background:#0F172A;color:#fff;text-decoration:none"><div><div style="font-weight:700">My account</div><div style="font-size:13px;color:#CBD5E1">my pay · my shift · advance · bank details</div></div><span style="font-weight:700">›</span></a>
     <div class="grid2">
-      <a href="#" data-t="scanin" class="action" style="background:var(--blue);color:#fff"><b>Add new input</b><span>scan bundle stickers</span></a>
+      <a href="#" data-t="book" id="gonew" class="action" style="background:var(--blue);color:#fff"><b>+ New style</b><span>line · buyer · style · order · DC · rates</span></a>
       <a href="#" data-t="live" class="action"><b>Live line</b><span>${(live || []).length} bundles in line</span></a>
     </div>
-    <div class="grid3">
-      <div class="tile"><span class="mut">Out today</span><b>${n0(outToday)} pcs</b></div>
-      <div class="tile"><span class="mut">Tailors in</span><b>${inT} / ${tl.filter(x => x.s.active).length}</b></div>
-      <div class="tile"><span class="mut">Helper shifts</span><b>${todayShifts.filter(r => D.P[r.staff_id]?.s.role === "helper").reduce((s, r) => s + N(r.shifts), 0)}</b></div>
-    </div>
-    <a href="#" data-t="shifts" class="banner" style="background:#fff;color:var(--ink);text-decoration:none"><div><b>Shifts today</b><div class="mut">${todayShifts.length ? todayShifts.length + " people entered" : "not entered yet"} · type each shift</div></div><b>Open ›</b></a>
-    <section class="sec"><div class="row"><h2 style="font-size:18px">Staff pay · today ${dmy(tIso)}</h2>${can("sup_pay") ? `<button class="sm" data-t="pay">Weekly pay ›</button>` : ""}</div>
+    <section class="sec"><div class="row"><h2 style="font-size:18px">Today ${dmy(tIso)}</h2>${can("sup_pay") ? `<button class="sm" data-t="pay">Weekly pay ›</button>` : ""}</div>
       ${(() => { const tw = D.work.filter(r => ymd(r.done_at) === tIso), tPay = tw.reduce((x, r) => x + payOf(r), 0), tPcs = tw.reduce((x, r) => x + N(r.qty), 0);
         const hs = todayShifts.filter(r => D.P[r.staff_id]?.s.role === "helper"), hN = hs.reduce((x, r) => x + N(r.shifts), 0), hPay = hs.reduce((x, r) => x + N(r.shifts) * N(D.P[r.staff_id]?.s.shift_rate), 0);
-        return `<div class="grid2"><a href="#" data-t="tailors" class="mini"><span class="mut">Tailors today · ${new Set(tw.map(r => r.staff_id)).size} working</span><span class="display" style="font-size:22px">${rs(tPay)}</span><span class="mut">${n0(tPcs)} pcs today</span></a>
-          <a href="#" data-t="helpers" class="mini"><span class="mut">Helpers today · ${hs.length} in</span><span class="display" style="font-size:22px">${rs(hPay)}</span><span class="mut">${hN} shifts today</span></a></div>
+        return `<div class="grid3"><div class="tile"><span class="mut">Out today</span><b>${n0(outToday)} pcs</b></div><div class="tile"><span class="mut">Tailors in</span><b>${inT} / ${tl.filter(x => x.s.active).length}</b></div><div class="tile"><span class="mut">Helpers in</span><b>${hs.length}</b></div></div>
+          <div class="grid2" style="margin-top:8px"><a href="#" data-t="tailors" class="mini"><span class="mut">Tailor pay today</span><span class="display" style="font-size:22px">${rs(tPay)}</span><span class="mut">${n0(tPcs)} pcs</span></a>
+          <a href="#" data-t="helpers" class="mini"><span class="mut">Helper pay today</span><span class="display" style="font-size:22px">${rs(hPay)}</span><span class="mut">${hN} shifts</span></a></div>
           <div class="mut" style="font-size:13px;margin-top:6px">This week so far · tailors ${rs(tl.reduce((x, y) => x + y.earned + y.bonus, 0))} · helpers ${rs(hl.reduce((x, y) => x + y.earned + y.bonus, 0))}</div>`; })()}</section>
-    <section class="sec"><div class="row"><h2 style="font-size:18px">Company bill · this week</h2><button class="sm" data-t="bill">Bill &amp; DC ›</button></div>
-      <div class="grid2"><div class="tile"><span class="mut">Pieces out</span><b>${n0(pcsWeek)}</b></div><div class="tile"><span class="mut">Bill amount</span><b>${rs(billWeek)}</b></div></div></section>
-    <div class="grid2">
-      <a href="#" data-t="book" class="action"><b>Style book</b><span>order qty · input DC · bill per style</span></a>
-      <a href="#" data-t="assign" class="action"><b>Set tailor work</b><span>tailor · line · operations</span></a>
-      <a href="#" data-t="today" class="action"><b>Today's work</b><span>mark for a tailor · undo</span></a>
-      <a href="#" data-t="history" class="action"><b>Work history</b><span>any person, any year</span></a>
-      ${can("sup_styles") ? `<a href="#" data-t="styles" class="action"><b>Styles & orders</b><span>sizes · order qty</span></a>` : ""}
-      ${can("sup_rates") ? `<a href="#" data-t="rates" class="action"><b>Rate groups</b><span>company & tailor rates</span></a>` : ""}
-      <a href="#" data-t="ops" class="action"><b>Operations</b><span>order · DC point</span></a>
-      <a href="#" data-t="myadv" class="action"><b>Ask for advance</b><span>goes to owner</span></a>
+    <div class="card" style="gap:0;padding:6px 14px">
+      ${[["shifts", "Shifts today", todayShifts.length ? todayShifts.length + " entered" : "not entered yet"], ["assign", "Set tailor work", "line · operations"], ["today", "Today's work", "check · undo"], ["ops", "Operations", "input · DC point"], ["history", "Work history", "any person"], ["myacct", "My account", "my pay · advance"]]
+        .map(([t, l, sub]) => `<a href="#" data-t="${t}" class="item" style="text-decoration:none;color:inherit"><div><b>${l}</b><div class="mut" style="font-size:13px">${sub}</div></div><span style="color:var(--blue);font-weight:700">›</span></a>`).join("")}
     </div>`);
+  const gn = document.getElementById("gonew"); if (gn) gn.addEventListener("click", () => { BOOK = null; BOOK_DONE = false; NEWSTYLE_OPEN = true; }, true);
   document.querySelectorAll("#pane [data-t]").forEach(x => x.onclick = ev => { ev.preventDefault(); TAB = x.dataset.t; bossView(); window.scrollTo(0, 0); });
 
 }
@@ -1785,7 +1772,7 @@ async function paneMyAcct(){
 }
 
 /* ---------- Style book: one page per style, like the input notebook ---------- */
-let BOOK = null, BOOK_DONE = false, BOOK_Q = "", DCMODE = "size";
+let BOOK = null, BOOK_DONE = false, BOOK_Q = "", DCMODE = "size", NEWSTYLE_OPEN = false;
 async function paneBook(){
   navPush();
   pane(`<div class="card mut">Loading…</div>`);
@@ -1835,8 +1822,19 @@ async function paneBook(){
         <label style="font-size:16px;font-weight:700">1 · Line no.<select id="nl" style="${BIG}">${lines.map(l => `<option value="${l}">Line ${l}</option>`).join("")}</select></label>
         <label style="font-size:16px;font-weight:700">2 · Buyer<input id="nb" placeholder="Walmart" style="${BIG}"></label>
         <div class="grid2"><label style="font-size:16px;font-weight:700">3 · Style no.<input id="ns" placeholder="BWNS2710-0112" style="${BIG}"></label><label style="font-size:16px;font-weight:700">Colour<input id="nc" placeholder="Red canteen stripes" style="${BIG}"></label></div>
-        <label style="font-size:16px;font-weight:700">4 · Order quantity<input id="noq" inputmode="numeric" placeholder="leave empty if not known yet" style="${BIG}"></label>
-        <button class="pri big" id="nadd">Start style on this line</button><div id="nm" class="hide"></div></div>
+        <div style="font-size:16px;font-weight:700">4 · Order quantity by size <span class="mut" style="font-weight:400">(leave empty if not known yet)</span></div>
+        <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:6px">${["S","M","L","XL"].map(z => `<label>${z}<input data-noz="${z}" inputmode="numeric" placeholder="0" style="font-size:18px;font-weight:700"></label>`).join("")}</div>
+        <div class="grid2"><label>Other size<input id="nozo" placeholder="XXL"></label><label>Pieces<input id="nozq" inputmode="numeric"></label></div>
+        <input id="noq" type="hidden"><div id="noqt" style="font-size:18px;font-weight:700"></div>
+        <div style="font-size:16px;font-weight:700;margin-top:6px">5 · First DC / challan <span class="mut" style="font-weight:400">(optional)</span></div>
+        <div class="grid2"><label>DC no.<input id="ndn" placeholder="14558"></label><label>Date<input id="ndd" type="date" value="${ymd(today())}"></label></div>
+        <div class="grid4" style="display:grid;grid-template-columns:repeat(4,1fr);gap:6px">${["S","M","L","XL"].map(z => `<label>${z}<input data-nz="${z}" inputmode="numeric" placeholder="0"></label>`).join("")}</div>
+        <div class="grid2"><label>Other size<input id="nzo" placeholder="XXL"></label><label>Pieces<input id="nzoq" inputmode="numeric"></label></div>
+        <div id="ndtot" class="mut"></div>
+        <div style="font-size:16px;font-weight:700;margin-top:6px">6 · Rates <span class="mut" style="font-weight:400">(optional · can add later)</span></div>
+        <label>Company rate ₹ per piece<input id="ncr" inputmode="decimal" placeholder="6.50"></label>
+        <div id="nops"></div>
+        <button class="pri big" id="nadd">Save style · start on this line</button><div id="nm" class="hide"></div></div>
       <div class="opchips"><button class="chip ${!BOOK_DONE ? "on" : ""}" data-bd="0">Running styles</button><button class="chip ${BOOK_DONE ? "on" : ""}" data-bd="1">Finished (saved)</button></div>
       <label class="search"><input id="bq" placeholder="Search style no., colour, buyer" value="${esc(BOOK_Q || "")}" autocomplete="off"></label>
       ${body || `<div class="card mut">${BOOK_DONE ? "No finished styles yet" : "No styles found"}</div>`}
@@ -1844,13 +1842,41 @@ async function paneBook(){
     document.querySelectorAll("[data-bd]").forEach(b => b.onclick = () => { BOOK_DONE = b.dataset.bd === "1"; paneBook(); });
     let bqt; document.getElementById("bq").oninput = e => { clearTimeout(bqt); bqt = setTimeout(() => { BOOK_Q = e.target.value; paneBook().then(() => { const i = document.getElementById("bq"); if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); } }); }, 400); };
     document.querySelectorAll("[data-bk]").forEach(b => b.onclick = e => { e.preventDefault(); BOOK = b.dataset.bk; paneBook(); });
+    const drawOps = () => { const l = parseInt(document.getElementById("nl").value, 10); const ops = OPS.filter(o => o.line === l).sort((a, b) => a.seq - b.seq);
+      document.getElementById("nops").innerHTML = ops.map(o => `<label>${o.seq}. ${esc(o.name)} · tailor ₹/pc<input data-nop="${o.id}" inputmode="decimal" placeholder="empty = not in this style"></label>`).join("") || '<div class="mut">This line has no operations yet (Operations page).</div>';
+      const tt = () => { const v = [...document.querySelectorAll("[data-nop]")].reduce((x, i) => x + (parseFloat(i.value) || 0), 0); document.getElementById("ndtot").dataset.r = v; };
+      document.querySelectorAll("[data-nop]").forEach(i => i.oninput = tt); };
+    drawOps(); document.getElementById("nl").onchange = drawOps;
+    const dcRows = () => { const r = [...document.querySelectorAll("[data-nz]")].map(i => ({ size: i.dataset.nz, qty: parseInt(i.value, 10) || 0 }));
+      const oz = document.getElementById("nzo").value.trim().toUpperCase(), oq2 = parseInt(document.getElementById("nzoq").value, 10) || 0; if (oz && oq2) r.push({ size: oz, qty: oq2 }); return r.filter(x => x.qty > 0); };
+    const ordRows = () => { const r = [...document.querySelectorAll("[data-noz]")].map(i => ({ size: i.dataset.noz, qty: parseInt(i.value, 10) || 0 }));
+      const oz = document.getElementById("nozo").value.trim().toUpperCase(), q = parseInt(document.getElementById("nozq").value, 10) || 0; if (oz && q) r.push({ size: oz, qty: q }); return r.filter(x => x.qty > 0); };
+    const ordTot = () => { const t = ordRows().reduce((x, y) => x + y.qty, 0); document.getElementById("noq").value = t || ""; document.getElementById("noqt").textContent = t ? "Order total " + n0(t) : ""; dcTot(); };
+    document.querySelectorAll("[data-noz],#nozo,#nozq").forEach(i => i.addEventListener("input", ordTot));
+    const dcTot = () => { const r = dcRows(), t = r.reduce((x, y) => x + y.qty, 0), oq = parseInt(document.getElementById("noq").value, 10) || 0;
+      document.getElementById("ndtot").innerHTML = t ? `DC total <b>${n0(t)}</b>${oq ? (t > oq ? ` · <b style="color:#B91C1C">more than order by ${n0(t - oq)}</b>` : ` · balance ${n0(oq - t)}`) : ""}` : ""; };
+    document.querySelectorAll("[data-nz],#nzo,#nzoq").forEach(i => i.addEventListener("input", dcTot));
+    if (NEWSTYLE_OPEN) { NEWSTYLE_OPEN = false; document.getElementById("nl").focus(); }
     document.getElementById("nadd").onclick = async () => {
       const nm = document.getElementById("nm"), buyer = document.getElementById("nb").value.trim(), no = document.getElementById("ns").value.trim(), colour = document.getElementById("nc").value.trim(), oq = parseInt(document.getElementById("noq").value, 10);
       if (!buyer || !no || !colour) return msg(nm, "Type buyer, style no. and colour", "err");
       const { data, error } = await db.from("styles").insert({ buyer, style_no: no, colour, order_qty: oq > 0 ? oq : null, style_key: styleKey(no) }).select("id").single();
       if (error) return msg(nm, /duplicate/i.test(errText(error)) ? "This style + colour is already in the book" : errText(error), "err");
-      const ln = parseInt(document.getElementById("nl").value, 10);
-      if (ln) { const { error: e2 } = await db.from("line_inputs").insert({ style_id: data.id, line: ln, created_by: ME.id }); if (e2) alert(errText(e2)); }
+      const ln = parseInt(document.getElementById("nl").value, 10), probs = [];
+      const orr = ordRows(); if (orr.length) { const { error: e1 } = await db.from("style_sizes").insert(orr.map(x => ({ style_id: data.id, size: x.size, qty: x.qty }))); if (e1) probs.push(errText(e1)); }
+      if (ln) { const { error: e2 } = await db.from("line_inputs").insert({ style_id: data.id, line: ln, created_by: ME.id }); if (e2) probs.push(errText(e2)); }
+      const cr = parseFloat(document.getElementById("ncr").value), opr = [...document.querySelectorAll("[data-nop]")].filter(i => i.value.trim() !== "");
+      if (!isNaN(cr) || opr.length) {
+        const { data: g, error: e3 } = await db.from("rate_groups").insert({ name: no + " " + colour, company_rate: isNaN(cr) ? null : cr }).select("id").single();
+        if (e3) probs.push(errText(e3)); else {
+          await db.from("styles").update({ group_id: g.id }).eq("id", data.id);
+          if (opr.length) { const { error: e4 } = await db.from("group_op_rates").upsert(opr.map(i => ({ group_id: g.id, operation_id: i.dataset.nop, rate: parseFloat(i.value) }))); if (e4) probs.push(errText(e4)); } } }
+      const dr = dcRows(), dno = document.getElementById("ndn").value.trim();
+      if (dr.length) {
+        if (!dno) probs.push("DC not saved: type the DC no. (add it on the style page)");
+        else { const { data: d, error: e5 } = await db.from("style_dcs").insert({ style_id: data.id, dc_no: dno, day: document.getElementById("ndd").value || ymd(today()), line: ln, created_by: ME.id }).select("id").single();
+          if (e5) probs.push(errText(e5)); else { const { error: e6 } = await db.from("style_dc_sizes").insert(dr.map(x => ({ dc_id: d.id, size: x.size, qty: x.qty }))); if (e6) probs.push(errText(e6)); } } }
+      if (probs.length) alert("Style saved. But:\n" + probs.join("\n"));
       BOOK = data.id; paneBook(); };
     return;
   }
