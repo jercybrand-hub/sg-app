@@ -285,7 +285,7 @@ window.addEventListener("online", flushQueue);
 
 /* ---------- tailor ---------- */
 /* ---------- helper (view only, shifts come in a later version) ---------- */
-const APPV = "6.0 · 24 Dec";
+const APPV = "6.1 · 24 Dec";
 let WTAB = "home";
 /* ---------- phone Back button: go to the previous page inside the app ---------- */
 let NAV_POP = false;
@@ -497,7 +497,7 @@ function bossView(){
   const owner = ME.role === "owner";
   const menu = [];
   menu.push(owner ? ["dash","Dashboard"] : ["shome","Home"]);
-  menu.push(["book","Style book · input DC"],["scanin","Scan bundles in"],["assign","Set tailor work"],["live","Live line"],["today","Today's work"],["shifts","Shifts"]);
+  menu.push(["book","Style book · input DC"],["lines","Lines"],["scanin","Scan bundles in"],["assign","Set tailor work"],["live","Live line"],["today","Today's work"],["shifts","Shifts"]);
   if (can("sup_pay")) menu.push(["pay","Weekly pay"]);
   menu.push(["bill","Company bill & DC"],["tailors","Tailors"],["helpers","Helpers"],["supers","Supervisors"],["history","Work history"]);
   if (!owner) menu.push(["myacct","My account · my pay"],["myadv","Ask owner for advance"]);
@@ -506,7 +506,7 @@ function bossView(){
   if (can("sup_rates")) menu.push(["rates","Rate groups"]);
   menu.push(["ops","Operations"]);
   const bottom = owner ? [["dash","Dashboard","M3 12l9-8 9 8v8a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"],["tailors","Tailors","M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zm-8 9a8 8 0 0 1 16 0"],["helpers","Helpers","M16 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM8 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zm-6 9a6 6 0 0 1 12 0m-1 0a6 6 0 0 1 9-5"],["supers","Supervisors","M12 2l3 6 6 .9-4.5 4.3 1 6.3L12 16.8 6.5 19.5l1-6.3L3 8.9 9 8z"]]
-                     : [["shome","Home","M3 12l9-8 9 8v8a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"],["scanin","Input","M4 7V4h3M20 7V4h-3M4 17v3h3M20 17v3h-3M7 12h10"],["book","Styles","M4 4h12a4 4 0 0 1 4 4v12H8a4 4 0 0 1-4-4zM8 8h8M8 12h8"],["live","Live line","M3 12h4l3-8 4 16 3-8h4"],["bill","Bills","M6 2h12v20l-3-2-3 2-3-2-3 2zM9 7h6M9 11h6"]];
+                     : [["shome","Home","M3 12l9-8 9 8v8a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"],["scanin","Input","M4 7V4h3M20 7V4h-3M4 17v3h3M20 17v3h-3M7 12h10"],["book","Styles","M4 4h12a4 4 0 0 1 4 4v12H8a4 4 0 0 1-4-4zM8 8h8M8 12h8"],["lines","Lines","M3 12h4l3-8 4 16 3-8h4"],["bill","Bills","M6 2h12v20l-3-2-3 2-3-2-3 2zM9 7h6M9 11h6"]];
   const title = TAB === "alerts" ? "Alerts" : (menu.find(m => m[0] === TAB) || [0, owner ? "Dashboard" : "Supervisor"])[1];
   const logo = SETTINGS && SETTINGS.logo;
   h(`<div class="topbar"><div style="display:flex;align-items:center;gap:10px;min-width:0">${logo ? `<img src="${esc(logo)}" class="logo">` : ""}<h1 class="display">${esc(title)}</h1></div>
@@ -541,7 +541,7 @@ function bossView(){
   const gate = { pay: "sup_pay", styles: "sup_styles", rates: "sup_rates" };
   if (gate[TAB] && !can(gate[TAB])) return pane(`<div class="card warn">The owner has turned this off for you.</div>`);
   ({ dash: paneDash, shome: paneSupHome, scanin: paneScanIn, today: paneToday, shifts: paneShifts, pay: panePay, bill: paneBill, staff: paneStaff, styles: paneStyles, rates: paneRates, ops: paneOps,
-     live: paneLive, history: paneHistory, alerts: paneAlerts, assign: paneAssign, book: paneBook,
+     live: paneLive, history: paneHistory, alerts: paneAlerts, assign: paneAssign, book: paneBook, lines: paneLines,
      myadv: () => { pane(`<div id="advbox"></div>`); advanceBox(); }, myacct: paneMyAcct, tailors: () => panePeople("tailor"), helpers: () => panePeople("helper"), supers: () => panePeople("supervisor") }[TAB] || paneToday)();
 }
 const pane = html => document.getElementById("pane").innerHTML = html;
@@ -1142,7 +1142,8 @@ const n0 = v => Number(v || 0).toLocaleString("en-IN");
 function personCard(x){
   return `<div class="card" style="border:1px solid #BFDBFE;border-radius:20px;gap:10px">
     <div class="row"><div><strong style="font-size:17px">${esc(x.s.name)}</strong><div class="mut">${x.s.role}${x.s.active ? "" : " · off"} · ${esc(x.s.phone)}</div></div><a href="tel:${esc(x.s.phone)}" class="callbtn">Call</a></div>
-    <div class="grid3"><div class="tile"><span class="mut">${x.s.role === "tailor" ? "Pieces" : "Shifts"}</span><b>${x.s.role === "tailor" ? x.pcs : x.shifts}</b></div><div class="tile"><span class="mut">This week</span><b>${rs(x.due)}</b></div><div class="tile"><span class="mut">Advance / cuts</span><b style="color:#B91C1C">${x.cut ? "−" + rs(x.cut) : "—"}</b></div></div>
+    ${x.s.role === "tailor" ? `<div class="grid2"><div class="tile" style="background:#EFF6FF"><span class="mut">Today</span><b>${rs(x.todayPay || 0)} · ${x.todayPcs || 0} pcs</b></div><div class="tile" style="background:#EFF6FF"><span class="mut">Today's work</span><b style="font-size:13px">${esc(x.todayOps || "—")}</b></div></div>` : ""}
+    <div class="grid3"><div class="tile"><span class="mut">${x.s.role === "tailor" ? "Pieces this week" : "Shifts"}</span><b>${x.s.role === "tailor" ? x.pcs : x.shifts}</b></div><div class="tile"><span class="mut">This week</span><b>${rs(x.due)}</b></div><div class="tile"><span class="mut">Advance / cuts</span><b style="color:#B91C1C">${x.cut ? "−" + rs(x.cut) : "—"}</b></div></div>
     <div class="row"><span class="mut">Paid ${rs(x.paid)} · balance ${rs(x.balance)}</span><button class="sm" data-hist="${x.s.id}">Work history</button></div></div>`;
 }
 async function panePeople(role){
@@ -1150,6 +1151,9 @@ async function panePeople(role){
   const [a, b] = wkRange();
   const D = await weekData(a, b);
   const L = Object.values(D.P).filter(x => x.s.role === role).sort((x, y) => (y.s.active - x.s.active) || x.s.name.localeCompare(y.s.name));
+  const tI = ymd(today());
+  L.forEach(x => { const w = D.work.filter(r => r.staff_id === x.s.id && ymd(r.done_at) === tI); x.todayPay = w.reduce((a, r) => a + payOf(r), 0); x.todayPcs = w.reduce((a, r) => a + Number(r.qty || 0), 0);
+    x.todayOps = [...new Set(w.map(r => (OPS.find(o => o.id === r.operation_id) || {}).name).filter(Boolean))].join(", "); });
   const hideOwn = x => x.s.id === ME.id && localStorage.getItem("sg_showpay") !== "1";
   pane(weekBar(() => panePeople(role)) + `<div class="card dark"><span style="color:#CBD5E1;font-size:13px">${{ tailor: "Tailors", helper: "Helpers", supervisor: "Supervisors" }[role]} · ${L.filter(x => x.s.active).length} working</span>
       <div class="num">${rs(L.filter(x => !hideOwn(x)).reduce((s, x) => s + x.earned + x.bonus, 0))}</div><span style="color:#CBD5E1;font-size:12px">${role === "tailor" ? n0(L.reduce((s, x) => s + x.pcs, 0)) + " pcs this week" : L.reduce((s, x) => s + x.shifts, 0) + " shifts this week"}</span></div>
@@ -1631,21 +1635,16 @@ async function paneSupHome(){
   pane(`
     ${alerts ? `<a href="#" data-t="alerts" class="banner" style="background:#FEF3C7;color:#92400E;text-decoration:none"><b>${alerts} thing(s) need you</b><span>${A.advs.length ? A.advs.length + " advance · " : ""}${A.bn.length ? A.bn.length + " bundles to check" : ""} ›</span></a>` : ""}
     <div class="grid2">
-      <a href="#" data-t="book" id="gonew" class="action" style="background:var(--blue);color:#fff"><b>+ New style</b><span>line · buyer · style · order · DC · rates</span></a>
-      <a href="#" data-t="live" class="action"><b>Live line</b><span>${(live || []).length} bundles in line</span></a>
+      <a href="#" data-t="book" class="action" style="background:#0F172A;color:#fff;min-height:110px"><b style="font-size:19px">1 · Styles</b><span style="color:#CBD5E1">new style · line · order · DC · rates · history</span></a>
+      <a href="#" data-t="lines" class="action" style="background:#1E40AF;color:#fff;min-height:110px"><b style="font-size:19px">2 · Lines</b><span style="color:#DBEAFE">what runs on each line · ${(live || []).length} bundles in line</span></a>
+      <a href="#" data-t="shifts" class="action" style="background:#166534;color:#fff;min-height:110px"><b style="font-size:19px">3 · Shifts</b><span style="color:#DCFCE7">helpers & my shift · ${todayShifts.length ? todayShifts.length + " entered today" : "not entered today"}</span></a>
+      <a href="#" data-t="tailors" class="action" style="background:#9A3412;color:#fff;min-height:110px"><b style="font-size:19px">4 · Tailors</b><span style="color:#FED7AA">each tailor · today's work · salary</span></a>
     </div>
-    <section class="sec"><div class="row"><h2 style="font-size:18px">Today ${dmy(tIso)}</h2>${can("sup_pay") ? `<button class="sm" data-t="pay">Weekly pay ›</button>` : ""}</div>
-      ${(() => { const tw = D.work.filter(r => ymd(r.done_at) === tIso), tPay = tw.reduce((x, r) => x + payOf(r), 0), tPcs = tw.reduce((x, r) => x + N(r.qty), 0);
-        const hs = todayShifts.filter(r => D.P[r.staff_id]?.s.role === "helper"), hN = hs.reduce((x, r) => x + N(r.shifts), 0), hPay = hs.reduce((x, r) => x + N(r.shifts) * N(D.P[r.staff_id]?.s.shift_rate), 0);
-        return `<div class="grid3"><div class="tile"><span class="mut">Out today</span><b>${n0(outToday)} pcs</b></div><div class="tile"><span class="mut">Tailors in</span><b>${inT} / ${tl.filter(x => x.s.active).length}</b></div><div class="tile"><span class="mut">Helpers in</span><b>${hs.length}</b></div></div>
-          <div class="grid2" style="margin-top:8px"><a href="#" data-t="tailors" class="mini"><span class="mut">Tailor pay today</span><span class="display" style="font-size:22px">${rs(tPay)}</span><span class="mut">${n0(tPcs)} pcs</span></a>
-          <a href="#" data-t="helpers" class="mini"><span class="mut">Helper pay today</span><span class="display" style="font-size:22px">${rs(hPay)}</span><span class="mut">${hN} shifts</span></a></div>
-          <div class="mut" style="font-size:13px;margin-top:6px">This week so far · tailors ${rs(tl.reduce((x, y) => x + y.earned + y.bonus, 0))} · helpers ${rs(hl.reduce((x, y) => x + y.earned + y.bonus, 0))}</div>`; })()}</section>
     <div class="card" style="gap:0;padding:6px 14px">
-      ${[["shifts", "Shifts today", todayShifts.length ? todayShifts.length + " entered" : "not entered yet"], ["assign", "Set tailor work", "line · operations"], ["today", "Today's work", "check · undo"], ["ops", "Operations", "input · DC point"], ["history", "Work history", "any person"], ["myacct", "My account", "my pay · advance"]]
+      ${[["assign", "Set tailor work", "line · operations"], ["today", "Today's work", "check · undo"], ["ops", "Operations", "input · DC point"], ["history", "Work history", "any person"], ["myacct", "My account", "my pay · advance"]]
         .map(([t, l, sub]) => `<a href="#" data-t="${t}" class="item" style="text-decoration:none;color:inherit"><div><b>${l}</b><div class="mut" style="font-size:13px">${sub}</div></div><span style="color:var(--blue);font-weight:700">›</span></a>`).join("")}
     </div>`);
-  const gn = document.getElementById("gonew"); if (gn) gn.addEventListener("click", () => { BOOK = null; BOOK_DONE = false; NEWSTYLE_OPEN = true; }, true);
+
   document.querySelectorAll("#pane [data-t]").forEach(x => x.onclick = ev => { ev.preventDefault(); TAB = x.dataset.t; bossView(); window.scrollTo(0, 0); });
 
 }
@@ -1769,6 +1768,40 @@ async function paneMyAcct(){
     const { error } = await db.rpc("set_my_profile", { p_upi: v("pu"), p_bank_name: v("pb"), p_bank_acc: v("pa"), p_bank_ifsc: v("pi") });
     if (error) return msg(m, errText(error), "err");
     Object.assign(ME, { upi: v("pu"), bank_name: v("pb"), bank_acc: v("pa"), bank_ifsc: v("pi").toUpperCase() }); msg(m, "Saved", "ok"); };
+}
+
+/* ---------- Lines: what runs on each line, with history ---------- */
+async function paneLines(){
+  pane(`<div class="card mut">Loading…</div>`);
+  const tIso = ymd(today());
+  const [{ data: ins }, { data: live }, { data: tl }, { data: outs }, { data: tw }] = await Promise.all([
+    db.from("line_inputs").select("id,line,closed,created_at,style_id,styles(style_no,colour,buyer,order_qty)").order("created_at", { ascending: false }).limit(500),
+    db.rpc("live_bundles"),
+    db.from("staff").select("id,name,assigned_ops").eq("role", "tailor").eq("active", true),
+    db.rpc("out_rows", { p_from: tIso, p_to: tIso }),
+    db.from("work").select("staff_id,operation_id,qty").gte("done_at", today().toISOString()).limit(5000)]);
+  const lines = [...new Set(OPS.map(o => o.line))].sort((a, b) => a - b);
+  const sel = Number(localStorage.getItem("sg_lsel")) || 0;
+  const N = v => Number(v || 0);
+  const lineCard = l => {
+    const run = (ins || []).find(i => i.line === l && !i.closed), past = (ins || []).filter(i => i.line === l && (i !== run));
+    const who = (tl || []).filter(t => (t.assigned_ops || []).some(id => (OPS.find(o => o.id === id) || {}).line === l));
+    const inLine = (live || []).filter(b => b.line === l).length;
+    const outT = (outs || []).filter(o => o.line === l).reduce((x, o) => x + N(o.pcs), 0);
+    const opL = new Set(OPS.filter(o => o.line === l).map(o => o.id));
+    const pcsT = (tw || []).filter(w => opL.has(w.operation_id)).reduce((x, w) => x + N(w.qty), 0);
+    return `<div class="card" style="gap:8px">
+      <div class="row"><h2 style="font-size:24px;margin:0">Line ${l}</h2><span class="mut">${OPS.filter(o => o.line === l).length} operations</span></div>
+      ${run ? `<a href="#" data-bko="${run.style_id}" style="text-decoration:none;color:inherit;background:#EFF6FF;border-radius:14px;padding:10px"><span class="cap">Running now · since ${dmy(run.created_at)}</span><div style="font-size:19px;font-weight:700">${esc(run.styles?.style_no)} · ${esc(run.styles?.colour || "")}</div><div class="mut">${esc(run.styles?.buyer || "")}${run.styles?.order_qty ? " · order " + n0(run.styles.order_qty) : ""} · open ›</div></a>` : `<div class="msg warn">No style running. Start one in Styles.</div>`}
+      <div class="grid3"><div class="tile"><span class="mut">Bundles in line</span><b>${inLine}</b></div><div class="tile"><span class="mut">Out today</span><b>${n0(outT)}</b></div><div class="tile"><span class="mut">Tailors</span><b>${who.length}</b></div></div>
+      ${who.length ? `<div class="mut" style="font-size:13px">${who.map(t => esc(t.name)).join(", ")}</div>` : ""}
+      ${sel === l ? `<h3 style="margin:8px 0 0">History on line ${l}</h3>${past.map(i => `<a href="#" data-bko="${i.style_id}" class="item" style="text-decoration:none;color:inherit"><div><b>${esc(i.styles?.style_no)} · ${esc(i.styles?.colour || "")}</b><div class="mut">${dmy(i.created_at)}${i.closed ? "" : " · running"}</div></div><span>›</span></a>`).join("") || '<div class="mut">No earlier styles</div>'}<button class="sm" data-lh="0">Hide history</button>`
+        : `<button class="sm" data-lh="${l}">Show history</button>`}
+      <div class="grid2"><button class="sm" data-lt="live">Live bundles ›</button><button class="sm" data-lt="assign">Set tailors ›</button></div></div>`; };
+  pane(lines.map(lineCard).join("") || `<div class="card mut">No lines yet. Add operations first.</div>`);
+  document.querySelectorAll("[data-lh]").forEach(b => b.onclick = () => { localStorage.setItem("sg_lsel", b.dataset.lh); paneLines(); });
+  document.querySelectorAll("[data-lt]").forEach(b => b.onclick = () => { TAB = b.dataset.lt; bossView(); });
+  document.querySelectorAll("[data-bko]").forEach(b => b.onclick = e => { e.preventDefault(); BOOK = b.dataset.bko; TAB = "book"; bossView(); });
 }
 
 /* ---------- Style book: one page per style, like the input notebook ---------- */
