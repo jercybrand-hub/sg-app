@@ -284,7 +284,7 @@ window.addEventListener("online", flushQueue);
 
 /* ---------- tailor ---------- */
 /* ---------- helper (view only, shifts come in a later version) ---------- */
-const APPV = "4.3 · 23 Dec";
+const APPV = "4.4 · 23 Dec";
 let WTAB = "home";
 function workerShell(inner, role){
   const tabs = [["home", role === "tailor" ? "Today" : "My shifts", "M3 12l9-8 9 8v8a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"], ["pay", "Weekly pay", "M2 7h20v12H2zM2 11h20"], ["history", "History", "M12 6v6l4 2M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20z"], ["profile", "Profile", "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zm-8 9a8 8 0 0 1 16 0"]];
@@ -519,41 +519,54 @@ async function paneScanIn(){
   const last = JSON.parse(localStorage.getItem("sg_last") || "{}");
   pane(`<div id="chk"></div><div class="card">
       <h2>Scan bundles in</h2>
-      <label>Style<input id="sq" list="sl" placeholder="Type or pick style no." value="${esc(last.styleLabel || "")}"><datalist id="sl">${(styles||[]).map(s => `<option value="${esc(s.style_no)}${s.colour ? " · " + esc(s.colour) : ""}">`).join("")}</datalist></label>
-      <div class="grid3">
+      <label>Style no.<input id="sq" list="sl" placeholder="Type or pick style no." value="${esc(String(last.styleLabel || "").split("·")[0].trim())}"><datalist id="sl">${(styles||[]).map(s => `<option value="${esc(s.style_no)}">`).join("")}</datalist></label>
+      <label>Colour<input id="col" placeholder="from sticker"></label>
+      <label>Bundle no.<input id="bn" placeholder="from sticker, e.g. 308"></label>
+      <div class="grid2">
         <label>Size<input id="sz" value="${esc(last.size || "")}" placeholder="M"></label>
         <label>Pieces<input id="qt" inputmode="numeric" value="${esc(last.qty || "")}"></label>
-        <label>Line<input id="ln" inputmode="numeric" value="${esc(last.line || "1")}"></label>
       </div>
-      <label>Bundle no.<input id="bn" placeholder="from sticker, e.g. 308"></label>
+      <label>Line<input id="ln" inputmode="numeric" value="${esc(last.line || "1")}"></label>
       <label>Barcode<input id="bc" inputmode="numeric" placeholder="fills when you scan / photo"></label>
       <button class="pri big" id="photo">Photo of sticker · reads all</button>
       <div class="grid2"><button id="scan">Scan barcode · save</button><button id="manual">No barcode · save typed</button></div>
       <button id="savebc" class="hide">Save this bundle</button>
       <div id="m" class="hide"></div>
-      <div class="mut">Style, size, pieces and line stay filled for the next bundle. Change only what is different.</div>
+      <div class="mut">Only these details are saved. The photo is not saved.</div>
     </div>`);
   const m = document.getElementById("m");
   const findStyle = () => {
-    const v = document.getElementById("sq").value; const k = styleKey(v.split("·")[0]);
+    const k = styleKey(document.getElementById("sq").value);
     return (styles || []).find(s => styleKey(s.style_no) === k);
   };
+  const showColour = () => { const st = findStyle(); document.getElementById("col").value = (st && st.colour) || ""; };
+  document.getElementById("sq").oninput = showColour; showColour();
   const save = async (barcode, manual) => {
-    const st = findStyle();
-    if (!st) return msg(m, "Style not found. Add it first in the Styles tab.", "err");
+    let st = findStyle();
+    const newNo = document.getElementById("sq").value.trim(), newCol = document.getElementById("col").value.trim();
+    if (!st && !styleKey(newNo)) return msg(m, "Type the style no.", "err");
     const size = document.getElementById("sz").value.trim(), qty = parseInt(document.getElementById("qt").value, 10),
           line = parseInt(document.getElementById("ln").value, 10) || 1, bn = document.getElementById("bn").value.trim();
     if (!qty) return msg(m, "Type the pieces", "err");
     if (manual && !bn) return msg(m, "Type the bundle no. for a bundle with no barcode", "err");
+    if (!st) {
+      if (!confirm("New style " + newNo + (newCol ? " · " + newCol : "") + "\nCheck the number. Add this style?")) return;
+      const { data, error } = await db.from("styles").insert({ style_no: newNo, colour: newCol, style_key: styleKey(newNo) }).select("id,style_no,colour").single();
+      if (error) return msg(m, errText(error), "err");
+      st = data; (styles || []).push(st);
+    }
     const row = { barcode, style_id: st.id, size, qty, line, bundle_no: bn || null, manual, created_by: ME.id };
     const { error } = await db.from("bundles").insert(row);
     if (error) return msg(m, /duplicate/i.test(errText(error)) ? "This bundle is already scanned in" : errText(error), "err");
     localStorage.setItem("sg_last", JSON.stringify({ styleLabel: document.getElementById("sq").value, size, qty, line }));
     document.getElementById("bn").value = "";
     msg(m, `Saved: ${bn || barcode} · ${st.style_no} · ${size} · ${qty} pcs`, "ok");
+    return true;
   };
   document.getElementById("scan").onclick = () => openScanner(c => { document.getElementById("bc").value = c; save(c, false); });
-  document.getElementById("savebc").onclick = () => { const c = document.getElementById("bc").value.trim(); if (!c) return msg(m, "No barcode yet", "err"); save(c, false).then(() => { document.getElementById("savebc").classList.add("hide"); document.getElementById("bc").value = ""; }); };
+  document.getElementById("savebc").onclick = () => { const c = document.getElementById("bc").value.trim();
+    if (!c && !confirm("No barcode attached, so the tailor cannot scan this bundle. Save anyway?")) return;
+    save(c || "M-" + Date.now(), !c).then(ok => { if (!ok) return; document.getElementById("savebc").classList.add("hide"); document.getElementById("bc").value = ""; }); };
   document.getElementById("photo").onclick = () => {
     const inp = document.getElementById("photoin"); inp.value = "";
     inp.onchange = async () => {
@@ -562,21 +575,25 @@ async function paneScanIn(){
       let code = null;
       code = await readBarcodeFile(f);
       let info = {};
-      try { info = parseSticker(await ocrText(f), styles || []); } catch (e) {}
+      try { const [a, b] = (await ocrText(f)).map(t => parseSticker(t, styles || []));
+        info = { ...b, ...a }; if (b.style && !a.style) info.style = b.style; } catch (e) {}
       code = code || info.barcode;
+      ["sq", "col", "sz", "qt", "bn", "bc"].forEach(id => document.getElementById(id).value = "");
+      document.getElementById("col").value = (info.style && info.style.colour) || info.colour || "";
       if (code) document.getElementById("bc").value = code;
-      if (info.style) document.getElementById("sq").value = info.style.style_no + (info.style.colour ? " · " + info.style.colour : "");
+      if (info.styleText) document.getElementById("sq").value = info.styleText;
+      if (info.style) document.getElementById("sq").value = info.style.style_no;
       if (info.size) document.getElementById("sz").value = info.size;
       if (info.qty) document.getElementById("qt").value = info.qty;
       if (info.line) document.getElementById("ln").value = info.line;
       if (info.bundle) document.getElementById("bn").value = info.bundle;
-      const got = [code ? "barcode" : null, info.style ? "style" : (info.styleText ? "style " + info.styleText + " (not in Styles)" : null), info.size ? "size" : null, info.qty ? "pieces" : null, info.bundle ? "bundle no." : null, info.line ? "line" : null].filter(Boolean);
+      const got = [code ? "barcode" : null, info.style ? "style" : (info.styleText ? "style " + info.styleText + " (new)" : null), info.size ? "size" : null, info.qty ? "pieces" : null, info.bundle ? "bundle no." : null, info.line ? "line" : null].filter(Boolean);
       ["bc","sq","sz","qt","ln","bn"].forEach(id => document.getElementById(id).style.background = "");
       const mark = (id, ok) => { if (ok) document.getElementById(id).style.background = "#FEF9C3"; };
       mark("bc", code); mark("sq", info.style); mark("sz", info.size); mark("qt", info.qty); mark("ln", info.line); mark("bn", info.bundle);
-      if (!info.size) document.getElementById("sz").value = "";
-      document.getElementById("savebc").classList.toggle("hide", !code);
-      msg(m, got.length ? "Read: " + got.join(", ") + ". Yellow boxes were read from the photo — check them" + (info.size ? "" : ", type the size") + ", then tap Save this bundle." : "Could not read the sticker. Take it closer, straight and in good light.", got.length ? "ok" : "err");
+      document.getElementById("savebc").classList.toggle("hide", !got.length);
+      if (!code && got.length) openScanner(c => { document.getElementById("bc").value = c; msg(m, "Barcode attached. Check the boxes, then tap Save this bundle.", "ok"); });
+      msg(m, got.length ? "Read: " + got.join(", ") + ". Yellow boxes were read from the photo — check them" + (info.size ? "" : ", type the size") + (code ? ", then tap Save this bundle." : ". Scan the barcode now to attach it, then tap Save this bundle.") : "Could not read the sticker. Take it closer, straight and in good light.", got.length ? "ok" : "err");
     };
     inp.click();
   };
@@ -1512,8 +1529,9 @@ async function ocrText(file){
   for (let i = 0; i < px.length; i += 4) { const v = Math.max(0, Math.min(255, (px[i] - lo) * sc2)); px[i] = px[i + 1] = px[i + 2] = v; }
   g.putImageData(d, 0, 0);
   const w = await Tesseract.createWorker("eng"); await w.setParameters({ tessedit_pageseg_mode: "6" });
-  const { data } = await w.recognize(c); await w.terminate();
-  return (data.text || "").toUpperCase();
+  // read the original and the cleaned photo: each gets some letters the other misses
+  const out = []; for (const src of [file, c]) out.push(((await w.recognize(src)).data.text || "").toUpperCase()); await w.terminate();
+  return out;
 }
 function editDist(a, b){ const m = a.length, n = b.length, d = [...Array(n + 1).keys()];
   for (let i = 1; i <= m; i++) { let prev = d[0]; d[0] = i; for (let j = 1; j <= n; j++) { const t = d[j]; d[j] = Math.min(d[j] + 1, d[j - 1] + 1, prev + (a[i - 1] === b[j - 1] ? 0 : 1)); prev = t; } } return d[n]; }
@@ -1527,12 +1545,18 @@ function parseSticker(t, styles){
   if (!st && out.styleText) { const ck = styleKey(out.styleText);
     st = styles.map(s => ({ s, k: styleKey(s.style_no) })).filter(x => x.k.length >= 8).map(x => ({ ...x, e: editDist(ck, x.k) })).filter(x => x.e <= 2).sort((a, b) => a.e - b.e)[0]; if (st) out.fuzzy = true; }
   if (st) out.style = st.s;
+  if (!out.styleText && !st) { const mm = T.match(/\b([A-Z]{2,6}\d{3,6}(?:[-–]\d{1,5})?)\b/); if (mm) out.styleText = mm[1]; }
+  const col = T.match(/DESCRIPT\w*\W*([A-Z][A-Z .&-]{2,40})/); if (col) out.colour = col[1].split("/")[0].trim();
   const di = lines.findIndex(l => /DESCRIPTION/.test(l));
   const cands = di >= 0 ? lines.slice(di, di + 3) : lines;
   for (const l of cands) {
     const m = l.match(/(?:\/|\bJ|^)\s*(XXXL|XXL|XL|XS|S|M|L|[2-6]XL|\d{2})\s*\/\s*(\d{2,5})\s*$/);
     if (m) { out.size = m[1]; out.bundle = m[2]; break; }
     const m2 = l.match(/[\/\]]\s*(\d{2,5})\s*$/); if (m2) { out.bundle = m2[1]; break; }
+  }
+  if (!out.size) for (const l of cands) {
+    const m3 = l.match(/(?:^|[^A-Z0-9])(XXXL|XXL|XL|XS|S|M|L|[2-6]XL)(?:\s*[\/\\\]]\s*|\s+[1I]\s+|\s*)(\d{1,5})[^A-Z0-9]*$/);
+    if (m3) { out.size = m3[1]; out.bundle = m3[2]; break; }
   }
   const ql = lines.find(l => /^\W*Q\s*T\s*Y\b/.test(l)); if (ql) { const ns = ql.replace(/^\W*Q\s*T\s*Y/, "").match(/\d{1,4}/g); if (ns) out.qty = ns.sort((a, b) => b.length - a.length || b - a)[0]; }
   const ll = lines.find(l => /^\W*LINE\b/.test(l)); if (ll) { const m = ll.match(/LINE\W+LINE\s*(\d{1,2})|LINE\D*(\d{1,2})/); if (m) out.line = m[1] || m[2]; }
