@@ -284,7 +284,7 @@ window.addEventListener("online", flushQueue);
 
 /* ---------- tailor ---------- */
 /* ---------- helper (view only, shifts come in a later version) ---------- */
-const APPV = "4.6 · 24 Dec";
+const APPV = "4.7 · 24 Dec";
 let WTAB = "home";
 function workerShell(inner, role){
   const tabs = [["home", role === "tailor" ? "Today" : "My shifts", "M3 12l9-8 9 8v8a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"], ["pay", "Weekly pay", "M2 7h20v12H2zM2 11h20"], ["history", "History", "M12 6v6l4 2M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20z"], ["profile", "Profile", "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zm-8 9a8 8 0 0 1 16 0"]];
@@ -372,7 +372,8 @@ async function tailorView(){
     <a href="#" data-w="history" class="banner" style="background:#fff;color:var(--ink);text-decoration:none"><div><div style="font-weight:600">My work history</div><div class="mut">every style, operation &amp; pay</div></div><b>Open ›</b></a>`, "tailor");
   const m = document.getElementById("m");
   document.querySelectorAll("[data-ln]").forEach(b => b.onclick = () => { localStorage.setItem("sg_line", b.dataset.ln); localStorage.removeItem("sg_op"); localStorage.setItem("sg_pick", "1"); tailorView(); });
-  document.querySelectorAll("[data-op]").forEach(b => b.onclick = () => { localStorage.setItem("sg_op", b.dataset.op); localStorage.removeItem("sg_pick"); tailorView(); });
+  document.querySelectorAll("[data-op]").forEach(b => b.onclick = () => { const was = localStorage.getItem("sg_op_logged"); localStorage.setItem("sg_op", b.dataset.op); localStorage.removeItem("sg_pick");
+    if (was !== b.dataset.op) { localStorage.setItem("sg_op_logged", b.dataset.op); db.rpc("log_op_change", { p_op: b.dataset.op }).then(() => {}); } tailorView(); });
   const chg = document.getElementById("chg"); if (chg) chg.onclick = () => { localStorage.setItem("sg_pick", "1"); tailorView(); };
   document.getElementById("hide").onclick = () => { localStorage.setItem("sg_hide", hidden ? "0" : "1"); tailorView(); };
   const submit = async (code, how) => {
@@ -1479,10 +1480,12 @@ async function alertsData(){
     ME.role === "owner" ? db.from("shifts").select("id,day,shifts,staff(name)").eq("confirmed", false).order("day") : Promise.resolve({ data: [] }),
     db.from("bundles").select("id").eq("needs_check", true)]);
   const advs = (adv || []).filter(r => ME.role === "owner" || r.staff_id !== ME.id);
-  return { advs, sh: sh || [], bn: bn || [] };
+  const seen = localStorage.getItem("sg_opseen") || new Date(Date.now() - 86400000).toISOString();
+  const { data: oc } = await db.rpc("recent_op_changes", { p_since: seen });
+  return { advs, sh: sh || [], bn: bn || [], oc: oc || [] };
 }
 async function bellCount(){
-  try { const A = await alertsData(); const n = A.advs.length + A.sh.length + A.bn.length, el = document.getElementById("belln");
+  try { const A = await alertsData(); const n = A.advs.length + A.sh.length + A.bn.length + A.oc.length, el = document.getElementById("belln");
     if (el) { el.textContent = n > 9 ? "9+" : n; el.classList.toggle("hide", !n); } } catch (e) {}
 }
 async function paneAlerts(){
@@ -1491,13 +1494,15 @@ async function paneAlerts(){
       <div class="row"><button class="sm pri" data-ok="${r.id}">Approve</button><button class="sm danger" data-no="${r.id}">Reject</button></div></div>`).join("")}</div>` : ""}
     ${A.sh.length ? `<div class="card"><div class="row"><h2>Supervisor shifts to confirm</h2>${A.sh.length > 1 ? `<button class="sm pri" id="cfall">Confirm all ${A.sh.length}</button>` : ""}</div>${A.sh.map(r => `<div class="item"><div>${esc(r.staff?.name)} · ${dmy(r.day)} · ${Number(r.shifts)} shift</div><button class="sm pri" data-cf="${r.id}">Confirm</button></div>`).join("")}</div>` : ""}
     ${A.bn.length ? `<div class="card"><div class="row"><div><h2>Bundles added by tailors</h2><div class="mut">${A.bn.length} to check</div></div><button class="sm" data-t="scanin">Open</button></div></div>` : ""}
-    ${!A.advs.length && !A.sh.length && !A.bn.length ? `<div class="card"><h2>All clear</h2><div class="mut">Nothing is waiting for you.</div></div>` : ""}`);
+    ${A.oc.length ? `<div class="card"><div class="row"><h2>Tailors changed operation</h2><button class="sm" id="ocseen">Seen</button></div>${A.oc.map(r => `<div class="item"><div><b>${esc(r.name)}</b> → Line ${r.line} · ${esc(r.op_name || "")}</div><span class="mut">${new Date(r.at).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" })} ${dmy(r.at)}</span></div>`).join("")}</div>` : ""}
+    ${!A.advs.length && !A.sh.length && !A.bn.length && !A.oc.length ? `<div class="card"><h2>All clear</h2><div class="mut">Nothing is waiting for you.</div></div>` : ""}`);
   document.querySelectorAll("[data-ok],[data-no]").forEach(bt => bt.onclick = async () => {
     const ok = !!bt.dataset.ok; if (!confirm(ok ? "Approve this advance? It will be cut from this week's pay." : "Reject this request?")) return;
     const id = bt.dataset.ok || bt.dataset.no, r = A.advs.find(x => x.id === id);
     const { error } = await db.rpc("decide_advance", { p_req: id, p_ok: ok, p_week: ymd(weekStart()) }); if (error) return alert(errText(error));
     bellCount(); if (ok) payAdvanceBox(r, paneAlerts); else { notifyWA(r, false); paneAlerts(); } });
   document.querySelectorAll("[data-cf]").forEach(bt => bt.onclick = async () => { const { error } = await db.from("shifts").update({ confirmed: true }).eq("id", bt.dataset.cf); if (error) alert(errText(error)); else { paneAlerts(); bellCount(); } });
+  const ocs = document.getElementById("ocseen"); if (ocs) ocs.onclick = () => { localStorage.setItem("sg_opseen", new Date().toISOString()); paneAlerts(); bellCount(); };
   const cfa = document.getElementById("cfall");
   if (cfa) cfa.onclick = async () => { const { error } = await db.from("shifts").update({ confirmed: true }).in("id", A.sh.map(r => r.id)); if (error) alert(errText(error)); else { paneAlerts(); bellCount(); } };
   document.querySelectorAll("#pane [data-t]").forEach(x => x.onclick = () => { TAB = x.dataset.t; bossView(); });
