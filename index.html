@@ -91,6 +91,12 @@ details>summary{list-style:none}details>summary::-webkit-details-marker{display:
 .chip{height:auto;padding:10px 12px;border-radius:14px;display:flex;flex-direction:column;align-items:flex-start;gap:2px;text-align:left;font-size:15px}
 .chip span{font-size:11px;color:var(--mut);font-weight:500}.chip.on{background:var(--ink);color:#fff;border-color:var(--ink)}.chip.on span{color:#CBD5E1}
 </style>
+<script>
+/* phone shown like a desktop (browser zoom or desktop mode): scale the page back to phone size */
+(function(){ function fit(){ try { const sw = Math.min(screen.width, screen.height), touch = matchMedia("(pointer:coarse)").matches;
+  const r = window.innerWidth / sw; document.documentElement.style.zoom = (touch && sw < 900 && r > 1.15) ? r.toFixed(3) : ""; } catch (e) {} }
+  fit(); addEventListener("resize", fit); })();
+</script>
 </head>
 <body>
 <div class="wrap" id="app"><div class="card"><h2>Loading…</h2></div></div>
