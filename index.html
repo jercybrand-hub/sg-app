@@ -285,7 +285,7 @@ window.addEventListener("online", flushQueue);
 
 /* ---------- tailor ---------- */
 /* ---------- helper (view only, shifts come in a later version) ---------- */
-const APPV = "6.1 · 24 Dec";
+const APPV = "6.2 · 24 Dec";
 let WTAB = "home";
 /* ---------- phone Back button: go to the previous page inside the app ---------- */
 let NAV_POP = false;
@@ -1791,14 +1791,28 @@ async function paneLines(){
     const opL = new Set(OPS.filter(o => o.line === l).map(o => o.id));
     const pcsT = (tw || []).filter(w => opL.has(w.operation_id)).reduce((x, w) => x + N(w.qty), 0);
     return `<div class="card" style="gap:8px">
-      <div class="row"><h2 style="font-size:24px;margin:0">Line ${l}</h2><span class="mut">${OPS.filter(o => o.line === l).length} operations</span></div>
+      <div class="row"><h2 style="font-size:24px;margin:0">Line ${l}</h2><div style="display:flex;gap:6px;align-items:center"><span class="mut">${OPS.filter(o => o.line === l).length} ops</span><button class="sm" data-lrn="${l}">Change no.</button></div></div>
       ${run ? `<a href="#" data-bko="${run.style_id}" style="text-decoration:none;color:inherit;background:#EFF6FF;border-radius:14px;padding:10px"><span class="cap">Running now · since ${dmy(run.created_at)}</span><div style="font-size:19px;font-weight:700">${esc(run.styles?.style_no)} · ${esc(run.styles?.colour || "")}</div><div class="mut">${esc(run.styles?.buyer || "")}${run.styles?.order_qty ? " · order " + n0(run.styles.order_qty) : ""} · open ›</div></a>` : `<div class="msg warn">No style running. Start one in Styles.</div>`}
       <div class="grid3"><div class="tile"><span class="mut">Bundles in line</span><b>${inLine}</b></div><div class="tile"><span class="mut">Out today</span><b>${n0(outT)}</b></div><div class="tile"><span class="mut">Tailors</span><b>${who.length}</b></div></div>
       ${who.length ? `<div class="mut" style="font-size:13px">${who.map(t => esc(t.name)).join(", ")}</div>` : ""}
       ${sel === l ? `<h3 style="margin:8px 0 0">History on line ${l}</h3>${past.map(i => `<a href="#" data-bko="${i.style_id}" class="item" style="text-decoration:none;color:inherit"><div><b>${esc(i.styles?.style_no)} · ${esc(i.styles?.colour || "")}</b><div class="mut">${dmy(i.created_at)}${i.closed ? "" : " · running"}</div></div><span>›</span></a>`).join("") || '<div class="mut">No earlier styles</div>'}<button class="sm" data-lh="0">Hide history</button>`
         : `<button class="sm" data-lh="${l}">Show history</button>`}
       <div class="grid2"><button class="sm" data-lt="live">Live bundles ›</button><button class="sm" data-lt="assign">Set tailors ›</button></div></div>`; };
-  pane(lines.map(lineCard).join("") || `<div class="card mut">No lines yet. Add operations first.</div>`);
+  pane(`<div class="card"><div class="row"><h2 style="margin:0">Lines · ${lines.length}</h2><button class="sm pri" id="laddb">+ Add line</button></div>
+      <div id="ladd" class="hide"><div class="grid2"><label>New line no.<input id="lno" inputmode="numeric" placeholder="11"></label><label>Copy operations from<select id="lfrom">${lines.map(l => `<option value="${l}">Line ${l}</option>`).join("")}</select></label></div>
+      <button class="pri" id="lsave">Add line</button><div id="lm" class="hide"></div><span class="mut">Operations, input/DC points and tailor rates are copied. Change them later in Operations.</span></div></div>`
+    + (lines.map(lineCard).join("") || `<div class="card mut">No lines yet. Add operations first.</div>`));
+  document.getElementById("laddb").onclick = () => document.getElementById("ladd").classList.toggle("hide");
+  const ls = document.getElementById("lsave"); if (ls) ls.onclick = async () => {
+    const n = parseInt(document.getElementById("lno").value, 10), f = parseInt(document.getElementById("lfrom").value, 10);
+    if (!n) return msg(document.getElementById("lm"), "Type the line no.", "err");
+    const { error } = await db.rpc("add_line", { p_new: n, p_copy_from: f }); if (error) return msg(document.getElementById("lm"), errText(error), "err");
+    OPS = (await db.from("operations").select("*").order("line").order("seq")).data || []; paneLines(); };
+  document.querySelectorAll("[data-lrn]").forEach(b => b.onclick = async () => {
+    const n = parseInt(prompt("New number for line " + b.dataset.lrn) || "", 10); if (!n) return;
+    if (!confirm("Change Line " + b.dataset.lrn + " to Line " + n + " everywhere?")) return;
+    const { error } = await db.rpc("rename_line", { p_old: Number(b.dataset.lrn), p_new: n }); if (error) return alert(errText(error));
+    OPS = (await db.from("operations").select("*").order("line").order("seq")).data || []; paneLines(); });
   document.querySelectorAll("[data-lh]").forEach(b => b.onclick = () => { localStorage.setItem("sg_lsel", b.dataset.lh); paneLines(); });
   document.querySelectorAll("[data-lt]").forEach(b => b.onclick = () => { TAB = b.dataset.lt; bossView(); });
   document.querySelectorAll("[data-bko]").forEach(b => b.onclick = e => { e.preventDefault(); BOOK = b.dataset.bko; TAB = "book"; bossView(); });
