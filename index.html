@@ -153,6 +153,7 @@ async function settings(){ if (!SETTINGS) { const { data } = await db.from("sett
   return { gst: Number(SETTINGS.gst_pct ?? 5), adv: Number(SETTINGS.advance_pct ?? 80), tds: Number(SETTINGS.tds_pct ?? 1), sav: Number(SETTINGS.savings_pct ?? 5) }; }
 const CO_CUTS = ["canteen","esi","pf","room","other_cut","tds","savings"];
 const CO_PLUS = ["received","gst_received","savings_paid"];
+const LINEF = { v: Number(localStorage.getItem("sg_linef")) || 0 };
 const WEEKOFF = { v: 0 }; // 0 = this week, -1 = last week …
 const wkRange = () => { const a = addDays(weekStart(), 7 * WEEKOFF.v); return [a, addDays(a, 6)]; };
 function weekBar(onChange){
@@ -284,7 +285,7 @@ window.addEventListener("online", flushQueue);
 
 /* ---------- tailor ---------- */
 /* ---------- helper (view only, shifts come in a later version) ---------- */
-const APPV = "4.7 · 24 Dec";
+const APPV = "5.0 · 24 Dec";
 let WTAB = "home";
 function workerShell(inner, role){
   const tabs = [["home", role === "tailor" ? "Today" : "My shifts", "M3 12l9-8 9 8v8a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"], ["pay", "Weekly pay", "M2 7h20v12H2zM2 11h20"], ["history", "History", "M12 6v6l4 2M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20z"], ["profile", "Profile", "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zm-8 9a8 8 0 0 1 16 0"]];
@@ -343,8 +344,12 @@ async function tailorView(){
   const sum = list => list.reduce((a, r) => a + payOf(r), 0);
   const pending = all.filter(r => r.rate == null).length;
   const q = getQ(), H = v => hidden ? "₹ • • •" : rs(v);
+  try { const { data: meNow } = await db.rpc("me"); if (meNow) ME = meNow; } catch (e) {}
+  const asg = OPS.find(o => o.id === ME.assigned_op);
+  if (asg) { localStorage.setItem("sg_line", asg.line); localStorage.setItem("sg_op", asg.id); localStorage.removeItem("sg_pick"); }
+  else { localStorage.removeItem("sg_op"); }
   const lines = [...new Set(OPS.map(o => o.line))].sort((a, b) => a - b);
-  const myLine = Number(localStorage.getItem("sg_line")) || (lines.length === 1 ? lines[0] : null);
+  const myLine = asg ? asg.line : null;
   const myOps = OPS.filter(o => o.line === myLine).sort((a, b) => a.seq - b.seq);
   if (!myOps.some(o => o.id === localStorage.getItem("sg_op"))) localStorage.removeItem("sg_op");
   workerShell(`
@@ -354,11 +359,8 @@ async function tailorView(){
       <div class="display amt">${H(sum(todays))}</div>
       <div class="sub" style="color:#DBEAFE">This week ${H(sum(all))} · Last week ${H(sum(last))}${pending ? " · " + pending + " waiting for rate" : ""}</div></div></div>
     <div class="sec">
-      ${myLine && myOps.find(o => o.id === localStorage.getItem("sg_op")) && localStorage.getItem("sg_pick") !== "1" ? `<div class="row" style="background:#F8FAFC;border-radius:14px;padding:10px 12px"><div><span class="cap">My work</span><div style="font-size:18px;font-weight:700">Line ${myLine} · ${esc(myOps.find(o => o.id === localStorage.getItem("sg_op")).name)}</div></div><button class="sm" id="chg">🔒 Edit</button></div>` : `
-      <span class="cap">1 · My line today</span>
-      <div class="opchips">${lines.map(l => `<button class="chip ${l === myLine ? "on" : ""}" data-ln="${l}">Line ${l}<span>${OPS.filter(o => o.line === l).length} operations</span></button>`).join("") || `<div class="mut">No lines yet. Ask the supervisor.</div>`}</div>
-      ${myLine ? `<span class="cap">2 · My operation on line ${myLine}</span>
-      <div class="opchips">${myOps.map(o => `<button class="chip ${o.id === localStorage.getItem("sg_op") ? "on" : ""}" data-op="${o.id}">${esc(o.name)}<span>${o.seq}${o.seq === myOps[0].seq ? " · first" : ""}</span></button>`).join("")}</div>` : `<div class="msg warn">Tap the line you are sewing on today.</div>`}`}
+      ${asg ? `<div class="row" style="background:#F8FAFC;border-radius:14px;padding:10px 12px"><div><span class="cap">My work · set by supervisor</span><div style="font-size:18px;font-weight:700">Line ${asg.line} · ${esc(asg.name)}</div></div><span style="font-size:20px">🔒</span></div>`
+        : `<div class="msg warn">Your work is not set yet. Ask the supervisor to set your line and operation.</div>`}
       <button class="pri big" id="scan">Scan bundle · done</button>
       <div class="grid2"><button id="photo">Photo</button><button id="typed">Type bundle no.</button></div>
       <div id="typebox" class="hide row" style="flex-wrap:nowrap"><input id="tcode" placeholder="Bundle no. e.g. 308" inputmode="numeric"><button class="pri" id="tgo">OK</button></div>
@@ -378,8 +380,7 @@ async function tailorView(){
   document.getElementById("hide").onclick = () => { localStorage.setItem("sg_hide", hidden ? "0" : "1"); tailorView(); };
   const submit = async (code, how) => {
     const op = localStorage.getItem("sg_op");
-    if (!myLine) return msg(m, "Tap your line first.", "err");
-    if (!op) return msg(m, "Tap your operation first.", "err");
+    if (!op) return msg(m, "Your work is not set yet. Ask the supervisor.", "err");
     if (!navigator.onLine){ const qq = getQ(); qq.push({ code, op, how }); setQ(qq); return tailorView(); }
     const done = async data => { await tailorView();
       msg(document.getElementById("m"), `Last: ${data.bundle} · ${data.style || ""} ${data.size || ""} · ${data.qty} pcs · ${data.amount == null ? "rate pending" : "+" + rs(data.amount) + " added"}`, "ok"); };
@@ -474,7 +475,7 @@ function bossView(){
   const owner = ME.role === "owner";
   const menu = [];
   menu.push(owner ? ["dash","Dashboard"] : ["shome","Home"]);
-  menu.push(["scanin","Scan bundles in"],["live","Live line"],["today","Today's work"],["shifts","Shifts"]);
+  menu.push(["scanin","Scan bundles in"],["assign","Set tailor work"],["live","Live line"],["today","Today's work"],["shifts","Shifts"]);
   if (can("sup_pay")) menu.push(["pay","Weekly pay"]);
   menu.push(["bill","Company bill & DC"],["tailors","Tailors"],["helpers","Helpers"],["supers","Supervisors"],["history","Work history"]);
   if (!owner) menu.push(["myadv","Ask owner for advance"]);
@@ -518,7 +519,7 @@ function bossView(){
   const gate = { pay: "sup_pay", styles: "sup_styles", rates: "sup_rates" };
   if (gate[TAB] && !can(gate[TAB])) return pane(`<div class="card warn">The owner has turned this off for you.</div>`);
   ({ dash: paneDash, shome: paneSupHome, scanin: paneScanIn, today: paneToday, shifts: paneShifts, pay: panePay, bill: paneBill, staff: paneStaff, styles: paneStyles, rates: paneRates, ops: paneOps,
-     live: paneLive, history: paneHistory, alerts: paneAlerts,
+     live: paneLive, history: paneHistory, alerts: paneAlerts, assign: paneAssign,
      myadv: () => { pane(`<div id="advbox"></div>`); advanceBox(); }, tailors: () => panePeople("tailor"), helpers: () => panePeople("helper"), supers: () => panePeople("supervisor") }[TAB] || paneToday)();
 }
 const pane = html => document.getElementById("pane").innerHTML = html;
@@ -539,10 +540,11 @@ async function paneScanIn(){
       <div class="mut">Set the style once. The first-operation tailor just scans each bundle and types bundle no. and pieces — the style comes by itself.</div>
       ${lineNos.map(l => { const i = (inputs || []).find(x => x.line === l), P = i ? (IP[i.id] || {}) : {};
         return `<div class="item"><div><b>Line ${l}</b> <span class="mut">starts at ${esc(firstOp(l)?.name || "")}</span><div>${i ? `<b>${esc(i.styles?.style_no)}</b> ${esc(i.styles?.colour || "")}` : '<span class="mut">no style set</span>'}</div>
-          ${i ? `<div class="mut">${P.bundles || 0} bundles · ${n0(P.pcs || 0)} pcs in${i.qty ? " of " + n0(i.qty) : ""} · since ${dmy(i.created_at)}</div>` : ""}</div>${i ? `<button class="sm" data-ic="${i.id}">Stop</button>` : ""}</div>`; }).join("")}
+          ${i ? `<div class="mut">${P.bundles || 0} bundles · ${n0(P.pcs || 0)} pcs in${i.qty ? " of " + n0(i.qty) : ""}${i.note ? " · DC " + esc(i.note) : ""} · since ${dmy(i.created_at)}</div>` : ""}</div>${i ? `<div style="display:flex;gap:6px"><button class="sm" data-ie="${i.id}" data-q="${i.qty || ""}" data-n="${esc(i.note || "")}">Edit</button><button class="sm" data-ic="${i.id}">Stop</button></div>` : ""}</div>`; }).join("")}
       <label>Style<input id="iq" list="sl" placeholder="Type or pick style no."></label>
       <div class="grid2"><label>Line<select id="il">${lineNos.map(l => `<option value="${l}">Line ${l}</option>`).join("")}</select></label>
         <label>Total pieces (optional)<input id="iqt" inputmode="numeric" placeholder="e.g. 2000"></label></div>
+      <label>Input DC / challan no.<input id="idc" placeholder="from company challan"></label>
       <button class="pri big" id="igo">Set running style</button><div id="im" class="hide"></div>
     </div>
     <div class="card">
@@ -569,9 +571,14 @@ async function paneScanIn(){
     const im = $("im"), k = styleKey($("iq").value.split("·")[0]);
     const st = (styles || []).find(x => styleKey(x.style_no) === k); if (!st) return msg(im, "Style not found. Add it first in Styles.", "err");
     const qv = $("iqt").value.trim(), qty = qv ? parseInt(qv, 10) : null; if (qv && !(qty > 0)) return msg(im, "Pieces must be a number", "err");
-    const { error } = await db.from("line_inputs").insert({ style_id: st.id, line: parseInt($("il").value, 10), qty, created_by: ME.id });
+    const { error } = await db.from("line_inputs").insert({ style_id: st.id, line: parseInt($("il").value, 10), qty, note: $("idc").value.trim() || null, created_by: ME.id });
     if (error) return msg(im, errText(error), "err"); paneScanIn();
   };
+  document.querySelectorAll("[data-ie]").forEach(x => x.onclick = async () => {
+    const q = prompt("Total pieces (blank = none)", x.dataset.q); if (q === null) return;
+    const n = prompt("Input DC / challan no.", x.dataset.n); if (n === null) return;
+    const { error } = await db.from("line_inputs").update({ qty: parseInt(q, 10) || null, note: n.trim() || null }).eq("id", x.dataset.ie);
+    if (error) alert(errText(error)); else paneScanIn(); });
   document.querySelectorAll("[data-ic]").forEach(x => x.onclick = async () => { if (!confirm("Stop this style on the line?")) return;
     const { error } = await db.from("line_inputs").update({ closed: true }).eq("id", x.dataset.ic); if (error) alert(errText(error)); else paneScanIn(); });
   const paint = (id, c) => $(id).style.background = c;
@@ -911,8 +918,8 @@ async function paneOps(){
 async function weekData(a, b){
   const from = ymd(a), to = ymd(b), endTs = addDays(b, 1);
   const [{ data: staff }, { data: work }, { data: sh }, { data: pe }, { data: outs }] = await Promise.all([
-    db.from("staff").select("id,name,phone,role,shift_rate,active").order("name"),
-    db.from("work").select("staff_id,qty,rate,deduct_pct,done_at").gte("done_at", a.toISOString()).lt("done_at", endTs.toISOString()).limit(20000),
+    db.from("staff").select("id,name,phone,role,shift_rate,active,assigned_op").order("name"),
+    db.from("work").select("staff_id,operation_id,qty,rate,deduct_pct,done_at").gte("done_at", a.toISOString()).lt("done_at", endTs.toISOString()).limit(20000),
     db.from("shifts").select("id,staff_id,day,shifts,confirmed").gte("day", from).lte("day", to),
     db.from("pay_entries").select("id,staff_id,kind,reason,amount,note,created_at").eq("week_start", from),
     db.rpc("out_rows", { p_from: from, p_to: to })]);
@@ -931,10 +938,20 @@ const billOf = outs => { const m = {}; outs.forEach(o => { const k = o.style_no 
   m[k].pcs += Number(o.pcs); }); return Object.values(m).sort((x, y) => (x.style_no + x.size).localeCompare(y.style_no + y.size)); };
 
 /* ---------- owner dashboard ---------- */
+function lineChips(){
+  const L = [...new Set(OPS.map(o => o.line))].sort((x, y) => x - y);
+  return `<div class="opchips" style="margin:4px 0 10px">${[0, ...L].map(l => `<button class="chip ${LINEF.v === l ? "on" : ""}" data-lf="${l}">${l ? "Line " + l : "All lines"}</button>`).join("")}</div>`;
+}
+function bindLineChips(again){ document.querySelectorAll("[data-lf]").forEach(b => b.onclick = () => { LINEF.v = Number(b.dataset.lf); localStorage.setItem("sg_linef", LINEF.v); again(); }); }
+function lineFilter(D){
+  if (!LINEF.v) return D;
+  const opL = {}; OPS.forEach(o => opL[o.id] = o.line);
+  return Object.assign({}, D, { outs: D.outs.filter(o => o.line === LINEF.v), work: D.work.filter(r => opL[r.operation_id] === LINEF.v) });
+}
 async function paneDash(){
   pane(`<div class="card mut">Loading…</div>`);
   const [a, b] = wkRange();
-  const D = await weekData(a, b);
+  const D = lineFilter(await weekData(a, b));
   const cfg = await settings();
   const people = Object.values(D.P);
   const tIso = ymd(today());
@@ -948,6 +965,7 @@ async function paneDash(){
     db.from("style_sizes").select("style_id,qty"),
     db.from("advance_requests").select("id").eq("status", "pending"),
     db.from("styles").select("id,style_no,colour")]);
+  const [{ data: runIn }] = await Promise.all([db.from("line_inputs").select("line,style_id,note").eq("closed", false)]);
   const N = v => Number(v || 0);
   const earn = D.outs.reduce((s, o) => s + N(o.pcs) * N(o.company_rate), 0);
   const pcsOut = D.outs.reduce((s, o) => s + N(o.pcs), 0);
@@ -987,7 +1005,9 @@ async function paneDash(){
   const doneOf = sid => (everOut || []).filter(o => SN[sid] && o.style_no === SN[sid].style_no && (o.colour || "") === (SN[sid].colour || "")).reduce((s, o) => s + N(o.pcs), 0);
   const lineCard = l => {
     const lb = (bundles || []).filter(x => x.line === l);
-    const cur = lb[0] && SN[lb[0].style_id];
+    const ri = (runIn || []).find(x => x.line === l);
+    const cur = ri ? SN[ri.style_id] : lb[0] && SN[lb[0].style_id];
+    const onLine = people.filter(x => x.s.role === "tailor" && OPS.find(o => o.id === x.s.assigned_op && o.line === l));
     const wk = D.outs.filter(o => o.line === l).reduce((s, o) => s + N(o.pcs), 0);
     const open = lb.filter(x => !finished.has(x.barcode)).length;
     let prog = `<span class="mut">No bundles yet</span>`;
@@ -996,7 +1016,9 @@ async function paneDash(){
         <div class="bar"><div style="width:${pct}%"></div></div><span class="mut">${ord ? pct + "% · " + n0(Math.max(ord - dn, 0)) + " pcs left" : "Add sizes in Styles to see progress"}</span>`; }
     return `<div class="linecard"><div class="row"><strong style="font-size:15px">Line ${l}</strong><span class="mut">${OPS.filter(o => o.line === l).length} operations</span></div>${prog}
       <div class="row" style="border-top:1px solid var(--line);padding-top:8px;font-size:13px"><span class="mut">Out this week</span><b>${n0(wk)} pcs</b></div>
-      <div class="row" style="font-size:13px"><span class="mut">Bundles in line</span><b>${open}</b></div></div>`;
+      <div class="row" style="font-size:13px"><span class="mut">Bundles in line</span><b>${open}</b></div>
+      <div class="row" style="font-size:13px"><span class="mut">Tailors on line</span><b>${onLine.length}</b></div>
+      <div class="row" style="font-size:13px"><span class="mut">Tailor pay this week</span><b>${rs(D.work.filter(r => (OPS.find(o => o.id === r.operation_id) || {}).line === l).reduce((s, r) => s + payOf(r), 0))}</b></div></div>`;
   };
   // today
   const tailors = people.filter(x => x.s.role === "tailor" && x.s.active), helpers = people.filter(x => x.s.role === "helper" && x.s.active);
@@ -1011,6 +1033,8 @@ async function paneDash(){
   pane(`
     <label class="search"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#64748B" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg><input id="q" placeholder="Search name, style no., bundle no., DC…" autocomplete="off"></label>
     <div id="qres"></div>
+    ${lineChips()}
+    <section class="sec"><h2 style="font-size:17px">${LINEF.v ? "Line " + LINEF.v : "Production by line"}</h2><div class="linegrid">${(LINEF.v ? [LINEF.v] : lineNos).map(lineCard).join("") || `<div class="mut">Add operations first</div>`}</div>${LINEF.v ? `<span class="mut">Day rows and output below are for line ${LINEF.v} only. Money received and helper shifts are for the whole unit.</span>` : ""}</section>
     ${unconf.length || (reqs || []).length ? `<div class="card" style="background:#FEF3C7;border-radius:20px"><h2>Needs your OK</h2>
       ${unconf.map(r => `<div class="item"><div>${esc(D.P[r.staff_id]?.s.name)} · ${dmy(r.day)} · ${N(r.shifts)} shift</div><button class="sm pri" data-cf="${r.id}">Confirm</button></div>`).join("")}
       ${(reqs || []).length ? `<div class="item"><div>${reqs.length} advance request(s)</div><button class="sm" data-t="pay">Open</button></div>` : ""}</div>` : ""}
@@ -1035,7 +1059,6 @@ async function paneDash(){
     <section class="sec"><div class="row"><h2 style="font-size:20px">Staff pay</h2><span class="mut">tap for details</span></div>
       <div class="grid3">${staffCard("supervisor", "Supervisors", "supers")}${staffCard("tailor", "Tailors", "tailors")}${staffCard("helper", "Helpers", "helpers")}</div></section>
     <a href="#" data-t="live" class="banner" style="background:#EFF6FF;color:#1E40AF;text-decoration:none"><span style="font-size:14px;font-weight:600">Live line · bundles waiting at each operation</span><span style="font-weight:700">Open ›</span></a>
-    <section class="sec"><h2 style="font-size:17px">Production by line</h2><div class="linegrid">${lineNos.map(lineCard).join("") || `<div class="mut">Add operations first</div>`}</div></section>
     <div class="grid2 two">
       <section class="sec"><div class="row"><h2 style="font-size:17px">Output by day</h2><span class="mut">pieces</span></div>
         <div class="bars">${dayVals.map(x => `<div><span class="mut" style="font-size:13px;font-weight:600">${x.future ? "–" : x.pcs}</span><div style="height:${x.future ? 4 : Math.max(4, Math.round(x.pcs / maxPcs * 120))}px;background:${x.future ? "#E2E8F0" : x.d === tIso ? "#93C5FD" : "#2563EB"}"></div><span style="font-size:13px;font-weight:600;color:${x.d === tIso ? "var(--blue)" : "var(--mut)"}">${new Date(x.d).toLocaleDateString("en-IN", { weekday: "short" })}</span></div>`).join("")}</div></section>
@@ -1050,6 +1073,7 @@ async function paneDash(){
       <div class="sec"><span class="mut">Company savings (Diwali)</span><span class="display" style="font-size:24px">${rs(savBal)}</span><span class="mut" style="font-size:12px">${cfg.sav}% kept each week</span></div>
       <div class="sec"><span class="mut">TDS cut in ${a.getFullYear()}</span><span class="display" style="font-size:24px">${rs(tdsYear)}</span><span class="mut" style="font-size:12px">${cfg.tds}% each week</span></div>
     </div>`);
+  bindLineChips(paneDash);
   document.getElementById("wkp").onclick = () => { WEEKOFF.v--; paneDash(); };
   document.getElementById("wkn").onclick = () => { if (WEEKOFF.v < 0) { WEEKOFF.v++; paneDash(); } };
   document.querySelectorAll("#pane [data-t]").forEach(x => x.onclick = ev => { ev.preventDefault(); TAB = x.dataset.t; bossView(); window.scrollTo(0, 0); });
@@ -1072,7 +1096,8 @@ async function panePeople(role){
   const hideOwn = x => x.s.id === ME.id && localStorage.getItem("sg_showpay") !== "1";
   pane(weekBar(() => panePeople(role)) + `<div class="card dark"><span style="color:#CBD5E1;font-size:13px">${{ tailor: "Tailors", helper: "Helpers", supervisor: "Supervisors" }[role]} · ${L.filter(x => x.s.active).length} working</span>
       <div class="num">${rs(L.filter(x => !hideOwn(x)).reduce((s, x) => s + x.earned + x.bonus, 0))}</div><span style="color:#CBD5E1;font-size:12px">${role === "tailor" ? n0(L.reduce((s, x) => s + x.pcs, 0)) + " pcs this week" : L.reduce((s, x) => s + x.shifts, 0) + " shifts this week"}</span></div>
-    ${L.map(x => hideOwn(x) ? `<div class="card"><div class="row"><b>${esc(x.s.name)} (you)</b><button class="sm" id="showown">Show</button></div></div>` : personCard(x)).join("") || `<div class="card mut">Nobody added yet</div>`}`);
+    ${L.map(x => hideOwn(x) ? `<div class="card"><div class="row"><b>${esc(x.s.name)} (you)</b><button class="sm" id="showown">Show</button></div></div>` : personCard(x) + (role === "tailor" ? `<div class="card" style="margin-top:-8px;padding:10px 14px"><label>Work for ${esc(x.s.name)}<select data-asg="${x.s.id}"><option value="">— not set —</option>${OPS.map(o => `<option value="${o.id}" ${o.id === x.s.assigned_op ? "selected" : ""}>Line ${o.line} · ${o.seq}. ${esc(o.name)}</option>`).join("")}</select></label></div>` : "")).join("") || `<div class="card mut">Nobody added yet</div>`}`);
+  document.querySelectorAll("[data-asg]").forEach(sel => sel.onchange = async () => { const { error } = await db.rpc("assign_work", { p_staff: sel.dataset.asg, p_op: sel.value || null }); if (error) { alert(errText(error)); panePeople(role); } else sel.style.background = "#DCFCE7"; });
   const so = document.getElementById("showown"); if (so) so.onclick = () => { localStorage.setItem("sg_showpay", "1"); panePeople(role); };
   document.querySelectorAll("[data-hist]").forEach(x => x.onclick = () => { HIST = { id: x.dataset.hist }; TAB = "history"; bossView(); window.scrollTo(0, 0); });
 }
@@ -1570,6 +1595,7 @@ async function paneSupHome(){
     <section class="sec"><div class="row"><h2 style="font-size:18px">Company bill · this week</h2><button class="sm" data-t="bill">Bill &amp; DC ›</button></div>
       <div class="grid2"><div class="tile"><span class="mut">Pieces out</span><b>${n0(pcsWeek)}</b></div><div class="tile"><span class="mut">Bill amount</span><b>${rs(billWeek)}</b></div></div></section>
     <div class="grid2">
+      <a href="#" data-t="assign" class="action"><b>Set tailor work</b><span>tailor · line · operation</span></a>
       <a href="#" data-t="today" class="action"><b>Today's work</b><span>mark for a tailor · undo</span></a>
       <a href="#" data-t="history" class="action"><b>Work history</b><span>any person, any year</span></a>
       ${can("sup_styles") ? `<a href="#" data-t="styles" class="action"><b>Styles & orders</b><span>sizes · order qty</span></a>` : ""}
@@ -1667,6 +1693,32 @@ async function readBarcodeFile(f){
   const work = (async () => { try { const q = new Html5Qrcode("reader", { experimentalFeatures: { useBarCodeDetectorIfSupported: true }, verbose: false });
     const t = await q.scanFile(f, false); try { q.clear(); } catch (e) {} return (t || "").trim() || null; } catch (e) { return null; } })();
   return Promise.race([work, timeout]);
+}
+
+/* ---------- supervisor: set each tailor's line and operation ---------- */
+async function paneAssign(){
+  const { data: tl } = await db.from("staff").select("id,name,assigned_op").eq("role", "tailor").eq("active", true).order("name");
+  const lines = [...new Set(OPS.map(o => o.line))].sort((a, b) => a - b);
+  const sel = JSON.parse(localStorage.getItem("sg_asg") || "{}");
+  const line = Number(sel.line) || lines[0];
+  pane(`<div class="card"><h2>Set tailor work</h2><div class="mut">Pick the tailor, the line and the operation. The tailor's app locks to it until you change it.</div>
+      <label>1 · Tailor<select id="at">${(tl || []).map(t => `<option value="${t.id}" ${t.id === sel.tailor ? "selected" : ""}>${esc(t.name)}</option>`).join("")}</select></label>
+      <span class="cap">2 · Line</span><div class="opchips">${lines.map(l => `<button class="chip ${l === line ? "on" : ""}" data-al="${l}">Line ${l}</button>`).join("")}</div>
+      <span class="cap">3 · Operation</span><div class="opchips">${OPS.filter(o => o.line === line).sort((a, b) => a.seq - b.seq).map(o => `<button class="chip" data-ao="${o.id}">${esc(o.name)}<span>${o.seq}</span></button>`).join("")}</div>
+      <div id="am" class="hide"></div></div>
+    <div class="card"><h2>Who is on what</h2>${lines.map(l => { const L = (tl || []).filter(t => OPS.find(o => o.id === t.assigned_op && o.line === l));
+        return `<div class="item" style="align-items:flex-start"><b>Line ${l}</b><div style="text-align:right">${L.map(t => `${esc(t.name)} · <span class="mut">${esc(OPS.find(o => o.id === t.assigned_op).name)}</span> <button class="sm" data-ar="${t.id}">Remove</button>`).join("<br>") || '<span class="mut">nobody</span>'}</div></div>`; }).join("")}
+      ${(tl || []).filter(t => !t.assigned_op).length ? `<div class="item"><b>Not set</b><div class="mut" style="text-align:right">${(tl || []).filter(t => !t.assigned_op).map(t => esc(t.name)).join(", ")}</div></div>` : ""}</div>`);
+  const save = () => localStorage.setItem("sg_asg", JSON.stringify({ tailor: document.getElementById("at").value, line }));
+  document.getElementById("at").onchange = save;
+  document.querySelectorAll("[data-al]").forEach(b => b.onclick = () => { localStorage.setItem("sg_asg", JSON.stringify({ tailor: document.getElementById("at").value, line: b.dataset.al })); paneAssign(); });
+  document.querySelectorAll("[data-ar]").forEach(b => b.onclick = async () => { if (!confirm("Remove this tailor's work setting?")) return;
+    const { error } = await db.rpc("assign_work", { p_staff: b.dataset.ar, p_op: null }); if (error) alert(errText(error)); else paneAssign(); });
+  document.querySelectorAll("[data-ao]").forEach(b => b.onclick = async () => {
+    const t = document.getElementById("at").value; if (!t) return;
+    const { error } = await db.rpc("assign_work", { p_staff: t, p_op: b.dataset.ao }); if (error) return msg(document.getElementById("am"), errText(error), "err");
+    save(); await paneAssign(); msg(document.getElementById("am"), "Set: " + ((tl || []).find(x => x.id === t) || {}).name + " → Line " + line + " · " + OPS.find(o => o.id === b.dataset.ao).name, "ok");
+  });
 }
 
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
