@@ -285,7 +285,7 @@ window.addEventListener("online", flushQueue);
 
 /* ---------- tailor ---------- */
 /* ---------- helper (view only, shifts come in a later version) ---------- */
-const APPV = "7.5 · 24 Dec";
+const APPV = "7.6 · 24 Dec";
 let WTAB = "home";
 /* ---------- phone Back button: go to the previous page inside the app ---------- */
 let NAV_POP = false;
@@ -1644,8 +1644,8 @@ async function paneSupHome(){
       <a href="#" data-t="tailors" class="action" style="background:#9A3412;color:#fff;min-height:110px"><b style="font-size:19px">4 · Tailors</b><span style="color:#FED7AA">each tailor · today's work · salary</span></a>
     </div>
     <div class="card" style="gap:0;padding:6px 14px">
-      ${[["ratecards", "Rate cards", "operations + rates saved once"], ["assign", "Set tailor work", "line · operations"], ["today", "Today's work", "check · undo"], ["ops", "Operations", "input · DC point"], ["history", "Work history", "any person"], ["myacct", "My account", "my pay · advance"]]
-        .map(([t, l, sub]) => `<a href="#" data-t="${t}" class="item" style="text-decoration:none;color:inherit"><div><b>${l}</b><div class="mut" style="font-size:13px">${sub}</div></div><span style="color:var(--blue);font-weight:700">›</span></a>`).join("")}
+      ${[["ratecards", "Rate cards", "operations + rates saved once", "🏷️", "#DCFCE7"], ["assign", "Set tailor work", "line · operations", "🧵", "#DBEAFE"], ["today", "Today's work", "check · undo", "📋", "#FEF3C7"], ["ops", "Operations", "input · DC point", "⚙️", "#EDE9FE"], ["history", "Work history", "any person", "🕘", "#FCE7F3"], ["myacct", "My account", "my pay · advance", "👤", "#E0F2FE"]]
+        .map(([t, l, sub, ic, bg]) => `<a href="#" data-t="${t}" class="item" style="text-decoration:none;color:inherit;gap:12px;justify-content:flex-start"><span style="width:40px;height:40px;border-radius:12px;background:${bg};display:flex;align-items:center;justify-content:center;font-size:20px;flex:none">${ic}</span><div style="flex:1"><b>${l}</b><div class="mut" style="font-size:13px">${sub}</div></div><span style="color:var(--blue);font-weight:700">›</span></a>`).join("")}
     </div>`);
 
   document.querySelectorAll("#pane [data-t]").forEach(x => x.onclick = ev => { ev.preventDefault(); TAB = x.dataset.t; bossView(); window.scrollTo(0, 0); });
@@ -1891,7 +1891,7 @@ async function jobCard(J, C){
       <div class="grid3" style="margin-top:6px">${big("DC OUT (pcs)", n0(out))}${big("BILLED", rs(billed))}${big("STILL TO COME", rs(Math.max(billed - got, 0)))}</div>
       <div style="font-size:13px;color:#D1FAE5;margin-top:6px">Received ${rs(got)}${oq ? " · not stitched yet " + n0(Math.max(oq - out, 0)) + " pcs" : ""}</div></div>
 
-    <div class="card"><h2>Rate card</h2><div class="mut">One rate for the whole style, every colour. Pick a saved card: its operations and rates come in together.</div>
+    <div class="card"><h2>🏷️ Rate card</h2><div class="mut">One rate for the whole style, every colour. Pick a saved card: its operations and rates come in together.</div>
       <select id="jrc"><option value="">— no rate card —</option>${(groups || []).map(g => `<option value="${g.id}" ${card && g.id === card.id ? "selected" : ""}>${esc(g.name)} · ${g.kind === "top" ? "Top" : "Inner"} · company ₹${g.company_rate ?? "?"}</option>`).join("")}</select>
       ${card ? `<div style="font-size:14px">${Object.entries(cardOps).sort((a, b) => a[1].seq - b[1].seq).map(([n, v]) => `${esc(n)} <b>₹${v.rate}</b>`).join(" · ") || '<span class="mut">this card has no operation rates yet</span>'}</div>
         <div class="mut">Tailor total ₹${Object.values(cardOps).reduce((a, v) => a + N(v.rate), 0).toFixed(2)} · company ₹${card.company_rate ?? "?"}</div>` : ""}
@@ -1969,7 +1969,7 @@ async function paneRateCards(){
     const k = localStorage.getItem("sg_rck") || ed.kind || "inner", RT = ed.id ? ratesOf(ed.id) : {};
     const names = [...new Set([...opNames(k), ...Object.keys(RT)])];
     pane(`<a href="#" id="rcb" class="mut" style="font-weight:600">‹ Rate cards</a>
-      <div class="card"><h2>${ed.id ? "Edit" : "New"} rate card</h2>
+      <div class="card"><div style="display:flex;align-items:center;gap:10px"><span style="font-size:30px">${k === "top" ? "👕" : "🩳"}</span><h2 style="margin:0">${ed.id ? "Edit" : "New"} rate card</h2></div>
         <label>Name<input id="rcn" value="${esc(ed.name || "")}" placeholder="Walmart inner · small group 1-7"></label>
         <div class="opchips"><button class="chip ${k === "inner" ? "on" : ""}" data-rk="inner">Inner (jatti) line</button><button class="chip ${k === "top" ? "on" : ""}" data-rk="top">Top line</button></div>
         <div class="grid2"><label>Company rate Rate ₹<input id="rcc" inputmode="decimal" value="${ed.company_rate ?? ""}"></label><label>Tailor cut %<input id="rcd" inputmode="decimal" value="${ed.deduct_pct ?? 2}"></label></div>
@@ -1998,11 +1998,22 @@ async function paneRateCards(){
       const { error } = await db.from("rate_groups").delete().eq("id", ed.id); if (error) return alert(errText(error)); RC_EDIT = null; paneRateCards(); };
     return;
   }
-  const block = k => `<h3 style="margin:14px 4px 6px">${k === "top" ? "Top line" : "Inner (jatti) line"}</h3>` + ((groups || []).filter(g => (g.kind || "inner") === k).map(g => { const R = ratesOf(g.id);
-    return `<a href="#" class="card" data-rce="${g.id}" style="text-decoration:none;color:inherit;gap:4px"><div class="row"><b style="font-size:17px">${esc(g.name)}</b><span style="color:var(--blue);font-weight:700">Edit ›</span></div>
-      <div class="mut">Company ₹${g.company_rate ?? "?"} · ${Object.keys(R).length} operations · tailor ₹${Object.values(R).reduce((a, v) => a + Number(v || 0), 0).toFixed(2)}</div></a>`; }).join("") || '<div class="card mut">No cards yet</div>');
-  pane(`<div class="card"><h2>Rate cards</h2><div class="mut">Save each rate once: e.g. Walmart, small group 1-7, 5-16, 8-15, S-XL, Bottom padlock, Striped. When you start a style, pick the card and its operations and rates come in.</div>
-    <button class="pri big" id="rcnew">+ New rate card</button></div>${block("inner")}${block("top")}`);
+  const KC = { inner: { ic: "🩳", c1: "#1D4ED8", c2: "#0EA5E9", soft: "#EFF6FF", t: "Inner (jatti) line" }, top: { ic: "👕", c1: "#C2410C", c2: "#F59E0B", soft: "#FFF7ED", t: "Top line" } };
+  const block = k => { const K = KC[k], L = (groups || []).filter(g => (g.kind || "inner") === k);
+    return `<div style="display:flex;align-items:center;gap:8px;margin:16px 4px 8px"><span style="font-size:26px">${K.ic}</span><h3 style="margin:0">${K.t}</h3><span class="mut">· ${L.length} card${L.length === 1 ? "" : "s"}</span></div>` + (L.map(g => { const R = ratesOf(g.id), tot = Object.values(R).reduce((a, v) => a + Number(v || 0), 0), cr = Number(g.company_rate || 0);
+    return `<a href="#" class="card" data-rce="${g.id}" style="text-decoration:none;color:inherit;padding:0;overflow:hidden;gap:0;border:1px solid #E2E8F0">
+      <div style="background:linear-gradient(135deg,${K.c1},${K.c2});color:#fff;padding:12px 14px;display:flex;align-items:center;gap:12px">
+        <div style="width:46px;height:46px;border-radius:14px;background:rgba(255,255,255,.2);display:flex;align-items:center;justify-content:center;font-size:24px">${K.ic}</div>
+        <div style="flex:1"><div style="font-size:17px;font-weight:800">${esc(g.name)}</div><div style="font-size:12px;opacity:.9">${Object.keys(R).length} operations · cut ${Number(g.deduct_pct || 0)}%</div></div>
+        <span style="font-weight:700;background:rgba(255,255,255,.2);border-radius:999px;padding:4px 10px">Edit ›</span></div>
+      <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;padding:10px 14px;background:${K.soft}">
+        <div><div class="mut" style="font-size:11px">COMPANY</div><b>₹${cr ? cr.toFixed(2) : "—"}</b></div>
+        <div><div class="mut" style="font-size:11px">TAILORS</div><b>₹${tot.toFixed(2)}</b></div>
+        ${ME.role === "owner" ? `<div><div class="mut" style="font-size:11px">MARGIN / PC</div><b style="color:${cr - tot >= 0 ? "#166534" : "#B91C1C"}">${cr ? "₹" + (cr - tot).toFixed(2) : "—"}</b></div>` : "<div></div>"}</div>
+      <div style="padding:8px 14px 12px;display:flex;flex-wrap:wrap;gap:6px">${Object.entries(R).map(([n, v]) => `<span style="background:#F1F5F9;border-radius:8px;padding:3px 8px;font-size:12px">${esc(n)} <b>₹${v}</b></span>`).join("") || '<span class="mut" style="font-size:13px">No operation rates yet</span>'}</div></a>`; }).join("") || '<div class="card mut">No cards yet</div>'); };
+  pane(`<div class="card" style="background:linear-gradient(135deg,#047857,#0D9488);color:#fff;border-radius:20px">
+      <div style="display:flex;align-items:center;gap:12px"><span style="font-size:34px">🏷️</span><div><h2 style="margin:0;color:#fff">Rate cards</h2><div style="font-size:13px;color:#D1FAE5">Operations + rates, saved once. Pick a card when you start a style.</div></div></div>
+      <button class="big" id="rcnew" style="background:#fff;color:#047857;font-weight:800;border:none;margin-top:8px">+ New rate card</button></div>${block("inner")}${block("top")}`);
   document.getElementById("rcnew").onclick = () => { RC_EDIT = "new"; paneRateCards(); };
   document.querySelectorAll("[data-rce]").forEach(b => b.onclick = e => { e.preventDefault(); RC_EDIT = b.dataset.rce; localStorage.removeItem("sg_rck"); paneRateCards(); });
 }
@@ -2329,7 +2340,19 @@ async function paneAssign(){
     const { error } = await db.rpc("assign_work", { p_staff: b.dataset.ar, p_ops: [] }); if (error) alert(errText(error)); else paneAssign(); });
 }
 
-if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(r => r.update()).catch(() => {});
+/* new version check: if the server has a newer app, reload once */
+(async function checkNew(){
+  try {
+    const t = await (await fetch('./?v=' + Date.now(), { cache: 'no-store' })).text();
+    const m = t.match(/APPV = "([^"]+)"/);
+    if (m && m[1] !== APPV) {
+      const k = 'sg_reloaded_' + m[1];
+      if (!sessionStorage.getItem(k)) { sessionStorage.setItem(k, '1'); location.reload(); }
+    }
+  } catch (e) {}
+  setTimeout(checkNew, 10 * 60 * 1000);
+})();
 boot();
 </script>
 </body>

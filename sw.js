@@ -1,5 +1,5 @@
 // Keeps the app installable. Always loads fresh from the network; falls back to the last copy when offline.
-const C = "sg-v1";
+const C = "sg-v2";
 self.addEventListener("install", e => { self.skipWaiting(); });
 self.addEventListener("activate", e => { e.waitUntil(self.clients.claim()); });
 self.addEventListener("fetch", e => {
