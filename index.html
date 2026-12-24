@@ -285,7 +285,7 @@ window.addEventListener("online", flushQueue);
 
 /* ---------- tailor ---------- */
 /* ---------- helper (view only, shifts come in a later version) ---------- */
-const APPV = "7.0 · 24 Dec";
+const APPV = "7.1 · 24 Dec";
 let WTAB = "home";
 /* ---------- phone Back button: go to the previous page inside the app ---------- */
 let NAV_POP = false;
@@ -1836,6 +1836,24 @@ async function paneLines(){
   document.querySelectorAll("[data-bko]").forEach(b => b.onclick = e => { e.preventDefault(); BOOK = b.dataset.bko; TAB = "book"; bossView(); });
 }
 
+/* ---------- size rows: add any size (S, 1-7, 5-16, 2XL…) with + Add size ---------- */
+const SIZE_PICKS = ["S","M","L","XL","2XL","3XL","1-7","5-16","8-15"];
+function sizeBox(id){ return `<div id="${id}" class="szbox"><div class="szrows"></div>
+  <div style="display:flex;flex-wrap:wrap;gap:4px;margin:4px 0">${SIZE_PICKS.map(z => `<button type="button" class="chip" data-szp="${z}" style="padding:4px 10px;min-height:0">+ ${z}</button>`).join("")}<button type="button" class="chip" data-szp="" style="padding:4px 10px;min-height:0">+ other size</button></div>
+  <div class="sztot" style="font-weight:700"></div></div>`; }
+function sizeBoxInit(id, onChange, start){
+  const box = document.getElementById(id); if (!box) return () => [];
+  const rows = box.querySelector(".szrows");
+  const read = () => [...rows.querySelectorAll(".szr")].map(r => ({ size: r.querySelector(".szn").value.trim().toUpperCase(), qty: parseInt(r.querySelector(".szq").value, 10) || 0 })).filter(r => r.size && r.qty > 0);
+  const upd = () => { const R = read(), t = R.reduce((a, r) => a + r.qty, 0); box.querySelector(".sztot").textContent = t ? "Total " + n0(t) : ""; onChange && onChange(R, t); };
+  const add = (z, q) => { if (z && [...rows.querySelectorAll(".szn")].some(i => i.value.trim().toUpperCase() === z)) { rows.querySelector(`.szn[value="${z}"]`)?.closest(".szr").querySelector(".szq").focus(); return; }
+    const d = document.createElement("div"); d.className = "szr"; d.style.cssText = "display:grid;grid-template-columns:1fr 1.3fr auto;gap:6px;align-items:end";
+    d.innerHTML = `<label>Size<input class="szn" value="${z || ""}" placeholder="size"></label><label>Pieces<input class="szq" inputmode="numeric" value="${q || ""}" placeholder="0" style="font-weight:700"></label><button type="button" class="sm danger" style="margin-bottom:6px">✕</button>`;
+    d.querySelector("button").onclick = () => { d.remove(); upd(); }; d.querySelectorAll("input").forEach(i => i.oninput = upd); rows.appendChild(d); (z ? d.querySelector(".szq") : d.querySelector(".szn")).focus(); upd(); };
+  box.querySelectorAll("[data-szp]").forEach(b => b.onclick = () => add(b.dataset.szp));
+  (start || []).forEach(r => add(r.size || r, r.qty)); upd();
+  return read;
+}
 /* ---------- Job card: one per style no.; colours inside, newest on top ---------- */
 async function jobCard(J, C){
   const { sum, groups, dcs, dcz, outs, ce, runIn, lines, sortSz } = C;
@@ -1872,8 +1890,7 @@ async function jobCard(J, C){
       <div id="jadd" class="hide" style="margin-top:8px">
         <label>Colour<input id="jac" placeholder="Blue"></label>
         <div class="mut">Order for this colour, size by size (empty if not known yet)</div>
-        <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:6px">${["S","M","L","XL"].map(z => `<label>${z}<input data-jz="${z}" inputmode="numeric" placeholder="0"></label>`).join("")}</div>
-        <div class="grid2"><label>Other size<input id="jzo" placeholder="XXL"></label><label>Pieces<input id="jzq" inputmode="numeric"></label></div>
+        ${sizeBox("jsz")}
         <button class="pri" id="jasave">Add colour</button><div id="jam" class="hide"></div></div></div>
     ${T.map(({ c, S, run }, i) => {
       const st = c.finished ? "Done" : run.length ? "Live · line " + run.map(r => r.line).join(", ") : "Hold";
@@ -1903,13 +1920,12 @@ async function jobCard(J, C){
   $("jrcs").onclick = async () => { const g = $("jrc").value || null;
     const { data: n, error } = await db.rpc("set_style_card", { p_style_key: x0.style_key || styleKey(x0.style_no), p_buyer: x0.buyer || "", p_group: g });
     if (error) return msg($("jrm"), errText(error), "err"); await paneBook(); const m = document.getElementById("jrm"); if (m) msg(m, "Saved for all colours" + (n ? " · " + n + " done entries recounted" : ""), "ok"); };
+  const jRead = sizeBoxInit("jsz");
   $("jaddb").onclick = () => $("jadd").classList.toggle("hide");
   $("jasave").onclick = async () => { const col = $("jac").value.trim(); if (!col) return msg($("jam"), "Type the colour", "err");
     const { data, error } = await db.from("styles").insert({ buyer: x0.buyer, style_no: x0.style_no, style_key: x0.style_key || styleKey(x0.style_no), colour: col, group_id: x0.group_id }).select("id").single();
     if (error) return msg($("jam"), /duplicate/i.test(errText(error)) ? "This colour is already in the job card" : errText(error), "err");
-    const rows = [...document.querySelectorAll("[data-jz]")].map(i => ({ size: i.dataset.jz, qty: parseInt(i.value, 10) || 0 }));
-    const oz = $("jzo").value.trim().toUpperCase(), q = parseInt($("jzq").value, 10) || 0; if (oz && q) rows.push({ size: oz, qty: q });
-    const R2 = rows.filter(r => r.qty > 0); if (R2.length) await db.from("style_sizes").insert(R2.map(r => ({ style_id: data.id, size: r.size, qty: r.qty })));
+    const R2 = jRead(); if (R2.length) await db.from("style_sizes").insert(R2.map(r => ({ style_id: data.id, size: r.size, qty: r.qty })));
     paneBook(); };
   document.querySelectorAll("[data-jfix]").forEach(b => b.onclick = async () => { const v = b.dataset.v === "1";
     if (v && !confirm("Fix this colour's order? After this, no bundle can go above the order for any size.")) return;
@@ -2038,13 +2054,11 @@ async function paneBook(){
         <label style="font-size:16px;font-weight:700">2 · Buyer<input id="nb" placeholder="Walmart" style="${BIG}"></label>
         <div class="grid2"><label style="font-size:16px;font-weight:700">3 · Style no.<input id="ns" placeholder="BWNS2710-0112" style="${BIG}"></label><label style="font-size:16px;font-weight:700">Colour<input id="nc" placeholder="Red canteen stripes" style="${BIG}"></label></div>
         <div style="font-size:16px;font-weight:700">4 · Order quantity by size <span class="mut" style="font-weight:400">(leave empty if not known yet)</span></div>
-        <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:6px">${["S","M","L","XL"].map(z => `<label>${z}<input data-noz="${z}" inputmode="numeric" placeholder="0" style="font-size:18px;font-weight:700"></label>`).join("")}</div>
-        <div class="grid2"><label>Other size<input id="nozo" placeholder="XXL"></label><label>Pieces<input id="nozq" inputmode="numeric"></label></div>
+        ${sizeBox("osz")}
         <input id="noq" type="hidden"><div id="noqt" style="font-size:18px;font-weight:700"></div>
         <div style="font-size:16px;font-weight:700;margin-top:6px">5 · First DC / challan <span class="mut" style="font-weight:400">(optional)</span></div>
         <div class="grid2"><label>DC no.<input id="ndn" placeholder="14558"></label><label>Date<input id="ndd" type="date" value="${ymd(today())}"></label></div>
-        <div class="grid4" style="display:grid;grid-template-columns:repeat(4,1fr);gap:6px">${["S","M","L","XL"].map(z => `<label>${z}<input data-nz="${z}" inputmode="numeric" placeholder="0"></label>`).join("")}</div>
-        <div class="grid2"><label>Other size<input id="nzo" placeholder="XXL"></label><label>Pieces<input id="nzoq" inputmode="numeric"></label></div>
+        ${sizeBox("dsz2")}
         <div id="ndtot" class="mut"></div>
         <div style="font-size:16px;font-weight:700;margin-top:6px">6 · Rates <span class="mut" style="font-weight:400">(optional · can add later)</span></div>
         <label>Rate card (operations + rates saved once)<select id="nrc"><option value="">— type rates below —</option>${(groups || []).map(g => `<option value="${g.id}">${esc(g.name)} · ${g.kind === "top" ? "Top" : "Inner"} · ₹${g.company_rate ?? "?"}</option>`).join("")}</select></label>
@@ -2063,15 +2077,11 @@ async function paneBook(){
       const tt = () => { const v = [...document.querySelectorAll("[data-nop]")].reduce((x, i) => x + (parseFloat(i.value) || 0), 0); document.getElementById("ndtot").dataset.r = v; };
       document.querySelectorAll("[data-nop]").forEach(i => i.oninput = tt); };
     drawOps(); document.getElementById("nl").onchange = drawOps;
-    const dcRows = () => { const r = [...document.querySelectorAll("[data-nz]")].map(i => ({ size: i.dataset.nz, qty: parseInt(i.value, 10) || 0 }));
-      const oz = document.getElementById("nzo").value.trim().toUpperCase(), oq2 = parseInt(document.getElementById("nzoq").value, 10) || 0; if (oz && oq2) r.push({ size: oz, qty: oq2 }); return r.filter(x => x.qty > 0); };
-    const ordRows = () => { const r = [...document.querySelectorAll("[data-noz]")].map(i => ({ size: i.dataset.noz, qty: parseInt(i.value, 10) || 0 }));
-      const oz = document.getElementById("nozo").value.trim().toUpperCase(), q = parseInt(document.getElementById("nozq").value, 10) || 0; if (oz && q) r.push({ size: oz, qty: q }); return r.filter(x => x.qty > 0); };
-    const ordTot = () => { const t = ordRows().reduce((x, y) => x + y.qty, 0); document.getElementById("noq").value = t || ""; document.getElementById("noqt").textContent = t ? "Order total " + n0(t) : ""; dcTot(); };
-    document.querySelectorAll("[data-noz],#nozo,#nozq").forEach(i => i.addEventListener("input", ordTot));
-    const dcTot = () => { const r = dcRows(), t = r.reduce((x, y) => x + y.qty, 0), oq = parseInt(document.getElementById("noq").value, 10) || 0;
+    let ordRows = () => [], dcRows = () => [];
+    const dcTot = () => { const t = dcRows().reduce((x, y) => x + y.qty, 0), oq = ordRows().reduce((x, y) => x + y.qty, 0);
       document.getElementById("ndtot").innerHTML = t ? `DC total <b>${n0(t)}</b>${oq ? (t > oq ? ` · <b style="color:#B91C1C">more than order by ${n0(t - oq)}</b>` : ` · balance ${n0(oq - t)}`) : ""}` : ""; };
-    document.querySelectorAll("[data-nz],#nzo,#nzoq").forEach(i => i.addEventListener("input", dcTot));
+    ordRows = sizeBoxInit("osz", (R, t) => { document.getElementById("noq").value = t || "";  dcTot(); });
+    dcRows = sizeBoxInit("dsz2", dcTot);
     if (NEWSTYLE_OPEN) { NEWSTYLE_OPEN = false; document.getElementById("nl").focus(); }
     document.getElementById("nadd").onclick = async () => {
       const nm = document.getElementById("nm"), buyer = document.getElementById("nb").value.trim(), no = document.getElementById("ns").value.trim(), colour = document.getElementById("nc").value.trim(), oq = parseInt(document.getElementById("noq").value, 10);
