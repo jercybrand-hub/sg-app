@@ -285,7 +285,7 @@ window.addEventListener("online", flushQueue);
 
 /* ---------- tailor ---------- */
 /* ---------- helper (view only, shifts come in a later version) ---------- */
-const APPV = "7.9 · 24 Dec";
+const APPV = "8.0 · 24 Dec";
 let WTAB = "home";
 /* ---------- phone Back button: go to the previous page inside the app ---------- */
 let NAV_POP = false;
@@ -378,7 +378,7 @@ async function tailorView(){
       <div class="sub" style="color:#BFDBFE;font-size:12px">This week so far ${H(sum(all))} · details in Weekly pay</div></div></div>
     <div class="sec">
       ${asg ? `<div class="row" style="background:#F8FAFC;border-radius:14px;padding:10px 12px"><div><span class="cap">My work · set by supervisor</span><div style="font-size:18px;font-weight:700">Line ${asg.line} · ${esc(asg.name)}</div></div><span style="font-size:20px">🔒</span></div>
-        ${myOpsSet.length > 1 ? `<span class="cap">Doing now (tap to switch)</span><div class="opchips">${myOpsSet.map(o => `<button class="chip ${o.id === asg.id ? "on" : ""}" data-myop="${o.id}">${esc(o.name)}<span>${o.seq}</span></button>`).join("")}</div>` : ""}`
+        ${myOpsSet.length > 1 ? `<span class="cap">Doing now (tap to switch)</span><div class="opchips">${myOpsSet.map(o => `<button class="chip ${o.id === asg.id ? "on" : ""}" data-myop="${o.id}">${esc(o.name)}<span>${(o.covers || []).length ? "set" : o.seq}</span></button>`).join("")}</div>` : ""}`
         : `<div class="msg warn">Your work is not set yet. Ask the supervisor to set your line and operation.</div>`}
       <button class="pri big" id="scan">Scan bundle · done</button>
       <div class="grid2"><button id="photo">Photo</button><button id="typed">Type bundle no.</button></div>
@@ -2326,7 +2326,7 @@ async function paneAssign(){
   pane(`<div class="card"><h2>Set tailor work</h2><div class="mut">Pick the tailor, the line, then tap one or more operations and Save. The tailor's app locks to these until you change them.</div>
       <label>1 · Tailor<select id="at">${(tl || []).map(t => `<option value="${t.id}" ${T && t.id === T.id ? "selected" : ""}>${esc(t.name)}</option>`).join("")}</select></label>
       <span class="cap">2 · Line</span><div class="opchips">${lines.map(l => `<button class="chip ${l === line ? "on" : ""}" data-al="${l}">Line ${l}</button>`).join("")}</div>
-      <span class="cap">3 · Operations (tap to add / remove)</span><div class="opchips">${OPS.filter(o => o.line === line).sort((a, b) => a.seq - b.seq).map(o => `<button class="chip ${picked.has(o.id) ? "on" : ""}" data-ao="${o.id}">${esc(o.name)}<span>${o.seq}${o.id === inName(line) ? " · input" : ""}${o.is_out ? " · DC" : ""}</span></button>`).join("")}</div>
+      <span class="cap">3 · Operations (tap to add / remove)</span><div class="opchips">${OPS.filter(o => o.line === line).sort((a, b) => a.seq - b.seq).map(o => `<button class="chip ${picked.has(o.id) ? "on" : ""}" data-ao="${o.id}">${esc(o.name)}<span>${(o.covers || []).length ? "set · " + esc(o.covers.join(" + ")) : o.seq}${o.id === inName(line) ? " · input" : ""}${o.is_out ? " · DC" : ""}</span></button>`).join("")}</div>
       <button class="pri big" id="asave">Save for ${esc(T ? T.name : "")}</button><div id="am" class="hide"></div></div>
     <div class="card"><h2>Who is on what</h2>${lines.map(l => { const L = (tl || []).filter(t => opsOf(t).some(o => o.line === l));
         return `<div class="item" style="align-items:flex-start"><b>Line ${l}</b><div style="text-align:right">${L.map(t => `${esc(t.name)} · <span class="mut">${opsOf(t).map(o => esc(o.name)).join(", ")}</span> <button class="sm" data-ar="${t.id}">Remove</button>`).join("<br>") || '<span class="mut">nobody</span>'}</div></div>`; }).join("")}
