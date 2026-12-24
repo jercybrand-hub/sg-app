@@ -285,7 +285,7 @@ window.addEventListener("online", flushQueue);
 
 /* ---------- tailor ---------- */
 /* ---------- helper (view only, shifts come in a later version) ---------- */
-const APPV = "9.1 · 24 Dec";
+const APPV = "9.3 · 24 Dec";
 let WTAB = "home";
 /* ---------- phone Back button: go to the previous page inside the app ---------- */
 let NAV_POP = false;
@@ -730,17 +730,27 @@ async function paneToday(){
   rows.forEach(r => { const n = r.staff?.name || "?"; byStaff[n] = byStaff[n] || { pcs: 0, amt: 0 }; byStaff[n].pcs += r.qty; byStaff[n].amt += payOf(r); });
   const wages = Object.values(byStaff).reduce((a, x) => a + x.amt, 0);
   const pending = rows.filter(r => r.rate == null).length;
-  pane(`<div class="card" style="padding:10px 14px"><label>Day<input type="date" id="tday" value="${ymd(d0)}" max="${ymd(today())}"></label><span class="mut">Each entry stays on the day it was stitched. Pick an older day to check or undo its entries.</span></div>
-    <div id="chk"></div><div id="mft"></div><div class="grid2">
-      <div class="card dark"><span style="color:#CBD5E1;font-size:13px">Tailor wages today</span><div class="num">${rs(wages)}</div></div>
-      <div class="card"><span class="mut">Entries today</span><div class="num">${rows.length}</div>${pending ? `<span class="pill" style="background:#FEF3C7;color:#92400E">${pending} waiting for rate</span>` : ""}</div>
-    </div>
-    <div class="card"><h2>By tailor</h2>
-      ${Object.keys(byStaff).length ? `<table><tr><th>Name</th><th>Qty</th><th>Amount</th></tr>${Object.entries(byStaff).map(([n,x]) => `<tr><td>${esc(n)}</td><td>${x.pcs}</td><td>${rs(x.amt)}</td></tr>`).join("")}</table>` : `<div class="mut">No work yet today</div>`}
-    </div>
-    <div class="card"><h2>Latest entries</h2>
-      ${rows.slice(0, 40).map(r => `<div class="item"><div><div>${esc(r.staff?.name)} · ${esc(r.operations?.name)}</div><div class="mut">${esc(r.bundles?.bundle_no || r.bundles?.barcode)} · ${esc(r.bundles?.styles?.style_no)} · ${r.qty} pcs · ${r.how}${r.how !== "scan" ? " ⚑" : ""}</div></div><button class="sm danger" data-u="${r.id}">Undo</button></div>`).join("") || `<div class="mut">—</div>`}
-    </div>`);
+  const pcsAll = rows.reduce((x, r) => x + Number(r.qty || 0), 0);
+  const isToday = ymd(d0) === ymd(today());
+  const bx = (lab, v) => `<div style="background:rgba(255,255,255,.16);border-radius:12px;padding:8px"><div style="font-size:11px;color:#FEF3C7">${lab}</div><div style="font-size:19px;font-weight:800">${v}</div></div>`;
+  const tm = d => new Date(d).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" });
+  pane(`<div class="card" style="background:linear-gradient(135deg,#B45309,#F59E0B);color:#fff;border-radius:20px">
+      <div class="row"><div style="display:flex;align-items:center;gap:10px"><span style="font-size:28px">📋</span><div><h2 style="margin:0;color:#fff">${isToday ? "Today's work" : "Work on " + dmy(d0)}</h2><div style="font-size:12px;color:#FEF3C7">Each entry stays on the day it was stitched</div></div></div></div>
+      <input type="date" id="tday" value="${ymd(d0)}" max="${ymd(today())}" style="margin-top:8px;background:rgba(255,255,255,.95)">
+      <div class="grid3" style="margin-top:8px">${bx("TAILOR PAY", rs(wages))}${bx("PIECES", n0(pcsAll))}${bx("ENTRIES", rows.length)}</div>
+      ${pending ? `<div style="margin-top:6px;background:rgba(255,255,255,.2);border-radius:10px;padding:6px 10px;font-size:13px">⚠ ${pending} entries waiting for rate</div>` : ""}</div>
+    <div class="card" style="gap:0"><h2 style="margin:0 0 6px">✂️ By tailor</h2>
+      ${Object.keys(byStaff).length ? Object.entries(byStaff).sort((x, y) => y[1].amt - x[1].amt).map(([n, x]) => `<div style="display:flex;align-items:center;gap:10px;padding:9px 0;border-top:1px solid #F1F5F9">
+          <span style="width:34px;height:34px;border-radius:50%;background:#FEF3C7;color:#B45309;display:flex;align-items:center;justify-content:center;font-weight:800">${esc(n.slice(0, 1).toUpperCase())}</span>
+          <div style="flex:1"><b>${esc(n)}</b><div class="mut" style="font-size:12px">${n0(x.pcs)} pcs</div></div><b>${rs(x.amt)}</b></div>`).join("") : `<div class="mut">No work yet</div>`}</div>
+    <div class="card" style="gap:0"><div class="row" style="margin-bottom:6px"><h2 style="margin:0">🧾 Entries</h2><span class="mut" style="font-size:12px">${rows.length}</span></div>
+      ${rows.map(r => `<div style="display:grid;grid-template-columns:44px 1fr auto auto;gap:8px;align-items:center;padding:9px 0;border-top:1px solid #F1F5F9">
+          <span class="mut" style="font-size:12px">${tm(r.done_at)}</span>
+          <div style="min-width:0"><b>${esc(r.staff?.name)}</b> <span style="color:#B45309">· ${esc(r.operations?.name)}</span><div class="mut" style="font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">B.${esc(r.bundles?.bundle_no || r.bundles?.barcode)} · ${esc(r.bundles?.styles?.style_no)} ${esc(r.bundles?.size || "")} · ${r.qty} pcs</div></div>
+          <b style="font-size:14px">${r.rate == null ? "—" : rs(payOf(r))}</b>
+          <button class="sm danger" data-u="${r.id}" style="padding:4px 8px">✕</button></div>`).join("") || `<div class="mut">No entries</div>`}</div>
+    <div style="font-size:12px;font-weight:700;letter-spacing:.6px;color:#64748B;margin:6px 4px">SUPERVISOR TOOLS</div>
+    <div id="chk"></div><div id="mft"></div>`);
   document.getElementById("tday").onchange = e => { TODAY_DAY = e.target.value === ymd(today()) ? null : e.target.value; paneToday(); };
   document.querySelectorAll("[data-u]").forEach(b => b.onclick = async () => {
     if (!confirm("Remove this entry? It will be logged.")) return;
@@ -2380,18 +2390,27 @@ async function paneAssign(){
   const picked = new Set(sel.tailor === (T && T.id) && sel.picked && Number(sel.line) === line ? sel.picked : cur.filter(id => (OPS.find(o => o.id === id) || {}).line === line));
   const opsOf = t => (t.assigned_ops || []).map(id => OPS.find(o => o.id === id)).filter(Boolean);
   const inName = l => (OPS.find(o => o.line === l && o.is_in) || OPS.filter(o => o.line === l).sort((a, b) => a.seq - b.seq)[0] || {}).id;
-  pane(`<div class="card"><h2>Set tailor work</h2><div class="mut">Pick the tailor, the line, then tap one or more operations and Save. The tailor's app locks to these until you change them.</div>
-      <label>1 · Tailor<select id="at">${(tl || []).map(t => `<option value="${t.id}" ${T && t.id === T.id ? "selected" : ""}>${esc(t.name)}</option>`).join("")}</select></label>
-      <span class="cap">2 · Line</span><div class="opchips">${lines.map(l => `<button class="chip ${l === line ? "on" : ""}" data-al="${l}">Line ${l}</button>`).join("")}</div>
-      <span class="cap">3 · Operations (tap to add / remove)</span><div class="opchips">${OPS.filter(o => o.line === line).sort((a, b) => a.seq - b.seq).map(o => `<button class="chip ${picked.has(o.id) ? "on" : ""}" data-ao="${o.id}">${esc(o.name)}<span>${(o.covers || []).length ? "set · " + esc(o.covers.join(" + ")) : o.seq}${o.id === inName(line) ? " · input" : ""}${o.is_out ? " · DC" : ""}</span></button>`).join("")}</div>
+  pane(`<div class="card" style="background:linear-gradient(135deg,#1D4ED8,#0EA5E9);color:#fff;border-radius:20px">
+      <div style="display:flex;align-items:center;gap:10px"><span style="font-size:28px">🧵</span><div><h2 style="margin:0;color:#fff">Tailor work</h2><div style="font-size:12px;color:#DBEAFE">Pick tailor, line and operations · the tailor's app locks to it</div></div></div></div>
+    <div class="card" style="gap:12px">
+      <div><div style="font-size:12px;font-weight:700;color:#1D4ED8;letter-spacing:.5px;margin-bottom:4px">TAILOR</div><select id="at" style="font-size:17px;font-weight:700;height:50px">${(tl || []).map(t => `<option value="${t.id}" ${T && t.id === T.id ? "selected" : ""}>${esc(t.name)}</option>`).join("")}</select></div>
+      <div><div style="font-size:12px;font-weight:700;color:#1D4ED8;letter-spacing:.5px;margin-bottom:4px">LINE</div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap">${lines.map(l => `<button data-al="${l}" style="border-radius:12px;padding:9px 16px;font-weight:700;border:2px solid #1D4ED8;background:${l === line ? "#1D4ED8" : "#fff"};color:${l === line ? "#fff" : "#1D4ED8"}">Line ${l}</button>`).join("")}</div></div>
+      <div><div style="font-size:12px;font-weight:700;color:#1D4ED8;letter-spacing:.5px;margin-bottom:4px">OPERATIONS <span style="color:#94A3B8;font-weight:500">· tap one or more</span></div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px">${OPS.filter(o => o.line === line).sort((a, b) => a.seq - b.seq).map(o => `<button data-ao="${o.id}" class="${picked.has(o.id) ? "on" : ""}" style="text-align:left;border-radius:12px;padding:10px;border:2px solid ${picked.has(o.id) ? "#1D4ED8" : "#E2E8F0"};background:${picked.has(o.id) ? "#EFF6FF" : "#fff"};font-weight:600">${picked.has(o.id) ? "✓ " : ""}${esc(o.name)}<div style="font-size:11px;color:#64748B;font-weight:500">${(o.covers || []).length ? "set · " + esc(o.covers.join(" + ")) : o.id === inName(line) || isInOp(o) ? "input" : o.is_out ? "DC point" : "op " + o.seq}</div></button>`).join("")}</div></div>
       <button class="pri big" id="asave">Save for ${esc(T ? T.name : "")}</button><div id="am" class="hide"></div></div>
-    <div class="card"><h2>Who is on what</h2>${lines.map(l => { const L = (tl || []).filter(t => opsOf(t).some(o => o.line === l));
-        return `<div class="item" style="align-items:flex-start"><b>Line ${l}</b><div style="text-align:right">${L.map(t => `${esc(t.name)} · <span class="mut">${opsOf(t).map(o => esc(o.name)).join(", ")}</span> <button class="sm" data-ar="${t.id}">Remove</button>`).join("<br>") || '<span class="mut">nobody</span>'}</div></div>`; }).join("")}
-      ${(tl || []).filter(t => !opsOf(t).length).length ? `<div class="item"><b>Not set</b><div class="mut" style="text-align:right">${(tl || []).filter(t => !opsOf(t).length).map(t => esc(t.name)).join(", ")}</div></div>` : ""}</div>`);
+    <div style="font-size:12px;font-weight:700;letter-spacing:.6px;color:#64748B;margin:6px 4px">WHO IS ON WHAT</div>
+    ${lines.map(l => { const L = (tl || []).filter(t => opsOf(t).some(o => o.line === l));
+      return `<div class="card" style="gap:0"><div class="row" style="margin-bottom:4px"><b style="font-size:16px">Line ${l}</b><span class="mut" style="font-size:12px">${L.length} tailor${L.length === 1 ? "" : "s"}</span></div>
+        ${L.map(t => `<div style="display:flex;align-items:center;gap:10px;padding:8px 0;border-top:1px solid #F1F5F9">
+          <span style="width:32px;height:32px;border-radius:50%;background:#DBEAFE;color:#1D4ED8;display:flex;align-items:center;justify-content:center;font-weight:800;flex:none">${esc(t.name.slice(0, 1).toUpperCase())}</span>
+          <div style="flex:1;min-width:0"><b>${esc(t.name)}</b><div style="font-size:12px;color:#475569">${opsOf(t).map(o => esc(o.name)).join(" · ")}</div></div>
+          <button class="sm danger" data-ar="${t.id}" style="padding:4px 8px">✕</button></div>`).join("") || '<div class="mut" style="padding:6px 0">Nobody</div>'}</div>`; }).join("")}
+    ${(tl || []).filter(t => !opsOf(t).length).length ? `<div class="card"><b>Not set yet</b><div class="mut">${(tl || []).filter(t => !opsOf(t).length).map(t => esc(t.name)).join(", ")}</div></div>` : ""}`);
   const keep = (o) => localStorage.setItem("sg_asg", JSON.stringify(Object.assign({ tailor: document.getElementById("at").value, line, picked: [...picked] }, o)));
   document.getElementById("at").onchange = () => { localStorage.setItem("sg_asg", JSON.stringify({ tailor: document.getElementById("at").value })); paneAssign(); };
   document.querySelectorAll("[data-al]").forEach(b => b.onclick = () => { keep({ line: Number(b.dataset.al), picked: [] }); paneAssign(); });
-  document.querySelectorAll("[data-ao]").forEach(b => b.onclick = () => { const id = b.dataset.ao; picked.has(id) ? picked.delete(id) : picked.add(id); keep({}); b.classList.toggle("on"); });
+  document.querySelectorAll("[data-ao]").forEach(b => b.onclick = () => { const id = b.dataset.ao; picked.has(id) ? picked.delete(id) : picked.add(id); keep({}); paneAssign(); });
   document.getElementById("asave").onclick = async () => {
     if (!T) return;
     const { error } = await db.rpc("assign_work", { p_staff: T.id, p_ops: [...picked] }); if (error) return msg(document.getElementById("am"), errText(error), "err");
