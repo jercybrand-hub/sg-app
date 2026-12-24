@@ -285,7 +285,7 @@ window.addEventListener("online", flushQueue);
 
 /* ---------- tailor ---------- */
 /* ---------- helper (view only, shifts come in a later version) ---------- */
-const APPV = "8.2 · 24 Dec";
+const APPV = "8.6 · 24 Dec";
 let WTAB = "home";
 /* ---------- phone Back button: go to the previous page inside the app ---------- */
 let NAV_POP = false;
@@ -1272,11 +1272,16 @@ async function paneBill(){
       <div style="text-align:right"><b>${title}</b><div class="mut">${no}</div><div class="mut">${dmy(from)} – ${dmy(to)}</div></div></div>
     <div class="mut">To: <b style="color:var(--ink)">Akruthi Apparrel Unit-II</b></div>`;
   const billNo = "SG/" + from.replace(/-/g, "").slice(2) + "-" + to.replace(/-/g, "").slice(4);
-  pane(`<div class="card noprint">
-      <div class="tabs"><button class="${mode === "bill" ? "on" : ""}" data-mode="bill">Company bill</button><button class="${mode === "dc" ? "on" : ""}" data-mode="dc">Output DC</button></div>
+  const bx = (ic, lab, v) => `<div style="background:rgba(255,255,255,.16);border-radius:14px;padding:10px"><div style="font-size:11px;color:#E0F2FE">${ic} ${lab}</div><div style="font-size:19px;font-weight:800">${v}</div></div>`;
+  pane(`<div class="card noprint" style="background:linear-gradient(135deg,#0F766E,#0284C7);color:#fff;border-radius:20px">
+      <div class="row"><div style="display:flex;align-items:center;gap:10px"><span style="font-size:30px">🧮</span><div><h2 style="margin:0;color:#fff">Bills</h2><div style="font-size:12px;color:#E0F2FE">${dmy(from)} – ${dmy(to)}</div></div></div>
+        <button id="bwk" style="background:rgba(255,255,255,.2);color:#fff;border:none;border-radius:10px;padding:8px 12px;font-weight:700">This week</button></div>
+      <div class="grid2" style="margin-top:10px">${bx("👕", "PIECES OUT", n0(pcs))}${bx("🧾", "BILL", rs(total))}${bx("🏛️", "GST " + cfg.gst + "%", rs(gst))}${bx("💰", "RECEIVED", rs(got))}</div></div>
+    <div class="card noprint" style="gap:10px">
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px">${[["bill", "🧾 Company bill"], ["dc", "🚚 Output DC"]].map(([k, l]) => `<button data-mode="${k}" style="border-radius:12px;padding:11px;font-weight:700;border:2px solid #0F766E;background:${mode === k ? "#0F766E" : "#fff"};color:${mode === k ? "#fff" : "#0F766E"}">${l}</button>`).join("")}</div>
       <div class="grid2"><label>From<input type="date" id="bf" value="${from}"></label><label>To<input type="date" id="bt" value="${to}"></label></div>
-      <div class="row"><button class="sm" id="bwk">This week</button><button class="pri" id="bprint">Print / Save PDF</button></div>
-      ${noRate.length ? `<div class="msg warn">${noRate.map(l => esc(l.style_no) + " " + esc(l.size || "")).join(", ")} has no company rate. Set the rate group in Styles.</div>` : ""}
+      <button class="pri big" id="bprint">🖨️ Print / Save PDF</button>
+      ${noRate.length ? `<div class="msg warn">${noRate.map(l => esc(l.style_no) + " " + esc(l.size || "")).join(", ")} has no company rate. Pick a rate card in its job card.</div>` : ""}
     </div>
     <div class="card printarea">
     ${mode === "bill" ? `${head("BILL", "No. " + billNo)}
@@ -1291,24 +1296,27 @@ async function paneBill(){
       <tr><th colspan="4">Total · ${(outs || []).length} bundles</th><th style="text-align:right">${pcs}</th></tr></table>
       <div class="grid2" style="margin-top:40px"><div class="mut">Sent by ____________</div><div class="mut" style="text-align:right">Received by ____________</div></div>`}
     </div>
-    ${!can("sup_bill") ? "" : `<div class="card noprint"><h2>Company payment · week of ${dmy(wk)}</h2>
+    ${!can("sup_bill") ? "" : `<div class="card noprint"><div class="row"><h2 style="margin:0">💰 Company payments</h2><span class="mut" style="font-size:12px">week of ${dmy(wk)}</span></div>
       <div class="mut">Bill ${rs(total)} (+ GST ${rs(gst)} credited at month end). Company pays ${cfg.adv}% now and the rest next week, after cutting TDS ${cfg.tds}% (${rs(total * cfg.tds / 100)}), savings ${cfg.sav}% (${rs(total * cfg.sav / 100)}), canteen and other cuts.</div>
-      ${CE.map(e => `<div class="item"><div>${CK[e.kind]}${e.styles ? ` · <b>${esc(e.styles.style_no)}</b>` : ""}${e.pct ? " · " + Number(e.pct) + "%" : ""}${e.note ? ` <span class="mut">${esc(e.note)}</span>` : ""}${e.photo_path ? ` · <a href="#" data-ph="${esc(e.photo_path)}">photo</a>` : ""}</div>
+      ${CE.map(e => `<div class="item"><div>${({ passed: "✅", received: "💰", tds: "🏛️", savings: "🪔", canteen: "🍛", esi: "🩺", pf: "🏦", room: "🏠", other_cut: "✂️", gst_received: "🧾", gst_paid: "📤", savings_paid: "🎁" })[e.kind] || "•"} ${CK[e.kind]}${e.styles ? ` · <b>${esc(e.styles.style_no)}</b>` : ""}${e.pct ? " · " + Number(e.pct) + "%" : ""}${e.note ? ` <span class="mut">${esc(e.note)}</span>` : ""}${e.photo_path ? ` · <a href="#" data-ph="${esc(e.photo_path)}">photo</a>` : ""}</div>
         <div class="row"><b style="color:${CO_PLUS.includes(e.kind) ? "#166534" : e.kind === "gst_paid" || e.kind === "passed" ? "#64748B" : "#B91C1C"}">${e.kind === "passed" ? n0(e.amount) + " pcs" : (CO_PLUS.includes(e.kind) ? "+" : "−") + rs(e.amount)}</b><button class="sm danger" data-cd="${e.id}">✕</button></div></div>`).join("") || `<div class="mut">Nothing entered yet for this week</div>`}
       ${passed ? `<div class="item"><div><b>Company passed ${n0(passed)} pcs</b><div class="mut">Our count ${n0(pcs)} pcs · difference ${pcs - passed > 0 ? "−" : "+"}${n0(Math.abs(pcs - passed))} pcs${pcs !== passed && total ? " · about " + rs(Math.abs(pcs - passed) * total / Math.max(pcs, 1)) : ""}</div></div><b style="color:${pcs === passed ? "#166534" : "#B91C1C"}">${pcs === passed ? "Match" : "Check"}</b></div>` : ""}
       <div class="item"><div><b>Net received this week</b><div class="mut">received − cuts (TDS, savings, canteen…)</div></div><b>${rs(got - cuts)}</b></div>
+      <button class="pri" id="caddb">+ Add payment / cut / passed pcs</button>
+      <div id="cadd" class="hide" style="display:none;flex-direction:column;gap:8px;background:#F8FAFC;border-radius:14px;padding:10px">
       <div class="grid2"><label>Type<select id="ck">${Object.entries(CK).map(([k, l]) => `<option value="${k}">${l}</option>`).join("")}</select></label>
         <label id="calbl">Amount ₹ / pieces<input id="ca" inputmode="decimal" value="${pcs}"></label></div>
       <label>Style (optional)<select id="cs"><option value="">All styles / whole bill</option>${(stl || []).map(x => `<option value="${x.id}">${esc(x.style_no)} ${esc(x.colour || "")}</option>`).join("")}</select></label>
       <div class="grid2"><label>% of bill (for received)<input id="cp" inputmode="decimal" value="${cfg.adv}"></label><label>Note<input id="cn" placeholder="e.g. balance of last week"></label></div>
       <label>Photo (passed bill, 80% bill, canteen message…)<input type="file" id="cf" accept="image/*" capture="environment" style="height:auto;padding:10px"></label>
-      <button class="pri" id="csave">Save</button><div id="cm" class="hide"></div>
+      <button class="pri" id="csave">Save</button></div><div id="cm" class="hide"></div>
     </div>`}`);
   if (!can("sup_bill")) { document.querySelectorAll("[data-mode]").forEach(bt => bt.onclick = () => { localStorage.setItem("sg_bmode", bt.dataset.mode); paneBill(); });
     document.getElementById("bf").onchange = e => { localStorage.setItem("sg_bfrom", e.target.value); paneBill(); };
     document.getElementById("bt").onchange = e => { localStorage.setItem("sg_bto", e.target.value); paneBill(); };
     document.getElementById("bwk").onclick = () => { localStorage.removeItem("sg_bfrom"); localStorage.removeItem("sg_bto"); WEEKOFF.v = 0; paneBill(); };
     document.getElementById("bprint").onclick = () => window.print(); return; }
+  const cab = document.getElementById("caddb"); if (cab) cab.onclick = () => { const d = document.getElementById("cadd"), h = d.classList.toggle("hide"); d.style.display = h ? "none" : "flex"; };
   const ckEl = document.getElementById("ck"), caEl = document.getElementById("ca"), cpEl = document.getElementById("cp");
   cpEl.oninput = () => { if (ckEl.value === "received") caEl.value = (total * (parseFloat(cpEl.value) || 0) / 100).toFixed(2); };
   ckEl.onchange = () => { if (ckEl.value === "received") cpEl.oninput(); else { const v = suggest(ckEl.value); caEl.value = v ? v.toFixed(2) : ""; } };
@@ -1635,10 +1643,10 @@ async function paneSupHome(){
   pane(`
     ${alerts ? `<a href="#" data-t="alerts" class="banner" style="background:#FEF3C7;color:#92400E;text-decoration:none"><b>${alerts} thing(s) need you</b><span>${A.advs.length ? A.advs.length + " advance · " : ""}${A.bn.length ? A.bn.length + " bundles to check" : ""} ›</span></a>` : ""}
     <div class="grid2">
-      <a href="#" data-t="book" class="action" style="background:linear-gradient(135deg,#047857,#0D9488);color:#fff;min-height:110px"><b style="font-size:19px">1 · Styles</b><span style="color:#D1FAE5">new style · line · order · DC · rates · history</span></a>
-      <a href="#" data-t="lines" class="action" style="background:#1E40AF;color:#fff;min-height:110px"><b style="font-size:19px">2 · Lines</b><span style="color:#DBEAFE">what runs on each line · ${(live || []).length} bundles in line</span></a>
-      <a href="#" data-t="shifts" class="action" style="background:#6D28D9;color:#fff;min-height:110px"><b style="font-size:19px">3 · Shifts</b><span style="color:#EDE9FE">helpers & my shift · ${todayShifts.length ? todayShifts.length + " entered today" : "not entered today"}</span></a>
-      <a href="#" data-t="tailors" class="action" style="background:#9A3412;color:#fff;min-height:110px"><b style="font-size:19px">4 · Tailors</b><span style="color:#FED7AA">each tailor · today's work · salary</span></a>
+      <a href="#" data-t="book" class="action" style="background:linear-gradient(135deg,#047857,#0D9488);color:#fff;min-height:104px;align-items:flex-start;justify-content:space-between;gap:8px"><span style="font-size:30px;line-height:1">🧾</span><b style="font-size:19px">Styles</b></a>
+      <a href="#" data-t="lines" class="action" style="background:linear-gradient(135deg,#1D4ED8,#0EA5E9);color:#fff;min-height:104px;align-items:flex-start;justify-content:space-between;gap:8px"><span style="font-size:30px;line-height:1">🏭</span><b style="font-size:19px">Lines</b></a>
+      <a href="#" data-t="shifts" class="action" style="background:linear-gradient(135deg,#6D28D9,#A855F7);color:#fff;min-height:104px;align-items:flex-start;justify-content:space-between;gap:8px"><span style="font-size:30px;line-height:1">🕗</span><b style="font-size:19px">Shifts</b></a>
+      <a href="#" data-t="tailors" class="action" style="background:linear-gradient(135deg,#C2410C,#F59E0B);color:#fff;min-height:104px;align-items:flex-start;justify-content:space-between;gap:8px"><span style="font-size:30px;line-height:1">✂️</span><b style="font-size:19px">Tailors</b></a>
     </div>
     <div class="card" style="gap:0;padding:6px 14px">
       ${[["ratecards", "Rate cards", "operations + rates saved once", "🏷️", "#DCFCE7"], ["assign", "Set tailor work", "line · operations", "🧵", "#DBEAFE"], ["today", "Today's work", "check · undo", "📋", "#FEF3C7"], ["ops", "Operations", "input · DC point", "⚙️", "#EDE9FE"], ["history", "Work history", "any person", "🕘", "#FCE7F3"], ["myacct", "My account", "my pay · advance", "👤", "#E0F2FE"]]
@@ -1789,25 +1797,25 @@ async function paneLines(){
   const sel = Number(localStorage.getItem("sg_lsel")) || 0;
   const N = v => Number(v || 0);
   const lineCard = l => {
-    const run = (ins || []).find(i => i.line === l && !i.closed), past = (ins || []).filter(i => i.line === l && (i !== run));
+    const run = (ins || []).find(i => i.line === l && !i.closed), past = (ins || []).filter(i => i.line === l && i !== run);
     const who = (tl || []).filter(t => (t.assigned_ops || []).some(id => (OPS.find(o => o.id === id) || {}).line === l));
     const inLine = (live || []).filter(b => b.line === l).length;
     const outT = (outs || []).filter(o => o.line === l).reduce((x, o) => x + N(o.pcs), 0);
-    const opL = new Set(OPS.filter(o => o.line === l).map(o => o.id));
-    const pcsT = (tw || []).filter(w => opL.has(w.operation_id)).reduce((x, w) => x + N(w.qty), 0);
-    return `<div class="card" style="gap:8px">
-      <div class="row"><div><h2 style="font-size:24px;margin:0">Line ${l}</h2><span style="font-size:13px;font-weight:700;color:${kindOf(l) === "top" ? "#9A3412" : "#1E40AF"}">${kindOf(l) === "top" ? "TOP LINE" : "INNER (JATTI) LINE"}</span></div>
-        <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;justify-content:flex-end"><button class="sm" data-lkind="${l}" data-k="${kindOf(l) === "top" ? "inner" : "top"}">Make ${kindOf(l) === "top" ? "Inner" : "Top"}</button><button class="sm" data-lrn="${l}">Change no.</button></div></div>
-      ${run ? `<a href="#" data-bko="${run.style_id}" style="text-decoration:none;color:inherit;background:#EFF6FF;border-radius:14px;padding:10px"><span class="cap">Running now · since ${dmy(run.created_at)}</span><div style="font-size:19px;font-weight:700">${esc(run.styles?.style_no)} · ${esc(run.styles?.colour || "")}</div><div class="mut">${esc(run.styles?.buyer || "")}${run.styles?.order_qty ? " · order " + n0(run.styles.order_qty) : ""} · open ›</div></a>` : `<div class="msg warn">No style running. Start one in Styles.</div>`}
-      <div class="grid3"><div class="tile"><span class="mut">Bundles in line</span><b>${inLine}</b></div><div class="tile"><span class="mut">Out today</span><b>${n0(outT)}</b></div><div class="tile"><span class="mut">Tailors</span><b>${who.length}</b></div></div>
-      ${who.length ? `<div class="mut" style="font-size:13px">${who.map(t => esc(t.name)).join(", ")}</div>` : ""}
-      <span class="cap">Bundles waiting at each operation</span>
-      <div style="display:flex;flex-wrap:wrap;gap:6px">${waiting(l).map(w => `<span style="background:${w.n ? "#FEF3C7" : "#F1F5F9"};border-radius:10px;padding:4px 8px;font-size:13px">${esc(w.o.name)} <b>${w.n}</b></span>`).join("")}</div>
-      ${(() => { const by = {}; (outs || []).filter(o => o.line === l).forEach(o => { const k = o.style_no + " · " + (o.colour || ""); by[k] = (by[k] || 0) + Number(o.pcs || 0); });
-        return Object.keys(by).length ? `<span class="cap">Out today by style</span>${Object.entries(by).map(([k, v]) => `<div class="item"><span>${esc(k)}</span><b>${n0(v)} pcs</b></div>`).join("")}` : ""; })()}
-      ${sel === l ? `<h3 style="margin:8px 0 0">History on line ${l}</h3>${past.map(i => `<a href="#" data-bko="${i.style_id}" class="item" style="text-decoration:none;color:inherit"><div><b>${esc(i.styles?.style_no)} · ${esc(i.styles?.colour || "")}</b><div class="mut">${dmy(i.created_at)}${i.closed ? "" : " · running"}</div></div><span>›</span></a>`).join("") || '<div class="mut">No earlier styles</div>'}<button class="sm" data-lh="0">Hide history</button>`
-        : `<button class="sm" data-lh="${l}">Show history</button>`}
-      <div class="grid2"><button class="sm" data-lt="live">Live bundles ›</button><button class="sm" data-lt="assign">Set tailors ›</button></div></div>`; };
+    const top = kindOf(l) === "top", C = top ? ["#C2410C", "#F59E0B"] : ["#1D4ED8", "#0EA5E9"];
+    const st = (lab, v) => `<div style="background:rgba(255,255,255,.18);border-radius:12px;padding:8px;text-align:center"><div style="font-size:20px;font-weight:800">${v}</div><div style="font-size:11px;opacity:.9">${lab}</div></div>`;
+    return `<div class="card" style="padding:0;overflow:hidden;gap:0">
+      <div style="background:linear-gradient(135deg,${C[0]},${C[1]});color:#fff;padding:14px">
+        <div class="row"><div style="display:flex;align-items:center;gap:10px"><span style="font-size:28px">${top ? "👕" : "🩳"}</span><div><div style="font-size:24px;font-weight:800">Line ${l}</div><div style="font-size:12px;opacity:.9">${top ? "Top line" : "Inner line"}</div></div></div>
+          <button class="sm" data-lset="${l}" style="background:rgba(255,255,255,.2);color:#fff;border:none">⋯</button></div>
+        <div class="grid3" style="margin-top:10px">${st("in line", inLine)}${st("out today", n0(outT))}${st("tailors", who.length)}</div></div>
+      <div style="padding:12px 14px;display:flex;flex-direction:column;gap:8px">
+        ${run ? `<a href="#" data-bko="${run.style_id}" style="text-decoration:none;color:inherit;display:flex;justify-content:space-between;align-items:center;background:#F0FDF4;border:1px solid #BBF7D0;border-radius:12px;padding:10px">
+            <div><div style="font-size:11px;color:#166534;font-weight:700">● RUNNING NOW</div><div style="font-size:17px;font-weight:800">${esc(run.styles?.style_no)} · ${esc(run.styles?.colour || "")}</div><div class="mut" style="font-size:12px">${esc(run.styles?.buyer || "")} · since ${dmy(run.created_at)}</div></div><span style="font-weight:700;color:#166534">›</span></a>`
+          : `<div style="background:#FFFBEB;border:1px solid #FDE68A;border-radius:12px;padding:10px;color:#92400E;font-weight:600">No style running · start one in Styles</div>`}
+        ${who.length ? `<div style="font-size:13px;color:#475569">✂️ ${who.map(t => esc(t.name)).join(", ")}</div>` : ""}
+        <div id="lset${l}" class="hide" style="display:none;gap:6px;flex-wrap:wrap"><button class="sm" data-lkind="${l}" data-k="${top ? "inner" : "top"}">Make ${top ? "Inner" : "Top"} line</button><button class="sm" data-lrn="${l}">Change line no.</button></div>
+        ${sel === l ? `<div style="border-top:1px solid #EEF2F7;padding-top:6px"><div style="font-size:12px;font-weight:700;color:#64748B;margin-bottom:4px">EARLIER STYLES</div>${past.map(i => `<a href="#" data-bko="${i.style_id}" class="item" style="text-decoration:none;color:inherit"><div><b>${esc(i.styles?.style_no)} · ${esc(i.styles?.colour || "")}</b><div class="mut" style="font-size:12px">${dmy(i.created_at)}</div></div><span>›</span></a>`).join("") || '<div class="mut">None</div>'}</div>` : ""}
+        <div class="grid3"><button class="sm" data-lh="${sel === l ? 0 : l}">${sel === l ? "Hide history" : "History"}</button><button class="sm" data-lt="stock">Stock ›</button><button class="sm" data-lt="assign">Tailors ›</button></div></div></div>`; };
   pane(`<div class="card"><div class="row"><h2 style="margin:0">Lines · ${lines.length}</h2><button class="sm pri" id="laddb">+ Add line</button></div>
       <div id="ladd" class="hide"><div class="grid2"><label>New line no.<input id="lno" inputmode="numeric" placeholder="11"></label><label>Copy operations from<select id="lfrom">${lines.map(l => `<option value="${l}">Line ${l}</option>`).join("")}</select></label></div>
       <button class="pri" id="lsave">Add line</button><div id="lm" class="hide"></div><span class="mut">Operations, input/DC points and tailor rates are copied. Change them later in Operations.</span></div></div>`
@@ -1818,6 +1826,7 @@ async function paneLines(){
     if (!n) return msg(document.getElementById("lm"), "Type the line no.", "err");
     const { error } = await db.rpc("add_line", { p_new: n, p_copy_from: f }); if (error) return msg(document.getElementById("lm"), errText(error), "err");
     OPS = (await db.from("operations").select("*").order("line").order("seq")).data || []; paneLines(); };
+  document.querySelectorAll("[data-lset]").forEach(b => b.onclick = () => { const d = document.getElementById("lset" + b.dataset.lset); d.classList.toggle("hide"); d.style.display = d.classList.contains("hide") ? "none" : "flex"; });
   document.querySelectorAll("[data-lkind]").forEach(b => b.onclick = async () => { const l = Number(b.dataset.lkind), k = b.dataset.k;
     if (k === "top" && confirm("Load the top line operations on line " + l + "?\nShoulder attach, Shoulder padlock, Rib, Sleeve, Side, Sleeve tower, Bottom tower, Covering.\n(Only if the line has no work yet.) Cancel = just mark it Top.")) {
       const { error } = await db.rpc("make_top_line", { p_line: l }); if (error) return alert(errText(error));
@@ -2090,17 +2099,24 @@ async function paneBook(){
   if (!st && JC.length) return jobCard(JC, { sum, groups, dcs, dcz, outs, ce, runIn, lines, sortSz });
   if (!st) {
     const q = (BOOK_Q || "").trim().toLowerCase();
-    const list = (styles || []).filter(x => !!x.finished === BOOK_DONE && (!q || [x.style_no, x.colour, x.buyer].join(" ").toLowerCase().includes(q)));
     const jobsOf = L => { const m = new Map(); L.forEach(x => { const k = jobKey(x); if (!m.has(k)) m.set(k, []); m.get(k).push(x); }); return [...m.values()]; };
+    const allJobs = jobsOf((styles || []).filter(x => !q || [x.style_no, x.colour, x.buyer].join(" ").toLowerCase().includes(q)));
+    const stOf = J => J.some(c => (runIn || []).some(r => r.style_id === c.id)) ? "live" : J.every(c => c.finished) ? "done" : "hold";
+    const VIEW = ["live", "hold", "done"].includes(BOOK_DONE) ? BOOK_DONE : "live";
+    const cnt = k => allJobs.filter(J => stOf(J) === k).length;
+    const SC = { live: ["#16A34A", "Live"], hold: ["#D97706", "Hold"], done: ["#64748B", "Finished"] };
     const card = J => { const x = J[0], T = J.map(sum); const oq = T.reduce((a, t) => a + t.oq, 0), inp = T.reduce((a, t) => a + Math.max(t.dc, t.cut), 0), out = T.reduce((a, t) => a + t.outPcs, 0);
-        const live = J.filter(c => (runIn || []).some(r => r.style_id === c.id));
-        return `<a href="#" class="card" data-job="${esc(jobKey(x))}" style="text-decoration:none;color:inherit;gap:6px">
-          <div class="row"><div><span class="cap">${esc(x.buyer || "No buyer")}</span><div style="font-size:19px;font-weight:700">${esc(x.style_no)}</div><div class="mut">${J.map(c => esc(c.colour || "—")).join(" · ")}</div></div><span style="font-weight:700;color:var(--blue)">Job card ›</span></div>
-          <div class="mut">Order ${oq ? n0(oq) : "not given"} · Input ${n0(inp)}${oq ? ` · <b style="color:${inp > oq ? "#B91C1C" : "inherit"}">${inp > oq ? "+" + n0(inp - oq) + " over" : "Balance " + n0(oq - inp)}</b>` : ""} · Out ${n0(out)}</div>
-          ${live.length ? `<div style="color:#166534;font-size:13px;font-weight:600">Live: ${live.map(c => esc(c.colour) + " on line " + (runIn || []).filter(r => r.style_id === c.id).map(r => r.line).join(",")).join(" · ")}</div>` : '<div style="color:#B45309;font-size:13px">On hold</div>'}</a>`; };
-    const onLine = l => jobsOf(list.filter(x => (runIn || []).some(r => r.style_id === x.id && r.line === l)));
-    const offLine = jobsOf(list.filter(x => !(runIn || []).some(r => r.style_id === x.id)));
-    const body = BOOK_DONE || q ? jobsOf(list).map(card).join("") : lines.map(l => `<h3 style="margin:14px 4px 6px">Line ${l} ${onLine(l).length ? "" : '<span class="mut" style="font-weight:400">· no style running</span>'}</h3>${onLine(l).map(card).join("")}`).join("") + (offLine.length ? `<h3 style="margin:14px 4px 6px">Not on a line now</h3>${offLine.map(card).join("")}` : "");
+      const k = stOf(J), lines2 = [...new Set(J.flatMap(c => (runIn || []).filter(r => r.style_id === c.id).map(r => r.line)))];
+      const pct = oq ? Math.min(100, Math.round(100 * out / oq)) : 0, over = oq && inp > oq;
+      return `<a href="#" data-job="${esc(jobKey(x))}" style="text-decoration:none;color:inherit;display:block;background:#fff;border-radius:16px;border:1px solid #E2E8F0;border-left:6px solid ${SC[k][0]};padding:12px 14px;margin-bottom:10px">
+        <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px">
+          <div style="min-width:0"><div style="font-size:12px;color:#64748B">${esc(x.buyer || "No buyer")}</div><div style="font-size:19px;font-weight:800;overflow:hidden;text-overflow:ellipsis">${esc(x.style_no)}</div>
+            <div style="font-size:13px;color:#475569">${J.map(c => esc(c.colour || "—")).join(" · ")}</div></div>
+          <span style="flex:none;background:${SC[k][0]};color:#fff;border-radius:999px;padding:3px 10px;font-size:12px;font-weight:700">${k === "live" ? "Line " + lines2.join(", ") : SC[k][1]}</span></div>
+        <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:8px;font-size:12px;color:#64748B">
+          <div>Order<br><b style="font-size:15px;color:#0F172A">${oq ? n0(oq) : "—"}</b></div><div>Input<br><b style="font-size:15px;color:${over ? "#B91C1C" : "#0F172A"}">${n0(inp)}${over ? " +" + n0(inp - oq) : ""}</b></div><div>Out<br><b style="font-size:15px;color:#0F172A">${n0(out)}</b></div></div>
+        ${oq ? `<div style="height:6px;background:#F1F5F9;border-radius:6px;margin-top:8px;overflow:hidden"><div style="width:${pct}%;height:100%;background:${SC[k][0]}"></div></div>` : ""}</a>`; };
+    const body = allJobs.filter(J => q ? true : stOf(J) === VIEW).map(card).join("");
     const BIG = "font-size:18px;height:52px;font-weight:700";
     const step = (n, t, sub, body) => `<div style="padding:12px 0;border-top:1px solid #EEF2F7;display:flex;flex-direction:column;gap:6px">
       <div style="font-size:12px;font-weight:700;letter-spacing:.6px;color:#047857;text-transform:uppercase">${t}${sub ? `<span style="color:#94A3B8;font-weight:500;text-transform:none;letter-spacing:0"> ${sub}</span>` : ""}</div>${body}</div>`;
@@ -2119,11 +2135,11 @@ async function paneBook(){
           <a href="#" id="nmanb" class="mut" style="font-size:13px">No card? Type rates for this style ›</a>
           <div id="nman" class="hide" style="display:none;flex-direction:column;gap:6px"><label>Company rate ₹ per piece<input id="ncr" inputmode="decimal" placeholder="6.50"></label><div id="nops"></div></div>`)}
         <button class="pri big" id="nadd" style="margin-top:6px">Save style · start on this line</button><div id="nm" class="hide"></div></div>
-      <div class="opchips"><button class="chip ${!BOOK_DONE ? "on" : ""}" data-bd="0">Running styles</button><button class="chip ${BOOK_DONE ? "on" : ""}" data-bd="1">Finished (saved)</button></div>
+      <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:4px 0 8px">${["live", "hold", "done"].map(k => `<button data-bd="${k}" style="border-radius:12px;padding:10px 4px;font-weight:700;border:2px solid ${SC[k][0]};background:${VIEW === k && !q ? SC[k][0] : "#fff"};color:${VIEW === k && !q ? "#fff" : SC[k][0]}">${SC[k][1]} · ${cnt(k)}</button>`).join("")}</div>
       <label class="search"><input id="bq" placeholder="Search style no., colour, buyer" value="${esc(BOOK_Q || "")}" autocomplete="off"></label>
-      ${body || `<div class="card mut">${BOOK_DONE ? "No finished styles yet" : "No styles found"}</div>`}
+      ${body || `<div class="card mut">${q ? "No styles found" : VIEW === "live" ? "No style is live on a line now" : VIEW === "hold" ? "No style on hold" : "No finished styles yet"}</div>`}
 `);
-    document.querySelectorAll("[data-bd]").forEach(b => b.onclick = () => { BOOK_DONE = b.dataset.bd === "1"; paneBook(); });
+    document.querySelectorAll("[data-bd]").forEach(b => b.onclick = () => { BOOK_DONE = b.dataset.bd; BOOK_Q = ""; paneBook(); });
     let bqt; document.getElementById("bq").oninput = e => { clearTimeout(bqt); bqt = setTimeout(() => { BOOK_Q = e.target.value; paneBook().then(() => { const i = document.getElementById("bq"); if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); } }); }, 400); };
     document.querySelectorAll("[data-job]").forEach(b => b.onclick = e => { e.preventDefault(); JOB = b.dataset.job; paneBook(); });
     const drawOps = () => { const l = parseInt(document.getElementById("nl").value, 10); const ops = OPS.filter(o => o.line === l).sort((a, b) => a.seq - b.seq);
