@@ -285,7 +285,7 @@ window.addEventListener("online", flushQueue);
 
 /* ---------- tailor ---------- */
 /* ---------- helper (view only, shifts come in a later version) ---------- */
-const APPV = "8.0 · 24 Dec";
+const APPV = "8.2 · 24 Dec";
 let WTAB = "home";
 /* ---------- phone Back button: go to the previous page inside the app ---------- */
 let NAV_POP = false;
@@ -497,18 +497,15 @@ async function advanceBox(){
 function bossView(){
   navPush();
   const owner = ME.role === "owner";
-  const menu = [];
-  menu.push(owner ? ["dash","Dashboard"] : ["shome","Home"]);
-  menu.push(["book","Style book · input DC"],["lines","Lines"],["ratecards","Rate cards"],["scanin","Scan bundles in"],["assign","Set tailor work"],["live","Live line"],["today","Today's work"],["shifts","Shifts"]);
-  if (can("sup_pay")) menu.push(["pay","Weekly pay"]);
-  menu.push(["bill","Company bill & DC"],["tailors","Tailors"],["helpers","Helpers"],["supers","Supervisors"],["history","Work history"]);
-  if (!owner) menu.push(["myacct","My account · my pay"],["myadv","Ask owner for advance"]);
-  if (owner) menu.push(["staff","Staff & access"]);
-  if (can("sup_styles")) menu.push(["styles","Styles & orders"]);
-  if (can("sup_rates")) menu.push(["rates","Rate groups"]);
-  menu.push(["ops","Operations"]);
+  const SEC = [
+    ["Work", [owner ? ["dash","Dashboard","🏠"] : ["shome","Home","🏠"], ["book","Styles · job cards","🧾"], ["scanin","Input","📥"], ["lines","Lines","🏭"], ["stock","Stock · bundles","📦"], ["live","Live bundles","⏱️"]]],
+    ["People", [["assign","Set tailor work","🧵"], ["shifts","Shifts","🕗"], ["tailors","Tailors","✂️"], ["helpers","Helpers","🤝"], ...(owner ? [["supers","Supervisors","🧑‍💼"]] : []), ["today","Today's work","📋"], ["history","Work history","🕘"]]],
+    ["Money", [...(can("sup_pay") ? [["pay","Weekly pay","💵"]] : []), ["bill","Company bill & DC","🧮"]]],
+    ["Setup", [["ratecards","Rate cards","🏷️"], ["ops","Operations","⚙️"], ...(owner ? [["staff","Staff & access","🔐"]] : [])]],
+    ...(owner ? [] : [["Me", [["myacct","My account","👤"]]]])];
+  const menu = SEC.flatMap(x => x[1]).concat([["styles","Styles & orders"],["rates","Rate groups"],["myadv","Ask for advance"]]);
   const bottom = owner ? [["dash","Dashboard","M3 12l9-8 9 8v8a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"],["tailors","Tailors","M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zm-8 9a8 8 0 0 1 16 0"],["helpers","Helpers","M16 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM8 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zm-6 9a6 6 0 0 1 12 0m-1 0a6 6 0 0 1 9-5"],["supers","Supervisors","M12 2l3 6 6 .9-4.5 4.3 1 6.3L12 16.8 6.5 19.5l1-6.3L3 8.9 9 8z"]]
-                     : [["shome","Home","M3 12l9-8 9 8v8a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"],["scanin","Input","M4 7V4h3M20 7V4h-3M4 17v3h3M20 17v3h-3M7 12h10"],["book","Styles","M4 4h12a4 4 0 0 1 4 4v12H8a4 4 0 0 1-4-4zM8 8h8M8 12h8"],["lines","Lines","M3 12h4l3-8 4 16 3-8h4"],["bill","Bills","M6 2h12v20l-3-2-3 2-3-2-3 2zM9 7h6M9 11h6"]];
+                     : [["shome","Home","M3 12l9-8 9 8v8a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"],["book","Styles","M4 4h12a4 4 0 0 1 4 4v12H8a4 4 0 0 1-4-4zM8 8h8M8 12h8"],["stock","Stock","M3 7l9-4 9 4-9 4zM3 12l9 4 9-4M3 17l9 4 9-4"],["lines","Lines","M3 12h4l3-8 4 16 3-8h4"],["bill","Bills","M6 2h12v20l-3-2-3 2-3-2-3 2zM9 7h6M9 11h6"]];
   const title = TAB === "alerts" ? "Alerts" : (menu.find(m => m[0] === TAB) || [0, owner ? "Dashboard" : "Supervisor"])[1];
   const logo = SETTINGS && SETTINGS.logo;
   h(`<div class="topbar"><div style="display:flex;align-items:center;gap:10px;min-width:0">${logo ? `<img src="${esc(logo)}" class="logo">` : ""}<h1 class="display">${esc(title)}</h1></div>
@@ -518,7 +515,7 @@ function bossView(){
     <div id="drawerbg" class="hide"></div>
     <aside id="drawer" class="hide"><div class="brand"><div class="logobox" id="logobox">${logo ? `<img src="${esc(logo)}">` : "Logo"}</div>
       <div style="display:flex;flex-direction:column;min-width:0"><strong style="color:#fff;font-size:15px">Saravana Garments</strong><span style="font-size:12px;color:#94A3B8">${esc(ME.name)} · ${owner ? "Owner · full access" : "Supervisor"}</span>${owner ? `<a href="#" id="chlogo" style="font-size:11px;color:#93C5FD">Change logo</a>` : ""}</div></div>
-      ${menu.map(([k, l]) => `<a href="#" data-t="${k}" class="${TAB === k ? "on" : ""}">${l}</a>`).join("")}
+      ${SEC.map(([t, L]) => `<div style="font-size:11px;font-weight:700;letter-spacing:.8px;color:#64748B;text-transform:uppercase;padding:14px 12px 4px">${t}</div>` + L.map(([k, l, ic]) => `<a href="#" data-t="${k}" class="${TAB === k ? "on" : ""}" style="display:flex;align-items:center;gap:12px"><span style="width:30px;height:30px;border-radius:9px;background:rgba(255,255,255,.08);display:flex;align-items:center;justify-content:center;font-size:16px;flex:none">${ic}</span>${l}</a>`).join("")).join("")}
       <a href="#" id="lo" style="margin-top:12px;color:#FCA5A5">Log out</a><span style="font-size:11px;color:#64748B;padding:8px 12px">App version ${APPV}</span></aside>
     <nav class="bottom">${bottom.map(([k, l, d]) => `<a href="#" data-t="${k}" class="${TAB === k ? "on" : ""}"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="${d}"/></svg>${l}</a>`).join("")}</nav>
     <input type="file" id="logoin" accept="image/*" class="hide">`);
@@ -543,7 +540,7 @@ function bossView(){
   const gate = { pay: "sup_pay", styles: "sup_styles", rates: "sup_rates" };
   if (gate[TAB] && !can(gate[TAB])) return pane(`<div class="card warn">The owner has turned this off for you.</div>`);
   ({ dash: paneDash, shome: paneSupHome, scanin: paneScanIn, today: paneToday, shifts: paneShifts, pay: panePay, bill: paneBill, staff: paneStaff, styles: paneStyles, rates: paneRates, ops: paneOps,
-     live: paneLive, history: paneHistory, alerts: paneAlerts, assign: paneAssign, book: paneBook, lines: paneLines, ratecards: paneRateCards,
+     live: paneLive, history: paneHistory, alerts: paneAlerts, assign: paneAssign, book: paneBook, lines: paneLines, ratecards: paneRateCards, stock: paneStock,
      myadv: () => { pane(`<div id="advbox"></div>`); advanceBox(); }, myacct: paneMyAcct, tailors: () => panePeople("tailor"), helpers: () => panePeople("helper"), supers: () => panePeople("supervisor") }[TAB] || paneToday)();
 }
 const pane = html => document.getElementById("pane").innerHTML = html;
@@ -1865,6 +1862,40 @@ function sizeBoxInit(id, onChange, start){
   (start || []).forEach(r => L.push({ size: String(r.size).toUpperCase(), qty: Number(r.qty) })); draw();
   return () => { const z = nI.value.trim().toUpperCase(), q = parseInt(qI.value, 10); const out = L.slice(); if (z && q > 0 && !out.some(r => r.size === z)) out.push({ size: z, qty: q }); return out; };
 }
+/* ---------- Stock: where every bundle is waiting, line by line ---------- */
+async function paneStock(){
+  pane(`<div class="card mut">Loading…</div>`);
+  const tIso = ymd(today());
+  const [{ data: live, error }, { data: outs }, { data: lk }] = await Promise.all([db.rpc("live_bundles"), db.rpc("out_rows", { p_from: tIso, p_to: tIso }), db.from("line_kinds").select("line,kind")]);
+  if (error) return pane(`<div class="card err">${esc(errText(error))}</div>`);
+  const lines = [...new Set(OPS.map(o => o.line))].sort((a, b) => a - b);
+  const kindOf = l => ((lk || []).find(x => x.line === l) || {}).kind || "inner";
+  const N = v => Number(v || 0);
+  const per = lines.map(l => {
+    const ops = OPS.filter(o => o.line === l && !(o.covers || []).length).sort((a, b) => a.seq - b.seq), at = {};
+    ops.forEach(o => at[o.id] = { n: 0, pcs: 0 });
+    const B = (live || []).filter(b => b.line === l);
+    B.forEach(b => { const done = new Set((b.done || []).map(d => d.op)); const nx = ops.find(o => !done.has(o.id)); if (nx) { at[nx.id].n++; at[nx.id].pcs += N(b.qty); } });
+    const out = (outs || []).filter(o => o.line === l).reduce((a, o) => a + N(o.pcs), 0);
+    return { l, ops, at, n: B.length, pcs: B.reduce((a, b) => a + N(b.qty), 0), out };
+  });
+  const totN = per.reduce((a, p) => a + p.n, 0), totP = per.reduce((a, p) => a + p.pcs, 0), totO = per.reduce((a, p) => a + p.out, 0);
+  const box = (lab, val, sub) => `<div style="background:rgba(255,255,255,.16);border-radius:14px;padding:10px"><div style="font-size:11px;color:#E0E7FF;letter-spacing:.5px">${lab}</div><div style="font-size:24px;font-weight:800">${val}</div>${sub ? `<div style="font-size:12px;color:#E0E7FF">${sub}</div>` : ""}</div>`;
+  pane(`<div class="card" style="background:linear-gradient(135deg,#4338CA,#2563EB);color:#fff;border-radius:20px">
+      <div style="display:flex;align-items:center;gap:10px"><span style="font-size:30px">📦</span><div><h2 style="margin:0;color:#fff">Stock in lines</h2><div style="font-size:13px;color:#E0E7FF">Bundles waiting at each operation, right now</div></div></div>
+      <div class="grid3" style="margin-top:10px">${box("BUNDLES", n0(totN))}${box("PIECES", n0(totP))}${box("OUT TODAY", n0(totO), "pcs")}</div></div>
+    ${per.map(p => { const max = Math.max(1, ...p.ops.map(o => p.at[o.id].n)); const top = kindOf(p.l) === "top";
+      return `<div class="card" style="gap:10px">
+        <div class="row"><div style="display:flex;align-items:center;gap:10px"><span style="font-size:26px">${top ? "👕" : "🩳"}</span><div><h2 style="margin:0;font-size:22px">Line ${p.l}</h2><span class="mut" style="font-size:12px">${top ? "Top line" : "Inner line"}</span></div></div>
+          <div style="text-align:right"><div style="font-size:24px;font-weight:800;color:#1D4ED8">${n0(p.n)}</div><div class="mut" style="font-size:12px">bundles · ${n0(p.pcs)} pcs</div></div></div>
+        <div style="display:flex;flex-direction:column;gap:6px">${p.ops.map(o => { const a = p.at[o.id], w = Math.round(100 * a.n / max);
+          return `<a href="#" data-stl="${p.l}" style="text-decoration:none;color:inherit;display:grid;grid-template-columns:1fr auto;gap:8px;align-items:center;padding:8px 10px;border-radius:12px;background:${a.n ? `linear-gradient(90deg,#DBEAFE ${w}%,#F8FAFC ${w}%)` : "#F8FAFC"}">
+            <span style="font-weight:600">${esc(o.name)}${isInOp(o) ? ' <span style="font-size:11px;color:#047857">· input</span>' : ""}${o.is_out ? ' <span style="font-size:11px;color:#B45309">· DC</span>' : ""}</span>
+            <span style="text-align:right"><b style="font-size:18px;color:${a.n ? "#1E3A8A" : "#94A3B8"}">${a.n}</b> <span class="mut" style="font-size:12px">${a.n ? "· " + n0(a.pcs) + " pcs" : ""}</span></span></a>`; }).join("")}</div>
+        <div class="row"><span class="mut">Out today</span><b>${n0(p.out)} pcs</b></div></div>`; }).join("") || `<div class="card mut">No lines yet</div>`}`);
+  document.querySelectorAll("[data-stl]").forEach(b => b.onclick = e => { e.preventDefault(); localStorage.setItem("sg_liveline", b.dataset.stl); TAB = "live"; bossView(); });
+}
+
 /* ---------- Job card: one per style no.; colours inside, newest on top ---------- */
 async function jobCard(J, C){
   const { sum, groups, dcs, dcz, outs, ce, runIn, lines, sortSz } = C;
