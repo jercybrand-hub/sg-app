@@ -285,7 +285,7 @@ window.addEventListener("online", flushQueue);
 
 /* ---------- tailor ---------- */
 /* ---------- helper (view only, shifts come in a later version) ---------- */
-const APPV = "7.6 · 24 Dec";
+const APPV = "7.8 · 24 Dec";
 let WTAB = "home";
 /* ---------- phone Back button: go to the previous page inside the app ---------- */
 let NAV_POP = false;
@@ -1893,8 +1893,7 @@ async function jobCard(J, C){
 
     <div class="card"><h2>🏷️ Rate card</h2><div class="mut">One rate for the whole style, every colour. Pick a saved card: its operations and rates come in together.</div>
       <select id="jrc"><option value="">— no rate card —</option>${(groups || []).map(g => `<option value="${g.id}" ${card && g.id === card.id ? "selected" : ""}>${esc(g.name)} · ${g.kind === "top" ? "Top" : "Inner"} · company ₹${g.company_rate ?? "?"}</option>`).join("")}</select>
-      ${card ? `<div style="font-size:14px">${Object.entries(cardOps).sort((a, b) => a[1].seq - b[1].seq).map(([n, v]) => `${esc(n)} <b>₹${v.rate}</b>`).join(" · ") || '<span class="mut">this card has no operation rates yet</span>'}</div>
-        <div class="mut">Tailor total ₹${Object.values(cardOps).reduce((a, v) => a + N(v.rate), 0).toFixed(2)} · company ₹${card.company_rate ?? "?"}</div>` : ""}
+      ${card ? `<div class="mut">Tailor total ₹${Object.values(cardOps).reduce((a, v) => a + N(v.rate), 0).toFixed(2)} · company ₹${card.company_rate ?? "?"}</div>` : ""}
       <div class="grid2"><button class="pri" id="jrcs">Use this card</button><button class="sm" data-t="ratecards">Rate cards ›</button></div><div id="jrm" class="hide"></div></div>
 
     <div class="card"><div class="row"><h2 style="margin:0">Colours</h2><button class="sm pri" id="jaddb">+ Add colour</button></div>
@@ -2070,23 +2069,24 @@ async function paneBook(){
     const onLine = l => jobsOf(list.filter(x => (runIn || []).some(r => r.style_id === x.id && r.line === l)));
     const offLine = jobsOf(list.filter(x => !(runIn || []).some(r => r.style_id === x.id)));
     const body = BOOK_DONE || q ? jobsOf(list).map(card).join("") : lines.map(l => `<h3 style="margin:14px 4px 6px">Line ${l} ${onLine(l).length ? "" : '<span class="mut" style="font-weight:400">· no style running</span>'}</h3>${onLine(l).map(card).join("")}`).join("") + (offLine.length ? `<h3 style="margin:14px 4px 6px">Not on a line now</h3>${offLine.map(card).join("")}` : "");
-    const BIG = "font-size:20px;height:56px;font-weight:700";
-    pane(`<div class="card"><h2>Start a new style</h2><div class="mut">Fill it in this order, like the top of the input notebook.</div>
-        <label style="font-size:16px;font-weight:700">1 · Line no.<select id="nl" style="${BIG}">${lines.map(l => `<option value="${l}">Line ${l}</option>`).join("")}</select></label>
-        <label style="font-size:16px;font-weight:700">2 · Buyer<input id="nb" placeholder="Walmart" style="${BIG}"></label>
-        <div class="grid2"><label style="font-size:16px;font-weight:700">3 · Style no.<input id="ns" placeholder="BWNS2710-0112" style="${BIG}"></label><label style="font-size:16px;font-weight:700">Colour<input id="nc" placeholder="Red canteen stripes" style="${BIG}"></label></div>
-        <div style="font-size:16px;font-weight:700">4 · Order quantity by size <span class="mut" style="font-weight:400">(leave empty if not known yet)</span></div>
-        ${sizeBox("osz")}
-        <input id="noq" type="hidden"><div id="noqt" style="font-size:18px;font-weight:700"></div>
-        <div style="font-size:16px;font-weight:700;margin-top:6px">5 · First DC / challan <span class="mut" style="font-weight:400">(optional)</span></div>
-        <div class="grid2"><label>DC no.<input id="ndn" placeholder="14558"></label><label>Date<input id="ndd" type="date" value="${ymd(today())}"></label></div>
-        ${sizeBox("dsz2")}
-        <div id="ndtot" class="mut"></div>
-        <div style="font-size:16px;font-weight:700;margin-top:6px">6 · Rates <span class="mut" style="font-weight:400">(optional · can add later)</span></div>
-        <label>Rate card (operations + rates saved once)<select id="nrc"><option value="">— type rates below —</option>${(groups || []).map(g => `<option value="${g.id}">${esc(g.name)} · ${g.kind === "top" ? "Top" : "Inner"} · ₹${g.company_rate ?? "?"}</option>`).join("")}</select></label>
-        <label>Company rate Rate ₹ per piece<input id="ncr" inputmode="decimal" placeholder="6.50"></label>
-        <div id="nops"></div>
-        <button class="pri big" id="nadd">Save style · start on this line</button><div id="nm" class="hide"></div></div>
+    const BIG = "font-size:18px;height:52px;font-weight:700";
+    const step = (n, t, sub, body) => `<div style="padding:12px 0;border-top:1px solid #EEF2F7;display:flex;flex-direction:column;gap:6px">
+      <div style="font-size:12px;font-weight:700;letter-spacing:.6px;color:#047857;text-transform:uppercase">${t}${sub ? `<span style="color:#94A3B8;font-weight:500;text-transform:none;letter-spacing:0"> ${sub}</span>` : ""}</div>${body}</div>`;
+    const open = NEWSTYLE_OPEN || !(styles || []).length;
+    pane(`<div class="card" style="background:linear-gradient(135deg,#047857,#0D9488);color:#fff;border-radius:20px">
+        <div class="row"><div><h2 style="margin:0;color:#fff">Styles</h2><div style="font-size:13px;color:#D1FAE5">One job card per style · colours inside</div></div>
+        <button id="nopen" style="background:#fff;color:#047857;font-weight:800;border:none;border-radius:12px;padding:10px 14px">${open ? "Close" : "+ New style"}</button></div></div>
+      <div class="card ${open ? "" : "hide"}" id="nform" style="gap:0">
+        <h2 style="margin:0 0 8px">New style</h2>
+        ${step(1, "Line", "", `<select id="nl" style="${BIG}">${lines.map(l => `<option value="${l}">Line ${l}</option>`).join("")}</select>`)}
+        ${step(2, "Buyer", "", `<input id="nb" placeholder="Walmart" style="${BIG}">`)}
+        ${step(3, "Style no. & colour", "", `<input id="ns" placeholder="Style no. e.g. BWNS2710-0112" style="${BIG}"><input id="nc" placeholder="Colour e.g. Red canteen stripes" style="${BIG}">`)}
+        ${step(4, "Order qty by size", "(if known)", `${sizeBox("osz")}<input id="noq" type="hidden"><div id="noqt" class="hide"></div>`)}
+        ${step(5, "First DC / challan", "(optional)", `<div class="grid2"><input id="ndn" placeholder="DC no." style="font-weight:700"><input id="ndd" type="date" value="${ymd(today())}"></div>${sizeBox("dsz2")}<div id="ndtot" class="mut"></div>`)}
+        ${step(6, "Rate card", "(optional)", `<select id="nrc" style="${BIG}"><option value="">— choose rate card —</option>${(groups || []).map(g => `<option value="${g.id}">${g.kind === "top" ? "👕" : "🩳"} ${esc(g.name)}</option>`).join("")}</select>
+          <a href="#" id="nmanb" class="mut" style="font-size:13px">No card? Type rates for this style ›</a>
+          <div id="nman" class="hide" style="display:none;flex-direction:column;gap:6px"><label>Company rate ₹ per piece<input id="ncr" inputmode="decimal" placeholder="6.50"></label><div id="nops"></div></div>`)}
+        <button class="pri big" id="nadd" style="margin-top:6px">Save style · start on this line</button><div id="nm" class="hide"></div></div>
       <div class="opchips"><button class="chip ${!BOOK_DONE ? "on" : ""}" data-bd="0">Running styles</button><button class="chip ${BOOK_DONE ? "on" : ""}" data-bd="1">Finished (saved)</button></div>
       <label class="search"><input id="bq" placeholder="Search style no., colour, buyer" value="${esc(BOOK_Q || "")}" autocomplete="off"></label>
       ${body || `<div class="card mut">${BOOK_DONE ? "No finished styles yet" : "No styles found"}</div>`}
@@ -2099,6 +2099,9 @@ async function paneBook(){
       const tt = () => { const v = [...document.querySelectorAll("[data-nop]")].reduce((x, i) => x + (parseFloat(i.value) || 0), 0); document.getElementById("ndtot").dataset.r = v; };
       document.querySelectorAll("[data-nop]").forEach(i => i.oninput = tt); };
     drawOps(); document.getElementById("nl").onchange = drawOps;
+    document.getElementById("nopen").onclick = () => { const f = document.getElementById("nform"), h = f.classList.toggle("hide"); document.getElementById("nopen").textContent = h ? "+ New style" : "Close"; if (!h) document.getElementById("nl").focus(); };
+    document.getElementById("nmanb").onclick = e => { e.preventDefault(); const m = document.getElementById("nman"); m.classList.toggle("hide"); m.style.display = m.classList.contains("hide") ? "none" : "flex"; };
+    document.getElementById("nrc").onchange = () => { if (document.getElementById("nrc").value) { const m = document.getElementById("nman"); m.classList.add("hide"); m.style.display = "none"; } };
     let ordRows = () => [], dcRows = () => [];
     const dcTot = () => { const t = dcRows().reduce((x, y) => x + y.qty, 0), oq = ordRows().reduce((x, y) => x + y.qty, 0);
       document.getElementById("ndtot").innerHTML = t ? `DC total <b>${n0(t)}</b>${oq ? (t > oq ? ` · <b style="color:#B91C1C">more than order by ${n0(t - oq)}</b>` : ` · balance ${n0(oq - t)}`) : ""}` : ""; };
