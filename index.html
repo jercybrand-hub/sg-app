@@ -285,7 +285,7 @@ window.addEventListener("online", flushQueue);
 
 /* ---------- tailor ---------- */
 /* ---------- helper (view only, shifts come in a later version) ---------- */
-const APPV = "9.4 · 24 Dec";
+const APPV = "9.5 · 25 Dec";
 let WTAB = "home";
 /* ---------- phone Back button: go to the previous page inside the app ---------- */
 let NAV_POP = false;
@@ -1954,7 +1954,8 @@ async function jobCard(J, C){
       <div style="color:#D1FAE5">${J.length} colour${J.length > 1 ? "s" : ""} · ${J.map(c => esc(c.colour || "—")).join(" · ")}</div>
       <div class="grid3" style="margin-top:8px">${big("ORDER QTY", oq ? n0(oq) : "not given")}${big("INPUT SO FAR", n0(inp))}${big(oq && inp > oq ? "OVER ORDER" : "BALANCE", oq ? (inp > oq ? "+" + n0(inp - oq) : n0(oq - inp)) : "—", oq && inp > oq)}</div>
       <div class="grid3" style="margin-top:6px">${big("DC OUT (pcs)", n0(out))}${big("BILLED", rs(billed))}${big("STILL TO COME", rs(Math.max(billed - got, 0)))}</div>
-      <div style="font-size:13px;color:#D1FAE5;margin-top:6px">Received ${rs(got)}${oq ? " · not stitched yet " + n0(Math.max(oq - out, 0)) + " pcs" : ""}</div></div>
+      <div style="margin-top:8px;background:#FEF3C7;color:#92400E;border-radius:12px;padding:8px 10px;display:flex;justify-content:space-between;gap:8px;font-weight:600"><span>🧵 In lines, DC not done · ${n0(Math.max(inp - out, 0))} pcs</span><span>To bill ${rs(Math.max(inp - out, 0) * rate)}</span></div>
+      <div style="font-size:13px;color:#D1FAE5;margin-top:6px">Received ${rs(got)}${oq ? " · not stitched yet " + n0(Math.max(oq - out, 0)) + " pcs" : ""} · DC and bill count by themselves, even after Done</div></div>
 
     <div class="card"><h2>🏷️ Rate card</h2><div class="mut">One rate for the whole style, every colour. Pick a saved card: its operations and rates come in together.</div>
       <select id="jrc"><option value="">— no rate card —</option>${(groups || []).map(g => `<option value="${g.id}" ${card && g.id === card.id ? "selected" : ""}>${esc(g.name)} · ${g.kind === "top" ? "Top" : "Inner"} · company ₹${g.company_rate ?? "?"}</option>`).join("")}</select>
