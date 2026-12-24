@@ -285,7 +285,7 @@ window.addEventListener("online", flushQueue);
 
 /* ---------- tailor ---------- */
 /* ---------- helper (view only, shifts come in a later version) ---------- */
-const APPV = "9.3 · 24 Dec";
+const APPV = "9.4 · 24 Dec";
 let WTAB = "home";
 /* ---------- phone Back button: go to the previous page inside the app ---------- */
 let NAV_POP = false;
@@ -1492,13 +1492,16 @@ async function pickBundle(box, code, opId, onPick){
 async function intakeForm(box, code, opId, how, staffId, done){
   const op = OPS.find(o => o.id === opId) || {};
   const [{ data: styles }, { data: sizes }, { data: inputs }] = await Promise.all([db.from("styles").select("id,style_no,colour").order("style_no"), db.from("style_sizes").select("style_id,size"),
-    db.from("line_inputs").select("id,style_id").eq("closed", false).eq("line", op.line).order("created_at", { ascending: false }).limit(1)]);
+    db.from("line_inputs").select("id,style_id").eq("closed", false).eq("line", op.line).order("created_at", { ascending: false })]);
   const last = JSON.parse(localStorage.getItem("sg_tin") || "{}");
-  const running = (inputs || [])[0] || null, inputId = running ? running.id : null;
+  const RUN = inputs || [], lastIn = RUN.find(r => r.id === last.input) || RUN[0];
+  const running = lastIn || null; let inputId = running ? running.id : null;
+  const SN = id => { const x = (styles || []).find(s => s.id === id); return x ? `<div style="font-size:12px;color:#64748B;font-weight:600">${esc(x.style_no)}</div><div style="font-size:19px;font-weight:800">${esc(x.colour || "—")}</div>` : "?"; };
   const barcodeLess = !code || how === "typed";
   box.innerHTML = `<div class="card" style="background:#EFF6FF;padding:12px">
     <b>New bundle</b><div class="mut">${barcodeLess ? "Bundle no. " + esc(code || "") : "Barcode " + esc(code)} · type bundle no. and pieces${running ? "" : " · it goes to the supervisor to check"}</div>
-    ${running ? `<select id="tis" class="hide"><option value="${running.style_id}" selected></option></select>`
+    ${RUN.length > 1 ? `<div style="font-size:12px;font-weight:700;color:#1D4ED8;margin-top:6px">TAP THE STYLE · COLOUR</div><div style="display:grid;grid-template-columns:1fr 1fr;gap:6px">${RUN.map(r => `<button type="button" data-tin="${r.id}" data-ts="${r.style_id}" style="text-align:left;border-radius:14px;padding:12px;border:3px solid ${r.id === inputId ? "#1D4ED8" : "#E2E8F0"};background:${r.id === inputId ? "#DBEAFE" : "#fff"}">${SN(r.style_id)}</button>`).join("")}</div><select id="tis" class="hide"><option value="${running.style_id}" selected></option></select>`
+      : running ? `<select id="tis" class="hide"><option value="${running.style_id}" selected></option></select>`
       : `<label>Style<select id="tis">${(styles || []).map(s => `<option value="${s.id}" ${s.id === last.style ? "selected" : ""}>${esc(s.style_no)} ${esc(s.colour || "")}</option>`).join("")}</select></label>`}
     <div id="tisz" class="row" style="justify-content:flex-start;gap:6px"></div>
     <div class="grid2"><label>Qty<input id="tiq" inputmode="numeric" value="${esc(last.qty || "")}"></label><label>Bundle no.<input id="tib" value="${esc(barcodeLess ? code || "" : "")}"></label></div>
@@ -1509,12 +1512,14 @@ async function intakeForm(box, code, opId, how, staffId, done){
     el.innerHTML = (L.length ? L : ["S","M","L","XL","XXL"]).map(z => `<button class="sm ${z === size ? "pri" : ""}" data-sz="${esc(z)}" style="min-width:52px">${esc(z)}</button>`).join("");
     el.querySelectorAll("[data-sz]").forEach(x => x.onclick = () => { size = x.dataset.sz; drawSizes(); }); };
   document.getElementById("tis").onchange = drawSizes; drawSizes();
+  box.querySelectorAll("[data-tin]").forEach(b => b.onclick = () => { inputId = b.dataset.tin; const sel = document.getElementById("tis"); sel.innerHTML = `<option value="${b.dataset.ts}" selected></option>`;
+    box.querySelectorAll("[data-tin]").forEach(x => { const on = x === b; x.style.borderColor = on ? "#1D4ED8" : "#E2E8F0"; x.style.background = on ? "#DBEAFE" : "#fff"; }); drawSizes(); });
   document.getElementById("tigo").onclick = async () => {
     const m = document.getElementById("tim"), qty = parseInt(document.getElementById("tiq").value, 10), bno = document.getElementById("tib").value.trim(), sid = document.getElementById("tis").value;
     if (!sid) return msg(m, "Pick the style", "err"); if (!size) return msg(m, "Tap the size", "err"); if (!(qty > 0)) return msg(m, "Type the pieces", "err");
     const { data, error } = await db.rpc("tailor_intake", { p_barcode: barcodeLess ? null : code, p_style: sid, p_size: size, p_qty: qty, p_bundle_no: bno || null, p_operation: opId, p_how: how, p_staff: staffId || null, p_input: inputId });
     if (error) return msg(m, errText(error), "err");
-    localStorage.setItem("sg_tin", JSON.stringify({ style: sid, size, qty }));
+    localStorage.setItem("sg_tin", JSON.stringify({ style: sid, size, qty, input: inputId }));
     box.innerHTML = ""; done(data);
   };
 }
@@ -1658,9 +1663,9 @@ async function paneSupHome(){
       return `<a href="#" data-t="stock" style="text-decoration:none;color:#fff;display:block;background:linear-gradient(135deg,#0F172A,#1E3A8A);border-radius:20px;padding:14px;margin-bottom:12px">
         <div class="row"><div><div style="font-size:12px;letter-spacing:.6px;color:#93C5FD">⏱️ LIVE OUTPUT · TODAY</div><div style="font-size:34px;font-weight:800;line-height:1.1">${n0(outToday)} <span style="font-size:15px;font-weight:600;color:#BFDBFE">pcs out</span></div></div>
           <div style="text-align:right"><div style="font-size:24px;font-weight:800">${inL}</div><div style="font-size:12px;color:#BFDBFE">bundles in lines</div></div></div>
-        <div style="display:flex;flex-direction:column;gap:6px;margin-top:10px">${L.map(l => { const r = (runIn || []).find(x => x.line === l), n = (live || []).filter(b => b.line === l).length;
+        <div style="display:flex;flex-direction:column;gap:6px;margin-top:10px">${L.map(l => { const RR = (runIn || []).filter(x => x.line === l), n = (live || []).filter(b => b.line === l).length;
           return `<div style="display:grid;grid-template-columns:auto 1fr auto auto;gap:10px;align-items:center;background:rgba(255,255,255,.08);border-radius:12px;padding:8px 10px">
-            <b>Line ${l}</b><span style="font-size:13px;color:#BFDBFE;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${r ? esc(r.styles?.style_no) + " · " + esc(r.styles?.colour || "") : "no style"}</span>
+            <b>Line ${l}</b><span style="font-size:13px;color:#BFDBFE;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${RR.length ? RR.map(r => esc(r.styles?.style_no) + " · " + esc(r.styles?.colour || "")).join(" | ") : "no style"}</span>
             <span style="font-size:12px;color:#BFDBFE">${n} in</span><b style="font-size:16px">${n0(outL(l))}</b></div>`; }).join("")}</div></a>`; })()}
     <div class="grid2" style="gap:12px;margin-bottom:12px">
       <a href="#" data-t="book" class="action" style="background:linear-gradient(135deg,#047857,#0D9488);color:#fff;min-height:104px;align-items:flex-start;justify-content:space-between;gap:8px"><span style="font-size:30px;line-height:1">🧾</span><b style="font-size:19px">Styles</b></a>
@@ -1817,7 +1822,7 @@ async function paneLines(){
   const sel = Number(localStorage.getItem("sg_lsel")) || 0;
   const N = v => Number(v || 0);
   const lineCard = l => {
-    const run = (ins || []).find(i => i.line === l && !i.closed), past = (ins || []).filter(i => i.line === l && i !== run);
+    const runs = (ins || []).filter(i => i.line === l && !i.closed), run = runs[0], past = (ins || []).filter(i => i.line === l && i.closed);
     const who = (tl || []).filter(t => (t.assigned_ops || []).some(id => (OPS.find(o => o.id === id) || {}).line === l));
     const inLine = (live || []).filter(b => b.line === l).length;
     const outT = (outs || []).filter(o => o.line === l).reduce((x, o) => x + N(o.pcs), 0);
@@ -1829,8 +1834,8 @@ async function paneLines(){
           <button class="sm" data-lset="${l}" style="background:rgba(255,255,255,.2);color:#fff;border:none">⋯</button></div>
         <div class="grid3" style="margin-top:10px">${st("in line", inLine)}${st("out today", n0(outT))}${st("tailors", who.length)}</div></div>
       <div style="padding:12px 14px;display:flex;flex-direction:column;gap:8px">
-        ${run ? `<a href="#" data-bko="${run.style_id}" style="text-decoration:none;color:inherit;display:flex;justify-content:space-between;align-items:center;background:#F0FDF4;border:1px solid #BBF7D0;border-radius:12px;padding:10px">
-            <div><div style="font-size:11px;color:#166534;font-weight:700">● RUNNING NOW</div><div style="font-size:17px;font-weight:800">${esc(run.styles?.style_no)} · ${esc(run.styles?.colour || "")}</div><div class="mut" style="font-size:12px">${esc(run.styles?.buyer || "")} · since ${dmy(run.created_at)}</div></div><span style="font-weight:700;color:#166534">›</span></a>`
+        ${runs.length ? `<div style="font-size:11px;color:#166534;font-weight:700">● RUNNING NOW · ${runs.length}</div>` + runs.map(r => `<a href="#" data-bko="${r.style_id}" style="text-decoration:none;color:inherit;display:flex;justify-content:space-between;align-items:center;background:#F0FDF4;border:1px solid #BBF7D0;border-radius:12px;padding:10px">
+            <div><div style="font-size:17px;font-weight:800">${esc(r.styles?.style_no)} · ${esc(r.styles?.colour || "")}</div><div class="mut" style="font-size:12px">${esc(r.styles?.buyer || "")} · since ${dmy(r.created_at)}</div></div><span style="font-weight:700;color:#166534">›</span></a>`).join("")
           : `<div style="background:#FFFBEB;border:1px solid #FDE68A;border-radius:12px;padding:10px;color:#92400E;font-weight:600">No style running · start one in Styles</div>`}
         ${who.length ? `<div style="font-size:13px;color:#475569">✂️ ${who.map(t => esc(t.name)).join(", ")}</div>` : ""}
         <div id="lset${l}" class="hide" style="display:none;gap:6px;flex-wrap:wrap"><button class="sm" data-lkind="${l}" data-k="${top ? "inner" : "top"}">Make ${top ? "Inner" : "Top"} line</button><button class="sm" data-lrn="${l}">Change line no.</button></div>
@@ -1975,7 +1980,7 @@ async function jobCard(J, C){
           <tr style="font-weight:700;border-top:1px solid var(--line)"><td>Total</td><td>${S.oq ? n0(S.oq) : "—"}</td><td>${n0(ci)}</td><td style="color:${over ? "#B91C1C" : "inherit"}">${S.oq ? (over ? "+" + n0(ci - S.oq) : n0(S.oq - ci)) : "—"}</td><td>${n0(S.outPcs)}</td></tr></table>
         ${over ? `<div class="msg err">Input is more than this colour's order by ${n0(ci - S.oq)}. ${c.order_fixed ? "" : "Order is Open, so work is still counted."}</div>` : ""}
         <div class="row"><span class="mut">Order: <b style="color:${c.order_fixed ? "#B91C1C" : "#166534"}">${c.order_fixed ? "FIXED · nothing above it" : "OPEN · can go over (red)"}</b></span><button class="sm" data-jfix="${c.id}" data-v="${c.order_fixed ? 0 : 1}">${c.order_fixed ? "Make Open" : "Fix order"}</button></div>
-        <div class="grid2">${c.finished ? `<button class="sm" data-jre="${c.id}">Reopen (shortage)</button>` : `<select data-jll="${c.id}">${lines.map(l => `<option value="${l}" ${run[0] && run[0].line === l ? "selected" : ""}>Line ${l}</option>`).join("")}</select><button class="sm pri" data-jlive="${c.id}">${run.length ? "Move / keep live" : "Make live"}</button>`}</div>
+        <div class="grid2">${c.finished ? `<button class="sm" data-jre="${c.id}">Reopen (shortage)</button>` : `<select data-jll="${c.id}">${lines.map(l => `<option value="${l}" ${run[0] && run[0].line === l ? "selected" : ""}>Line ${l}</option>`).join("")}</select><button class="sm pri" data-jlive="${c.id}">${run.length ? "Also live on line" : "Make live"}</button>`}</div>
         <div class="grid3">${run.length ? `<button class="sm" data-jhold="${c.id}">Hold</button>` : "<span></span>"}${c.finished ? "<span></span>" : `<button class="sm" data-jdone="${c.id}">Done</button>`}<button class="sm" data-jopen="${c.id}">DC · sizes ›</button></div></div>`; }).join("")}
 
     <div class="card"><h2>Input history (DC challans)</h2><div class="mut">Every challan as a row, newest first, like the notebook.</div>
@@ -2002,8 +2007,7 @@ async function jobCard(J, C){
     const { error } = await db.from("styles").update({ order_fixed: v }).eq("id", b.dataset.jfix); if (error) alert(errText(error)); paneBook(); });
   document.querySelectorAll("[data-jlive]").forEach(b => b.onclick = async () => { const id = b.dataset.jlive, l = parseInt(document.querySelector(`[data-jll="${id}"]`).value, 10);
     const run = (runIn || []).filter(r => r.style_id === id); if (run.some(r => r.line === l)) return;
-    if (!confirm("Make this colour live on line " + l + "? Whatever runs there now goes on hold; its balance is kept.")) return;
-    await db.from("line_inputs").update({ closed: true }).eq("style_id", id).eq("closed", false);
+    if (!confirm("Make this colour live on line " + l + "? Other styles already live there keep running.")) return;
     const { error } = await db.from("line_inputs").insert({ style_id: id, line: l, created_by: ME.id }); if (error) alert(errText(error)); paneBook(); });
   document.querySelectorAll("[data-jhold]").forEach(b => b.onclick = async () => { const { error } = await db.from("line_inputs").update({ closed: true }).eq("style_id", b.dataset.jhold).eq("closed", false); if (error) alert(errText(error)); paneBook(); });
   document.querySelectorAll("[data-jdone]").forEach(b => b.onclick = async () => { if (!confirm("Mark this colour done? It stops on all lines and is saved.")) return;
