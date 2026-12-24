@@ -285,7 +285,7 @@ window.addEventListener("online", flushQueue);
 
 /* ---------- tailor ---------- */
 /* ---------- helper (view only, shifts come in a later version) ---------- */
-const APPV = "6.2 · 24 Dec";
+const APPV = "7.0 · 24 Dec";
 let WTAB = "home";
 /* ---------- phone Back button: go to the previous page inside the app ---------- */
 let NAV_POP = false;
@@ -387,7 +387,7 @@ async function tailorView(){
       <div id="m" class="hide"></div>
     </div>
     <div class="sec"><h2>Today's work</h2>
-      ${todays.length ? todays.map(r => `<div class="item"><div><div><b>${esc(r.operations?.name)}</b> · ${esc(r.bundles?.bundle_no || r.bundles?.barcode)}</div><div class="mut">${esc(r.bundles?.styles?.style_no)} ${esc(r.bundles?.styles?.colour || "")} ${esc(r.bundles?.size || "")} · ${r.qty} × ${r.rate == null ? "rate pending" : rs(r.rate)}${Number(r.deduct_pct) ? " − " + Number(r.deduct_pct) + "%" : ""}</div></div><strong>${hidden ? "•••" : (r.rate == null ? "—" : rs(payOf(r)))}</strong></div>`).join("")
+      ${todays.length ? todays.map(r => `<div class="item"><div><div><b>${esc(r.operations?.name)}</b> · ${esc(r.bundles?.bundle_no || r.bundles?.barcode)}</div><div class="mut">${esc(r.bundles?.styles?.style_no)} ${esc(r.bundles?.styles?.colour || "")} ${esc(r.bundles?.size || "")} · ${r.qty} × ${r.rate == null ? "rate pending" : rs(r.rate)}${Number(r.deduct_pct) ? " − " + Number(r.deduct_pct) + "%" : ""}</div></div><div style="display:flex;gap:8px;align-items:center"><strong>${hidden ? "•••" : (r.rate == null ? "—" : rs(payOf(r)))}</strong><button class="sm danger" data-myundo="${r.id}" title="Remove wrong entry">✕</button></div></div>`).join("")
         + `<div class="item"><b>${todays.reduce((a, r) => a + r.qty, 0)} pcs today</b><b>${H(sum(todays))}</b></div>` : `<div class="mut">Nothing yet today</div>`}
     </div>
     <a href="#" data-w="history" class="banner" style="background:#fff;color:var(--ink);text-decoration:none"><div><div style="font-weight:600">My work history</div><div class="mut">every style, operation &amp; pay</div></div><b>Open ›</b></a>`, "tailor");
@@ -396,6 +396,8 @@ async function tailorView(){
   document.querySelectorAll("[data-op]").forEach(b => b.onclick = () => { const was = localStorage.getItem("sg_op_logged"); localStorage.setItem("sg_op", b.dataset.op); localStorage.removeItem("sg_pick");
     if (was !== b.dataset.op) { localStorage.setItem("sg_op_logged", b.dataset.op); db.rpc("log_op_change", { p_op: b.dataset.op }).then(() => {}); } tailorView(); });
   document.querySelectorAll("[data-myop]").forEach(b => b.onclick = () => { localStorage.setItem("sg_op", b.dataset.myop); tailorView(); });
+  document.querySelectorAll("[data-myundo]").forEach(b => b.onclick = async () => { if (!confirm("Remove this entry? Do this only if you entered it by mistake.")) return;
+    const { error } = await db.rpc("undo_my_work", { p_work: b.dataset.myundo }); if (error) return alert(errText(error)); tailorView(); });
   const chg = document.getElementById("chg"); if (chg) chg.onclick = () => { localStorage.setItem("sg_pick", "1"); tailorView(); };
   document.getElementById("hide").onclick = () => { localStorage.setItem("sg_hide", hidden ? "0" : "1"); tailorView(); };
   const submit = async (code, how) => {
@@ -497,7 +499,7 @@ function bossView(){
   const owner = ME.role === "owner";
   const menu = [];
   menu.push(owner ? ["dash","Dashboard"] : ["shome","Home"]);
-  menu.push(["book","Style book · input DC"],["lines","Lines"],["scanin","Scan bundles in"],["assign","Set tailor work"],["live","Live line"],["today","Today's work"],["shifts","Shifts"]);
+  menu.push(["book","Style book · input DC"],["lines","Lines"],["ratecards","Rate cards"],["scanin","Scan bundles in"],["assign","Set tailor work"],["live","Live line"],["today","Today's work"],["shifts","Shifts"]);
   if (can("sup_pay")) menu.push(["pay","Weekly pay"]);
   menu.push(["bill","Company bill & DC"],["tailors","Tailors"],["helpers","Helpers"],["supers","Supervisors"],["history","Work history"]);
   if (!owner) menu.push(["myacct","My account · my pay"],["myadv","Ask owner for advance"]);
@@ -541,7 +543,7 @@ function bossView(){
   const gate = { pay: "sup_pay", styles: "sup_styles", rates: "sup_rates" };
   if (gate[TAB] && !can(gate[TAB])) return pane(`<div class="card warn">The owner has turned this off for you.</div>`);
   ({ dash: paneDash, shome: paneSupHome, scanin: paneScanIn, today: paneToday, shifts: paneShifts, pay: panePay, bill: paneBill, staff: paneStaff, styles: paneStyles, rates: paneRates, ops: paneOps,
-     live: paneLive, history: paneHistory, alerts: paneAlerts, assign: paneAssign, book: paneBook, lines: paneLines,
+     live: paneLive, history: paneHistory, alerts: paneAlerts, assign: paneAssign, book: paneBook, lines: paneLines, ratecards: paneRateCards,
      myadv: () => { pane(`<div id="advbox"></div>`); advanceBox(); }, myacct: paneMyAcct, tailors: () => panePeople("tailor"), helpers: () => panePeople("helper"), supers: () => panePeople("supervisor") }[TAB] || paneToday)();
 }
 const pane = html => document.getElementById("pane").innerHTML = html;
@@ -930,15 +932,15 @@ async function paneOps(){
   pane(`<div class="card"><h2>Add operation</h2>
       <div class="grid3"><label>Line<input id="ln" inputmode="numeric" value="${curLine}"></label><label>Order no.<input id="sq" inputmode="numeric" value="${nextSeq(curLine)}"></label><label>Name<input id="nm" placeholder="C-folding"></label></div>
       <button class="pri" id="add">Add</button><div id="m" class="hide"></div>
-      <div class="mut">Bundles move in this order. Tap "Set input here" for the operation where new bundles are entered (default: order 1).</div></div>
+      <div class="mut">Bundles move in this order. "Input" operations can take a new bundle, in any order among themselves (e.g. C folding or Tower first). All other operations wait for the ones before them.</div></div>
     <div class="card"><h2>Operations</h2>
       <div class="mut">DC point = pieces count as "out" (DC, company bill, dashboard) when this operation is done. If none is chosen, the last operation is used.</div>
-      ${OPS.map(o => { const outSeq = (OPS.find(x => x.line === o.line && x.is_out) || OPS.filter(x => x.line === o.line).sort((a, b) => b.seq - a.seq)[0]).seq; const isOut = o.seq === outSeq;
-        const isIn = inOp(o.line)?.id === o.id;
-        return `<div class="item"><div>Line ${o.line} · ${o.seq}. ${esc(o.name)} ${isIn ? '<span class="pill" style="background:#DBEAFE;color:#1E40AF">Input</span>' : ""} ${isOut ? '<span class="pill" style="background:#DCFCE7;color:#166534">DC point</span>' : ""}</div>
-        <div class="row">${isIn ? "" : `<button class="sm" data-in="${o.id}">Set input here</button>`}${isOut ? "" : `<button class="sm" data-out="${o.id}">Set DC here</button>`}<button class="sm danger" data-d="${o.id}">Delete</button></div></div>`; }).join("") || `<div class="mut">None yet</div>`}</div>`);
+      ${OPS.map(o => { const real = OPS.filter(x => x.line === o.line && !(x.covers || []).length); const outSeq = (real.find(x => x.is_out) || real.slice().sort((a, b) => b.seq - a.seq)[0] || {}).seq; const isOut = !(o.covers || []).length && o.seq === outSeq;
+        const isIn = isInOp(o);
+        return `<div class="item"><div>Line ${o.line} · ${(o.covers || []).length ? "set" : o.seq + "."} ${esc(o.name)} ${(o.covers || []).length ? '<span class="pill">does ' + esc(o.covers.join(" + ")) + '</span>' : ""} ${isIn ? '<span class="pill" style="background:#DBEAFE;color:#1E40AF">Input</span>' : ""} ${isOut ? '<span class="pill" style="background:#DCFCE7;color:#166534">DC point</span>' : ""}</div>
+        <div class="row">${(o.covers || []).length ? "" : `<button class="sm" data-in="${o.id}">${isIn ? "Remove input" : "Set input here"}</button>${isOut ? "" : `<button class="sm" data-out="${o.id}">Set DC here</button>`}`}<button class="sm danger" data-d="${o.id}">Delete</button></div></div>`; }).join("") || `<div class="mut">None yet</div>`}</div>`);
   document.querySelectorAll("[data-in]").forEach(b => b.onclick = async () => {
-    if (!confirm("New bundles for this line will be entered at this operation. OK?")) return;
+    if (!confirm("Change whether new bundles can be entered at this operation? (A line can have more than one input operation, e.g. C folding and Tower.)")) return;
     const { error } = await db.rpc("set_in_op", { p_op: b.dataset.in }); if (error) return alert(errText(error));
     OPS = (await db.from("operations").select("*").order("line").order("seq")).data || []; paneOps();
   });
@@ -992,7 +994,8 @@ const billOf = outs => { const m = {}; outs.forEach(o => { const k = o.style_no 
   m[k].pcs += Number(o.pcs); }); return Object.values(m).sort((x, y) => (x.style_no + x.size).localeCompare(y.style_no + y.size)); };
 
 /* ---------- owner dashboard ---------- */
-function inOp(l){ return OPS.find(o => o.line === l && o.is_in) || OPS.filter(o => o.line === l).sort((a, b) => a.seq - b.seq)[0]; }
+function inOp(l){ const R = OPS.filter(o => o.line === l && !(o.covers || []).length).sort((a, b) => a.seq - b.seq); return R.find(o => o.is_in) || R[0]; }
+function isInOp(o){ if (!o || (o.covers || []).length) return false; const L = OPS.filter(x => x.line === o.line && !(x.covers || []).length); return L.some(x => x.is_in) ? !!o.is_in : o.seq === Math.min(...L.map(x => x.seq)); }
 function lineChips(){
   const L = [...new Set(OPS.map(o => o.line))].sort((x, y) => x - y);
   return `<div class="opchips" style="margin:4px 0 10px">${[0, ...L].map(l => `<button class="chip ${LINEF.v === l ? "on" : ""}" data-lf="${l}">${l ? "Line " + l : "All lines"}</button>`).join("")}</div>`;
@@ -1354,7 +1357,7 @@ async function paneLive(){
   if (error) return pane(`<div class="card err">${esc(errText(error))}</div>`);
   const now = Date.now(), lines = [...new Set(OPS.map(o => o.line))].sort((a, b) => a - b);
   const sel = Number(localStorage.getItem("sg_liveline")) || lines[0];
-  const ops = OPS.filter(o => o.line === sel).sort((a, b) => a.seq - b.seq);
+  const ops = OPS.filter(o => o.line === sel && !(o.covers || []).length).sort((a, b) => a.seq - b.seq);
   const B = (data || []).filter(b => b.line === sel);
   const at = {}; ops.forEach(o => at[o.id] = []);
   B.forEach(b => {
@@ -1509,7 +1512,7 @@ async function markFlow(code, how, opId, staffId, box, m, after){
   if (/^MANY:/.test(t)) return pickBundle(box, code, opId, bc => markFlow(bc, how, opId, staffId, box, m, after));
   if (/not in the list/i.test(t)) {
     const op = OPS.find(o => o.id === opId);
-    if (op && op.id === inOp(op.line)?.id) return intakeForm(box, code, opId, how, staffId, after);
+    if (op && isInOp(op)) return intakeForm(box, code, opId, how, staffId, after);
   }
   msg(m, t.replace(/^MANY:/, ""), "err");
 }
@@ -1641,7 +1644,7 @@ async function paneSupHome(){
       <a href="#" data-t="tailors" class="action" style="background:#9A3412;color:#fff;min-height:110px"><b style="font-size:19px">4 · Tailors</b><span style="color:#FED7AA">each tailor · today's work · salary</span></a>
     </div>
     <div class="card" style="gap:0;padding:6px 14px">
-      ${[["assign", "Set tailor work", "line · operations"], ["today", "Today's work", "check · undo"], ["ops", "Operations", "input · DC point"], ["history", "Work history", "any person"], ["myacct", "My account", "my pay · advance"]]
+      ${[["ratecards", "Rate cards", "operations + rates saved once"], ["assign", "Set tailor work", "line · operations"], ["today", "Today's work", "check · undo"], ["ops", "Operations", "input · DC point"], ["history", "Work history", "any person"], ["myacct", "My account", "my pay · advance"]]
         .map(([t, l, sub]) => `<a href="#" data-t="${t}" class="item" style="text-decoration:none;color:inherit"><div><b>${l}</b><div class="mut" style="font-size:13px">${sub}</div></div><span style="color:var(--blue);font-weight:700">›</span></a>`).join("")}
     </div>`);
 
@@ -1774,13 +1777,18 @@ async function paneMyAcct(){
 async function paneLines(){
   pane(`<div class="card mut">Loading…</div>`);
   const tIso = ymd(today());
-  const [{ data: ins }, { data: live }, { data: tl }, { data: outs }, { data: tw }] = await Promise.all([
+  const [{ data: ins }, { data: live }, { data: tl }, { data: outs }, { data: tw }, { data: lk }] = await Promise.all([
     db.from("line_inputs").select("id,line,closed,created_at,style_id,styles(style_no,colour,buyer,order_qty)").order("created_at", { ascending: false }).limit(500),
     db.rpc("live_bundles"),
     db.from("staff").select("id,name,assigned_ops").eq("role", "tailor").eq("active", true),
     db.rpc("out_rows", { p_from: tIso, p_to: tIso }),
-    db.from("work").select("staff_id,operation_id,qty").gte("done_at", today().toISOString()).limit(5000)]);
+    db.from("work").select("staff_id,operation_id,qty").gte("done_at", today().toISOString()).limit(5000),
+    db.from("line_kinds").select("line,kind")]);
   const lines = [...new Set(OPS.map(o => o.line))].sort((a, b) => a - b);
+  const kindOf = l => ((lk || []).find(x => x.line === l) || {}).kind || "inner";
+  const waiting = l => { const ops = OPS.filter(o => o.line === l && !(o.covers || []).length).sort((a, b) => a.seq - b.seq), at = {};
+    (live || []).filter(b => b.line === l).forEach(b => { const done = new Set((b.done || []).map(d => d.op)); const nx = ops.find(o => !done.has(o.id)); if (nx) at[nx.id] = (at[nx.id] || 0) + 1; });
+    return ops.map(o => ({ o, n: at[o.id] || 0 })); };
   const sel = Number(localStorage.getItem("sg_lsel")) || 0;
   const N = v => Number(v || 0);
   const lineCard = l => {
@@ -1791,10 +1799,15 @@ async function paneLines(){
     const opL = new Set(OPS.filter(o => o.line === l).map(o => o.id));
     const pcsT = (tw || []).filter(w => opL.has(w.operation_id)).reduce((x, w) => x + N(w.qty), 0);
     return `<div class="card" style="gap:8px">
-      <div class="row"><h2 style="font-size:24px;margin:0">Line ${l}</h2><div style="display:flex;gap:6px;align-items:center"><span class="mut">${OPS.filter(o => o.line === l).length} ops</span><button class="sm" data-lrn="${l}">Change no.</button></div></div>
+      <div class="row"><div><h2 style="font-size:24px;margin:0">Line ${l}</h2><span style="font-size:13px;font-weight:700;color:${kindOf(l) === "top" ? "#9A3412" : "#1E40AF"}">${kindOf(l) === "top" ? "TOP LINE" : "INNER (JATTI) LINE"}</span></div>
+        <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;justify-content:flex-end"><button class="sm" data-lkind="${l}" data-k="${kindOf(l) === "top" ? "inner" : "top"}">Make ${kindOf(l) === "top" ? "Inner" : "Top"}</button><button class="sm" data-lrn="${l}">Change no.</button></div></div>
       ${run ? `<a href="#" data-bko="${run.style_id}" style="text-decoration:none;color:inherit;background:#EFF6FF;border-radius:14px;padding:10px"><span class="cap">Running now · since ${dmy(run.created_at)}</span><div style="font-size:19px;font-weight:700">${esc(run.styles?.style_no)} · ${esc(run.styles?.colour || "")}</div><div class="mut">${esc(run.styles?.buyer || "")}${run.styles?.order_qty ? " · order " + n0(run.styles.order_qty) : ""} · open ›</div></a>` : `<div class="msg warn">No style running. Start one in Styles.</div>`}
       <div class="grid3"><div class="tile"><span class="mut">Bundles in line</span><b>${inLine}</b></div><div class="tile"><span class="mut">Out today</span><b>${n0(outT)}</b></div><div class="tile"><span class="mut">Tailors</span><b>${who.length}</b></div></div>
       ${who.length ? `<div class="mut" style="font-size:13px">${who.map(t => esc(t.name)).join(", ")}</div>` : ""}
+      <span class="cap">Bundles waiting at each operation</span>
+      <div style="display:flex;flex-wrap:wrap;gap:6px">${waiting(l).map(w => `<span style="background:${w.n ? "#FEF3C7" : "#F1F5F9"};border-radius:10px;padding:4px 8px;font-size:13px">${esc(w.o.name)} <b>${w.n}</b></span>`).join("")}</div>
+      ${(() => { const by = {}; (outs || []).filter(o => o.line === l).forEach(o => { const k = o.style_no + " · " + (o.colour || ""); by[k] = (by[k] || 0) + Number(o.pcs || 0); });
+        return Object.keys(by).length ? `<span class="cap">Out today by style</span>${Object.entries(by).map(([k, v]) => `<div class="item"><span>${esc(k)}</span><b>${n0(v)} pcs</b></div>`).join("")}` : ""; })()}
       ${sel === l ? `<h3 style="margin:8px 0 0">History on line ${l}</h3>${past.map(i => `<a href="#" data-bko="${i.style_id}" class="item" style="text-decoration:none;color:inherit"><div><b>${esc(i.styles?.style_no)} · ${esc(i.styles?.colour || "")}</b><div class="mut">${dmy(i.created_at)}${i.closed ? "" : " · running"}</div></div><span>›</span></a>`).join("") || '<div class="mut">No earlier styles</div>'}<button class="sm" data-lh="0">Hide history</button>`
         : `<button class="sm" data-lh="${l}">Show history</button>`}
       <div class="grid2"><button class="sm" data-lt="live">Live bundles ›</button><button class="sm" data-lt="assign">Set tailors ›</button></div></div>`; };
@@ -1808,6 +1821,11 @@ async function paneLines(){
     if (!n) return msg(document.getElementById("lm"), "Type the line no.", "err");
     const { error } = await db.rpc("add_line", { p_new: n, p_copy_from: f }); if (error) return msg(document.getElementById("lm"), errText(error), "err");
     OPS = (await db.from("operations").select("*").order("line").order("seq")).data || []; paneLines(); };
+  document.querySelectorAll("[data-lkind]").forEach(b => b.onclick = async () => { const l = Number(b.dataset.lkind), k = b.dataset.k;
+    if (k === "top" && confirm("Load the top line operations on line " + l + "?\nShoulder attach, Shoulder padlock, Rib, Sleeve, Side, Sleeve tower, Bottom tower, Covering.\n(Only if the line has no work yet.) Cancel = just mark it Top.")) {
+      const { error } = await db.rpc("make_top_line", { p_line: l }); if (error) return alert(errText(error));
+      OPS = (await db.from("operations").select("*").order("line").order("seq")).data || []; return paneLines(); }
+    const { error } = await db.from("line_kinds").upsert({ line: l, kind: k }); if (error) return alert(errText(error)); paneLines(); });
   document.querySelectorAll("[data-lrn]").forEach(b => b.onclick = async () => {
     const n = parseInt(prompt("New number for line " + b.dataset.lrn) || "", 10); if (!n) return;
     if (!confirm("Change Line " + b.dataset.lrn + " to Line " + n + " everywhere?")) return;
@@ -1818,14 +1836,159 @@ async function paneLines(){
   document.querySelectorAll("[data-bko]").forEach(b => b.onclick = e => { e.preventDefault(); BOOK = b.dataset.bko; TAB = "book"; bossView(); });
 }
 
+/* ---------- Job card: one per style no.; colours inside, newest on top ---------- */
+async function jobCard(J, C){
+  const { sum, groups, dcs, dcz, outs, ce, runIn, lines, sortSz } = C;
+  const N = v => Number(v || 0), x0 = J[0], key = jobKey(x0);
+  J = J.slice().sort((a, b) => (a.created_at < b.created_at ? 1 : -1));
+  const T = J.map(c => ({ c, S: sum(c), run: (runIn || []).filter(r => r.style_id === c.id) }));
+  const oq = T.reduce((a, t) => a + t.S.oq, 0), inp = T.reduce((a, t) => a + Math.max(t.S.dc, t.S.cut), 0), out = T.reduce((a, t) => a + t.S.outPcs, 0);
+  const rate = N(x0.rate_groups && x0.rate_groups.company_rate), billed = out * rate;
+  const ids = new Set(J.map(c => c.id));
+  const got = (ce || []).filter(e => ids.has(e.style_id) && e.kind === "received").reduce((a, e) => a + N(e.amount), 0);
+  const card = (groups || []).find(g => g.id === x0.group_id);
+  const { data: gr } = card ? await db.from("group_op_rates").select("rate,operations(name,seq)").eq("group_id", card.id) : { data: [] };
+  const cardOps = {}; (gr || []).forEach(r => { const n = r.operations?.name; if (n && !(n in cardOps)) cardOps[n] = { rate: r.rate, seq: r.operations.seq }; });
+  const big = (lab, val, red) => `<div style="background:${red ? "#7F1D1D" : "#1E293B"};border-radius:12px;padding:8px"><div style="font-size:11px;color:#CBD5E1">${lab}</div><div style="font-size:19px;font-weight:700">${val}</div></div>`;
+  const dcRows = (dcs || []).filter(d => ids.has(d.style_id)).map(d => ({ d, c: J.find(c => c.id === d.style_id), z: (dcz || []).filter(z => z.dc_id === d.id).sort((a, b) => sortSz(a.size, b.size)) }))
+    .sort((a, b) => (a.d.day < b.d.day ? 1 : a.d.day > b.d.day ? -1 : (a.d.created_at < b.d.created_at ? 1 : -1)));
+  const outDays = {}; (outs || []).forEach(o => { const c = J.find(c => c.style_no === o.style_no && (c.colour || "") === (o.colour || "")); if (!c) return; const k = o.day + "|" + c.colour; outDays[k] = (outDays[k] || 0) + N(o.pcs); });
+  pane(`<a href="#" id="jback" class="mut" style="font-weight:600">‹ All styles</a>
+    <div class="card" style="background:#0F172A;color:#fff;border-radius:20px">
+      <span class="cap" style="color:#CBD5E1">JOB CARD · ${esc(x0.buyer || "No buyer")}</span>
+      <div style="font-size:26px;font-weight:800;letter-spacing:.5px">${esc(x0.style_no)}</div>
+      <div style="color:#CBD5E1">${J.length} colour${J.length > 1 ? "s" : ""} · ${J.map(c => esc(c.colour || "—")).join(" · ")}</div>
+      <div class="grid3" style="margin-top:8px">${big("ORDER QTY", oq ? n0(oq) : "not given")}${big("INPUT SO FAR", n0(inp))}${big(oq && inp > oq ? "OVER ORDER" : "BALANCE", oq ? (inp > oq ? "+" + n0(inp - oq) : n0(oq - inp)) : "—", oq && inp > oq)}</div>
+      <div class="grid3" style="margin-top:6px">${big("DC OUT (pcs)", n0(out))}${big("BILLED", rs(billed))}${big("STILL TO COME", rs(Math.max(billed - got, 0)))}</div>
+      <div style="font-size:13px;color:#CBD5E1;margin-top:6px">Received ${rs(got)}${oq ? " · not stitched yet " + n0(Math.max(oq - out, 0)) + " pcs" : ""}</div></div>
+
+    <div class="card"><h2>Rate card</h2><div class="mut">One rate for the whole style, every colour. Pick a saved card: its operations and rates come in together.</div>
+      <select id="jrc"><option value="">— no rate card —</option>${(groups || []).map(g => `<option value="${g.id}" ${card && g.id === card.id ? "selected" : ""}>${esc(g.name)} · ${g.kind === "top" ? "Top" : "Inner"} · company ₹${g.company_rate ?? "?"}</option>`).join("")}</select>
+      ${card ? `<div style="font-size:14px">${Object.entries(cardOps).sort((a, b) => a[1].seq - b[1].seq).map(([n, v]) => `${esc(n)} <b>₹${v.rate}</b>`).join(" · ") || '<span class="mut">this card has no operation rates yet</span>'}</div>
+        <div class="mut">Tailor total ₹${Object.values(cardOps).reduce((a, v) => a + N(v.rate), 0).toFixed(2)} · company ₹${card.company_rate ?? "?"}</div>` : ""}
+      <div class="grid2"><button class="pri" id="jrcs">Use this card</button><button class="sm" data-t="ratecards">Rate cards ›</button></div><div id="jrm" class="hide"></div></div>
+
+    <div class="card"><div class="row"><h2 style="margin:0">Colours</h2><button class="sm pri" id="jaddb">+ Add colour</button></div>
+      <div id="jadd" class="hide" style="margin-top:8px">
+        <label>Colour<input id="jac" placeholder="Blue"></label>
+        <div class="mut">Order for this colour, size by size (empty if not known yet)</div>
+        <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:6px">${["S","M","L","XL"].map(z => `<label>${z}<input data-jz="${z}" inputmode="numeric" placeholder="0"></label>`).join("")}</div>
+        <div class="grid2"><label>Other size<input id="jzo" placeholder="XXL"></label><label>Pieces<input id="jzq" inputmode="numeric"></label></div>
+        <button class="pri" id="jasave">Add colour</button><div id="jam" class="hide"></div></div></div>
+    ${T.map(({ c, S, run }, i) => {
+      const st = c.finished ? "Done" : run.length ? "Live · line " + run.map(r => r.line).join(", ") : "Hold";
+      const col = c.finished ? "#475569" : run.length ? "#166534" : "#B45309";
+      const ci = Math.max(S.dc, S.cut), over = S.oq && ci > S.oq;
+      return `<div class="card" style="border-left:6px solid ${col};gap:6px">
+        <div class="row"><div><span class="cap">${i === 0 ? "NEWEST · " : ""}COLOUR</span><div style="font-size:19px;font-weight:700">${esc(c.colour || "—")}</div></div>
+          <span style="background:${col};color:#fff;border-radius:999px;padding:4px 10px;font-size:13px;font-weight:700">${st}</span></div>
+        <table style="width:100%;font-size:14px;border-collapse:collapse"><tr class="mut"><td>Size</td><td>Order</td><td>Input</td><td>Balance</td><td>Out</td></tr>
+          ${S.rows.map(r => { const ip = Math.max(r.dc, r.cut), b = r.ord != null ? r.ord - ip : null;
+            return `<tr><td><b>${esc(r.z)}</b></td><td>${r.ord != null ? n0(r.ord) : "—"}</td><td>${n0(ip)}</td><td style="color:${b != null && b < 0 ? "#B91C1C;font-weight:700" : "inherit"}">${b == null ? "—" : b < 0 ? "+" + n0(-b) : n0(b)}</td><td>${n0(r.out)}</td></tr>`; }).join("") || '<tr><td colspan="5" class="mut">No sizes yet</td></tr>'}
+          <tr style="font-weight:700;border-top:1px solid var(--line)"><td>Total</td><td>${S.oq ? n0(S.oq) : "—"}</td><td>${n0(ci)}</td><td style="color:${over ? "#B91C1C" : "inherit"}">${S.oq ? (over ? "+" + n0(ci - S.oq) : n0(S.oq - ci)) : "—"}</td><td>${n0(S.outPcs)}</td></tr></table>
+        ${over ? `<div class="msg err">Input is more than this colour's order by ${n0(ci - S.oq)}. ${c.order_fixed ? "" : "Order is Open, so work is still counted."}</div>` : ""}
+        <div class="row"><span class="mut">Order: <b style="color:${c.order_fixed ? "#B91C1C" : "#166534"}">${c.order_fixed ? "FIXED · nothing above it" : "OPEN · can go over (red)"}</b></span><button class="sm" data-jfix="${c.id}" data-v="${c.order_fixed ? 0 : 1}">${c.order_fixed ? "Make Open" : "Fix order"}</button></div>
+        <div class="grid2">${c.finished ? `<button class="sm" data-jre="${c.id}">Reopen (shortage)</button>` : `<select data-jll="${c.id}">${lines.map(l => `<option value="${l}" ${run[0] && run[0].line === l ? "selected" : ""}>Line ${l}</option>`).join("")}</select><button class="sm pri" data-jlive="${c.id}">${run.length ? "Move / keep live" : "Make live"}</button>`}</div>
+        <div class="grid3">${run.length ? `<button class="sm" data-jhold="${c.id}">Hold</button>` : "<span></span>"}${c.finished ? "<span></span>" : `<button class="sm" data-jdone="${c.id}">Done</button>`}<button class="sm" data-jopen="${c.id}">DC · sizes ›</button></div></div>`; }).join("")}
+
+    <div class="card"><h2>Input history (DC challans)</h2><div class="mut">Every challan as a row, newest first, like the notebook.</div>
+      <div style="overflow-x:auto"><table style="width:100%;font-size:13px;border-collapse:collapse;white-space:nowrap">
+        <tr class="mut" style="border-bottom:1px solid var(--line)"><td>Date</td><td>DC</td><td>Colour</td><td>Sizes</td><td style="text-align:right">Total</td></tr>
+        ${dcRows.map(r => `<tr style="border-bottom:1px solid #F1F5F9"><td>${dmy(r.d.day)}</td><td><b>${esc(r.d.dc_no)}</b></td><td>${esc(r.c?.colour || "")}</td><td>${r.z.map(z => esc(z.size) + " " + n0(z.qty)).join(" · ")}</td><td style="text-align:right"><b>${n0(r.z.reduce((a, z) => a + N(z.qty), 0))}</b></td></tr>`).join("") || '<tr><td colspan="5" class="mut">No DC yet</td></tr>'}
+      </table></div></div>
+    <div class="card"><h2>Output history (DC out)</h2>
+      <table style="width:100%;font-size:13px">${Object.entries(outDays).sort((a, b) => a[0] < b[0] ? 1 : -1).map(([k, v]) => { const [d, col] = k.split("|"); return `<tr><td>${dmy(d)}</td><td>${esc(col)}</td><td style="text-align:right"><b>${n0(v)}</b> pcs</td></tr>`; }).join("") || '<tr><td class="mut">Nothing out yet</td></tr>'}</table></div>`);
+  const $ = id => document.getElementById(id);
+  $("jback").onclick = e => { e.preventDefault(); JOB = null; paneBook(); };
+  $("jrcs").onclick = async () => { const g = $("jrc").value || null;
+    const { data: n, error } = await db.rpc("set_style_card", { p_style_key: x0.style_key || styleKey(x0.style_no), p_buyer: x0.buyer || "", p_group: g });
+    if (error) return msg($("jrm"), errText(error), "err"); await paneBook(); const m = document.getElementById("jrm"); if (m) msg(m, "Saved for all colours" + (n ? " · " + n + " done entries recounted" : ""), "ok"); };
+  $("jaddb").onclick = () => $("jadd").classList.toggle("hide");
+  $("jasave").onclick = async () => { const col = $("jac").value.trim(); if (!col) return msg($("jam"), "Type the colour", "err");
+    const { data, error } = await db.from("styles").insert({ buyer: x0.buyer, style_no: x0.style_no, style_key: x0.style_key || styleKey(x0.style_no), colour: col, group_id: x0.group_id }).select("id").single();
+    if (error) return msg($("jam"), /duplicate/i.test(errText(error)) ? "This colour is already in the job card" : errText(error), "err");
+    const rows = [...document.querySelectorAll("[data-jz]")].map(i => ({ size: i.dataset.jz, qty: parseInt(i.value, 10) || 0 }));
+    const oz = $("jzo").value.trim().toUpperCase(), q = parseInt($("jzq").value, 10) || 0; if (oz && q) rows.push({ size: oz, qty: q });
+    const R2 = rows.filter(r => r.qty > 0); if (R2.length) await db.from("style_sizes").insert(R2.map(r => ({ style_id: data.id, size: r.size, qty: r.qty })));
+    paneBook(); };
+  document.querySelectorAll("[data-jfix]").forEach(b => b.onclick = async () => { const v = b.dataset.v === "1";
+    if (v && !confirm("Fix this colour's order? After this, no bundle can go above the order for any size.")) return;
+    const { error } = await db.from("styles").update({ order_fixed: v }).eq("id", b.dataset.jfix); if (error) alert(errText(error)); paneBook(); });
+  document.querySelectorAll("[data-jlive]").forEach(b => b.onclick = async () => { const id = b.dataset.jlive, l = parseInt(document.querySelector(`[data-jll="${id}"]`).value, 10);
+    const run = (runIn || []).filter(r => r.style_id === id); if (run.some(r => r.line === l)) return;
+    if (!confirm("Make this colour live on line " + l + "? Whatever runs there now goes on hold; its balance is kept.")) return;
+    await db.from("line_inputs").update({ closed: true }).eq("style_id", id).eq("closed", false);
+    const { error } = await db.from("line_inputs").insert({ style_id: id, line: l, created_by: ME.id }); if (error) alert(errText(error)); paneBook(); });
+  document.querySelectorAll("[data-jhold]").forEach(b => b.onclick = async () => { const { error } = await db.from("line_inputs").update({ closed: true }).eq("style_id", b.dataset.jhold).eq("closed", false); if (error) alert(errText(error)); paneBook(); });
+  document.querySelectorAll("[data-jdone]").forEach(b => b.onclick = async () => { if (!confirm("Mark this colour done? It stops on all lines and is saved.")) return;
+    await db.from("line_inputs").update({ closed: true }).eq("style_id", b.dataset.jdone).eq("closed", false);
+    const { error } = await db.from("styles").update({ finished: true }).eq("id", b.dataset.jdone); if (error) alert(errText(error)); paneBook(); });
+  document.querySelectorAll("[data-jre]").forEach(b => b.onclick = async () => { const { error } = await db.from("styles").update({ finished: false }).eq("id", b.dataset.jre); if (error) alert(errText(error)); paneBook(); });
+  document.querySelectorAll("[data-jopen]").forEach(b => b.onclick = () => { BOOK = b.dataset.jopen; paneBook(); window.scrollTo(0, 0); });
+}
+
+/* ---------- Rate cards: operations + rates saved once, per line type ---------- */
+let RC_EDIT = null;
+async function paneRateCards(){
+  pane(`<div class="card mut">Loading…</div>`);
+  const [{ data: groups }, { data: lk }, { data: gor }] = await Promise.all([
+    db.from("rate_groups").select("id,name,company_rate,kind,deduct_pct").order("kind").order("name"),
+    db.from("line_kinds").select("line,kind"), db.from("group_op_rates").select("group_id,rate,operations(name,seq)")]);
+  const kindOf = l => ((lk || []).find(x => x.line === l) || {}).kind || "inner";
+  const opNames = k => { const m = new Map(); OPS.filter(o => kindOf(o.line) === k).sort((a, b) => a.seq - b.seq).forEach(o => { if (!m.has(o.name.toLowerCase())) m.set(o.name.toLowerCase(), o.name); }); return [...m.values()]; };
+  const ratesOf = g => { const m = {}; (gor || []).filter(r => r.group_id === g).forEach(r => { const n = r.operations?.name; if (n && !(n in m)) m[n] = r.rate; }); return m; };
+  const ed = RC_EDIT === "new" ? { id: null, name: "", kind: "inner", company_rate: "", deduct_pct: 2 } : (groups || []).find(g => g.id === RC_EDIT);
+  if (ed) {
+    const k = localStorage.getItem("sg_rck") || ed.kind || "inner", RT = ed.id ? ratesOf(ed.id) : {};
+    const names = [...new Set([...opNames(k), ...Object.keys(RT)])];
+    pane(`<a href="#" id="rcb" class="mut" style="font-weight:600">‹ Rate cards</a>
+      <div class="card"><h2>${ed.id ? "Edit" : "New"} rate card</h2>
+        <label>Name<input id="rcn" value="${esc(ed.name || "")}" placeholder="Walmart inner · small group 1-7"></label>
+        <div class="opchips"><button class="chip ${k === "inner" ? "on" : ""}" data-rk="inner">Inner (jatti) line</button><button class="chip ${k === "top" ? "on" : ""}" data-rk="top">Top line</button></div>
+        <div class="grid2"><label>Company rate ₹/pc<input id="rcc" inputmode="decimal" value="${ed.company_rate ?? ""}"></label><label>Tailor cut %<input id="rcd" inputmode="decimal" value="${ed.deduct_pct ?? 2}"></label></div>
+        <div class="mut">Tailor rate for each operation in this card. Leave empty = this operation is not in styles using this card.</div>
+        ${names.map(n => `<label>${esc(n)} · ₹/pc<input data-rcop="${esc(n)}" inputmode="decimal" value="${RT[n] ?? ""}"></label>`).join("") || '<div class="mut">No operations on this line type yet. Set a line as Top/Inner in Lines.</div>'}
+        <label>Extra operation (e.g. Bottom padlock, Covering, Stripe side)<div class="grid2"><input id="rcxn" placeholder="name"><input id="rcxr" inputmode="decimal" placeholder="₹/pc"></div></label>
+        <div class="mut">An extra operation must also exist on the line (add it in Operations) so tailors can pick it.</div>
+        <div id="rct" style="font-weight:700"></div>
+        <button class="pri big" id="rcs">Save rate card</button><div id="rcm" class="hide"></div>
+        ${ed.id ? `<button class="sm danger" id="rcdel">Delete card</button>` : ""}</div>`);
+    const tot = () => { const v = [...document.querySelectorAll("[data-rcop]")].reduce((a, i) => a + (parseFloat(i.value) || 0), 0) + (parseFloat(document.getElementById("rcxr").value) || 0); document.getElementById("rct").textContent = "Tailor total ₹" + v.toFixed(2) + " per piece"; };
+    document.querySelectorAll("[data-rcop],#rcxr").forEach(i => i.oninput = tot); tot();
+    document.getElementById("rcb").onclick = e => { e.preventDefault(); RC_EDIT = null; paneRateCards(); };
+    document.querySelectorAll("[data-rk]").forEach(b => b.onclick = () => { localStorage.setItem("sg_rck", b.dataset.rk); paneRateCards(); });
+    document.getElementById("rcs").onclick = async () => {
+      const m = document.getElementById("rcm"), name = document.getElementById("rcn").value.trim(); if (!name) return msg(m, "Type a name", "err");
+      const row = { name, kind: k, company_rate: parseFloat(document.getElementById("rcc").value) || null, deduct_pct: parseFloat(document.getElementById("rcd").value) || 0 };
+      let id = ed.id;
+      if (id) { const { error } = await db.from("rate_groups").update(row).eq("id", id); if (error) return msg(m, errText(error), "err"); }
+      else { const { data, error } = await db.from("rate_groups").insert(row).select("id").single(); if (error) return msg(m, errText(error), "err"); id = data.id; }
+      const rates = {}; document.querySelectorAll("[data-rcop]").forEach(i => { if (i.value.trim() !== "") rates[i.dataset.rcop] = parseFloat(i.value); });
+      const xn = document.getElementById("rcxn").value.trim(), xr = parseFloat(document.getElementById("rcxr").value); if (xn && !isNaN(xr)) rates[xn] = xr;
+      const { error: e2 } = await db.rpc("save_rate_card", { p_group: id, p_rates: rates }); if (e2) return msg(m, errText(e2), "err");
+      localStorage.removeItem("sg_rck"); RC_EDIT = null; paneRateCards(); };
+    const dl = document.getElementById("rcdel"); if (dl) dl.onclick = async () => { if (!confirm("Delete this rate card? Styles using it lose their rates.")) return;
+      const { error } = await db.from("rate_groups").delete().eq("id", ed.id); if (error) return alert(errText(error)); RC_EDIT = null; paneRateCards(); };
+    return;
+  }
+  const block = k => `<h3 style="margin:14px 4px 6px">${k === "top" ? "Top line" : "Inner (jatti) line"}</h3>` + ((groups || []).filter(g => (g.kind || "inner") === k).map(g => { const R = ratesOf(g.id);
+    return `<a href="#" class="card" data-rce="${g.id}" style="text-decoration:none;color:inherit;gap:4px"><div class="row"><b style="font-size:17px">${esc(g.name)}</b><span style="color:var(--blue);font-weight:700">Edit ›</span></div>
+      <div class="mut">Company ₹${g.company_rate ?? "?"} · ${Object.keys(R).length} operations · tailor ₹${Object.values(R).reduce((a, v) => a + Number(v || 0), 0).toFixed(2)}</div></a>`; }).join("") || '<div class="card mut">No cards yet</div>');
+  pane(`<div class="card"><h2>Rate cards</h2><div class="mut">Save each rate once: e.g. Walmart, small group 1-7, 5-16, 8-15, S-XL, Bottom padlock, Striped. When you start a style, pick the card and its operations and rates come in.</div>
+    <button class="pri big" id="rcnew">+ New rate card</button></div>${block("inner")}${block("top")}`);
+  document.getElementById("rcnew").onclick = () => { RC_EDIT = "new"; paneRateCards(); };
+  document.querySelectorAll("[data-rce]").forEach(b => b.onclick = e => { e.preventDefault(); RC_EDIT = b.dataset.rce; localStorage.removeItem("sg_rck"); paneRateCards(); });
+}
+
 /* ---------- Style book: one page per style, like the input notebook ---------- */
-let BOOK = null, BOOK_DONE = false, BOOK_Q = "", DCMODE = "size", NEWSTYLE_OPEN = false;
+let BOOK = null, JOB = null, BOOK_DONE = false, BOOK_Q = "", DCMODE = "size", NEWSTYLE_OPEN = false;
+const jobKey = x => (x.style_key || styleKey(x.style_no)) + "|" + (x.buyer || "");
 async function paneBook(){
   navPush();
   pane(`<div class="card mut">Loading…</div>`);
   const [{ data: styles }, { data: groups }, { data: sizes }, { data: prog }, { data: dcs }, { data: dcz }, { data: outs }, { data: ce }, { data: runIn }] = await Promise.all([
-    db.from("styles").select("id,style_no,colour,buyer,finished,group_id,order_qty,created_at,rate_groups(name,company_rate)").order("created_at", { ascending: false }),
-    db.from("rate_groups").select("id,name,company_rate").order("name"),
+    db.from("styles").select("id,style_no,style_key,colour,buyer,finished,group_id,order_qty,order_fixed,created_at,rate_groups(name,company_rate)").order("created_at", { ascending: false }),
+    db.from("rate_groups").select("id,name,company_rate,kind").order("name"),
     db.from("style_sizes").select("id,style_id,size,qty"),
     db.rpc("style_size_progress"),
     db.from("style_dcs").select("id,style_id,dc_no,day,note,created_at").order("day").order("created_at"),
@@ -1854,16 +2017,21 @@ async function paneBook(){
   };
   const lines = [...new Set(OPS.map(o => o.line))].sort((a, b) => a - b);
   const st = (styles || []).find(x => x.id === BOOK);
+  const JC = !st && JOB ? (styles || []).filter(x => jobKey(x) === JOB) : [];
+  if (!st && JC.length) return jobCard(JC, { sum, groups, dcs, dcz, outs, ce, runIn, lines, sortSz });
   if (!st) {
     const q = (BOOK_Q || "").trim().toLowerCase();
     const list = (styles || []).filter(x => !!x.finished === BOOK_DONE && (!q || [x.style_no, x.colour, x.buyer].join(" ").toLowerCase().includes(q)));
-    const card = x => { const S = sum(x); const left = S.oq ? Math.max(S.oq - S.outPcs, 0) : null;
-        return `<a href="#" class="card" data-bk="${x.id}" style="text-decoration:none;color:inherit;gap:6px">
-          <div class="row"><div><span class="cap">${esc(x.buyer || "No buyer")}${x.created_at ? " · started " + dmy(x.created_at) : ""}</span><div style="font-size:18px;font-weight:700">${esc(x.style_no)} · ${esc(x.colour || "")}</div></div><span style="font-weight:700;color:var(--blue)">Open ›</span></div>
-          <div class="mut">Order ${x.order_qty ? n0(x.order_qty) : "not given"} · DC in ${n0(S.dc)} · Cut in ${n0(S.cut)} · Out ${n0(S.outPcs)}${left != null ? " · <b>Left " + n0(left) + "</b>" : ""}</div></a>`; };
-    const onLine = l => list.filter(x => (runIn || []).some(r => r.style_id === x.id && r.line === l));
-    const offLine = list.filter(x => !(runIn || []).some(r => r.style_id === x.id));
-    const body = BOOK_DONE || q ? list.map(card).join("") : lines.map(l => `<h3 style="margin:14px 4px 6px">Line ${l} ${onLine(l).length ? "" : '<span class="mut" style="font-weight:400">· no style running</span>'}</h3>${onLine(l).map(card).join("")}`).join("") + (offLine.length ? `<h3 style="margin:14px 4px 6px">Not on a line now</h3>${offLine.map(card).join("")}` : "");
+    const jobsOf = L => { const m = new Map(); L.forEach(x => { const k = jobKey(x); if (!m.has(k)) m.set(k, []); m.get(k).push(x); }); return [...m.values()]; };
+    const card = J => { const x = J[0], T = J.map(sum); const oq = T.reduce((a, t) => a + t.oq, 0), inp = T.reduce((a, t) => a + Math.max(t.dc, t.cut), 0), out = T.reduce((a, t) => a + t.outPcs, 0);
+        const live = J.filter(c => (runIn || []).some(r => r.style_id === c.id));
+        return `<a href="#" class="card" data-job="${esc(jobKey(x))}" style="text-decoration:none;color:inherit;gap:6px">
+          <div class="row"><div><span class="cap">${esc(x.buyer || "No buyer")}</span><div style="font-size:19px;font-weight:700">${esc(x.style_no)}</div><div class="mut">${J.map(c => esc(c.colour || "—")).join(" · ")}</div></div><span style="font-weight:700;color:var(--blue)">Job card ›</span></div>
+          <div class="mut">Order ${oq ? n0(oq) : "not given"} · Input ${n0(inp)}${oq ? ` · <b style="color:${inp > oq ? "#B91C1C" : "inherit"}">${inp > oq ? "+" + n0(inp - oq) + " over" : "Balance " + n0(oq - inp)}</b>` : ""} · Out ${n0(out)}</div>
+          ${live.length ? `<div style="color:#166534;font-size:13px;font-weight:600">Live: ${live.map(c => esc(c.colour) + " on line " + (runIn || []).filter(r => r.style_id === c.id).map(r => r.line).join(",")).join(" · ")}</div>` : '<div style="color:#B45309;font-size:13px">On hold</div>'}</a>`; };
+    const onLine = l => jobsOf(list.filter(x => (runIn || []).some(r => r.style_id === x.id && r.line === l)));
+    const offLine = jobsOf(list.filter(x => !(runIn || []).some(r => r.style_id === x.id)));
+    const body = BOOK_DONE || q ? jobsOf(list).map(card).join("") : lines.map(l => `<h3 style="margin:14px 4px 6px">Line ${l} ${onLine(l).length ? "" : '<span class="mut" style="font-weight:400">· no style running</span>'}</h3>${onLine(l).map(card).join("")}`).join("") + (offLine.length ? `<h3 style="margin:14px 4px 6px">Not on a line now</h3>${offLine.map(card).join("")}` : "");
     const BIG = "font-size:20px;height:56px;font-weight:700";
     pane(`<div class="card"><h2>Start a new style</h2><div class="mut">Fill it in this order, like the top of the input notebook.</div>
         <label style="font-size:16px;font-weight:700">1 · Line no.<select id="nl" style="${BIG}">${lines.map(l => `<option value="${l}">Line ${l}</option>`).join("")}</select></label>
@@ -1879,6 +2047,7 @@ async function paneBook(){
         <div class="grid2"><label>Other size<input id="nzo" placeholder="XXL"></label><label>Pieces<input id="nzoq" inputmode="numeric"></label></div>
         <div id="ndtot" class="mut"></div>
         <div style="font-size:16px;font-weight:700;margin-top:6px">6 · Rates <span class="mut" style="font-weight:400">(optional · can add later)</span></div>
+        <label>Rate card (operations + rates saved once)<select id="nrc"><option value="">— type rates below —</option>${(groups || []).map(g => `<option value="${g.id}">${esc(g.name)} · ${g.kind === "top" ? "Top" : "Inner"} · ₹${g.company_rate ?? "?"}</option>`).join("")}</select></label>
         <label>Company rate ₹ per piece<input id="ncr" inputmode="decimal" placeholder="6.50"></label>
         <div id="nops"></div>
         <button class="pri big" id="nadd">Save style · start on this line</button><div id="nm" class="hide"></div></div>
@@ -1888,7 +2057,7 @@ async function paneBook(){
 `);
     document.querySelectorAll("[data-bd]").forEach(b => b.onclick = () => { BOOK_DONE = b.dataset.bd === "1"; paneBook(); });
     let bqt; document.getElementById("bq").oninput = e => { clearTimeout(bqt); bqt = setTimeout(() => { BOOK_Q = e.target.value; paneBook().then(() => { const i = document.getElementById("bq"); if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); } }); }, 400); };
-    document.querySelectorAll("[data-bk]").forEach(b => b.onclick = e => { e.preventDefault(); BOOK = b.dataset.bk; paneBook(); });
+    document.querySelectorAll("[data-job]").forEach(b => b.onclick = e => { e.preventDefault(); JOB = b.dataset.job; paneBook(); });
     const drawOps = () => { const l = parseInt(document.getElementById("nl").value, 10); const ops = OPS.filter(o => o.line === l).sort((a, b) => a.seq - b.seq);
       document.getElementById("nops").innerHTML = ops.map(o => `<label>${o.seq}. ${esc(o.name)} · tailor ₹/pc<input data-nop="${o.id}" inputmode="decimal" placeholder="empty = not in this style"></label>`).join("") || '<div class="mut">This line has no operations yet (Operations page).</div>';
       const tt = () => { const v = [...document.querySelectorAll("[data-nop]")].reduce((x, i) => x + (parseFloat(i.value) || 0), 0); document.getElementById("ndtot").dataset.r = v; };
@@ -1908,12 +2077,13 @@ async function paneBook(){
       const nm = document.getElementById("nm"), buyer = document.getElementById("nb").value.trim(), no = document.getElementById("ns").value.trim(), colour = document.getElementById("nc").value.trim(), oq = parseInt(document.getElementById("noq").value, 10);
       if (!buyer || !no || !colour) return msg(nm, "Type buyer, style no. and colour", "err");
       const { data, error } = await db.from("styles").insert({ buyer, style_no: no, colour, order_qty: oq > 0 ? oq : null, style_key: styleKey(no) }).select("id").single();
-      if (error) return msg(nm, /duplicate/i.test(errText(error)) ? "This style + colour is already in the book" : errText(error), "err");
+      if (error) return msg(nm, /duplicate/i.test(errText(error)) ? "This style + colour is already in the book. Open its job card and add the colour there." : errText(error), "err");
       const ln = parseInt(document.getElementById("nl").value, 10), probs = [];
       const orr = ordRows(); if (orr.length) { const { error: e1 } = await db.from("style_sizes").insert(orr.map(x => ({ style_id: data.id, size: x.size, qty: x.qty }))); if (e1) probs.push(errText(e1)); }
       if (ln) { const { error: e2 } = await db.from("line_inputs").insert({ style_id: data.id, line: ln, created_by: ME.id }); if (e2) probs.push(errText(e2)); }
-      const cr = parseFloat(document.getElementById("ncr").value), opr = [...document.querySelectorAll("[data-nop]")].filter(i => i.value.trim() !== "");
-      if (!isNaN(cr) || opr.length) {
+      const cr = parseFloat(document.getElementById("ncr").value), opr = [...document.querySelectorAll("[data-nop]")].filter(i => i.value.trim() !== ""), rcard = document.getElementById("nrc").value;
+      if (rcard) { const { error: eR } = await db.rpc("set_style_card", { p_style_key: styleKey(no), p_buyer: buyer, p_group: rcard }); if (eR) probs.push(errText(eR)); }
+      else if (!isNaN(cr) || opr.length) {
         const { data: g, error: e3 } = await db.from("rate_groups").insert({ name: no + " " + colour, company_rate: isNaN(cr) ? null : cr }).select("id").single();
         if (e3) probs.push(errText(e3)); else {
           await db.from("styles").update({ group_id: g.id }).eq("id", data.id);
@@ -1924,14 +2094,14 @@ async function paneBook(){
         else { const { data: d, error: e5 } = await db.from("style_dcs").insert({ style_id: data.id, dc_no: dno, day: document.getElementById("ndd").value || ymd(today()), line: ln, created_by: ME.id }).select("id").single();
           if (e5) probs.push(errText(e5)); else { const { error: e6 } = await db.from("style_dc_sizes").insert(dr.map(x => ({ dc_id: d.id, size: x.size, qty: x.qty }))); if (e6) probs.push(errText(e6)); } } }
       if (probs.length) alert("Style saved. But:\n" + probs.join("\n"));
-      BOOK = data.id; paneBook(); };
+      BOOK = null; JOB = styleKey(no) + "|" + buyer; paneBook(); };
     return;
   }
   const S = sum(st);
   const { data: bnd } = await db.from("bundles").select("id,bundle_no,size,qty,dc_id,line,created_at").eq("style_id", st.id).limit(5000);
   const over = S.rows.filter(r => r.dc && r.cut > r.dc);
   const due20 = Math.max(S.billed - S.got, 0);
-  pane(`<a href="#" id="bback" class="mut" style="font-weight:600">‹ All styles</a>
+  pane(`<a href="#" id="bback" class="mut" style="font-weight:600">‹ Job card ${esc(st.style_no)}</a>
     <div class="card" style="background:#0F172A;color:#fff;border-radius:20px">
       <span class="cap" style="color:#CBD5E1">${esc(st.buyer || "No buyer")}${st.finished ? " · FINISHED" : ""}</span>
       <div style="font-size:22px;font-weight:700">${esc(st.style_no)} · ${esc(st.colour || "")}</div>
@@ -1992,7 +2162,7 @@ async function paneBook(){
       ${S.hasOrd ? `<div class="item"><span>Not stitched yet (order − out)</span><b>${n0(Math.max(S.ord - S.outPcs, 0))} pcs · ${rs(Math.max(S.ord - S.outPcs, 0) * S.rate)}</b></div>` : ""}
       <span class="mut">In Bill & payments, choose this style on each payment so it is counted here.</span></div>`);
   const $ = id => document.getElementById(id);
-  $("bback").onclick = e => { e.preventDefault(); BOOK = null; paneBook(); };
+  $("bback").onclick = e => { e.preventDefault(); BOOK = null; JOB = jobKey(st); paneBook(); };
   (async () => {
     const { data: gr } = st.group_id ? await db.from("group_op_rates").select("operation_id,rate").eq("group_id", st.group_id) : { data: [] };
     const shared = st.group_id ? (styles || []).filter(x => x.group_id === st.group_id && x.id !== st.id).length : 0;
