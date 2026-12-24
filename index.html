@@ -285,7 +285,7 @@ window.addEventListener("online", flushQueue);
 
 /* ---------- tailor ---------- */
 /* ---------- helper (view only, shifts come in a later version) ---------- */
-const APPV = "7.1 · 24 Dec";
+const APPV = "7.2 · 24 Dec";
 let WTAB = "home";
 /* ---------- phone Back button: go to the previous page inside the app ---------- */
 let NAV_POP = false;
@@ -588,7 +588,7 @@ async function paneScanIn(){
       <label>Bundle no.<input id="bn" inputmode="numeric"></label>
       <label>Size<input id="sz"></label>
       <div id="szb" class="row" style="justify-content:flex-start;gap:6px;flex-wrap:wrap">${sizeList.map(z => `<button class="sm" data-sz="${esc(z)}" style="min-width:52px">${esc(z)}</button>`).join("")}</div>
-      <label>Pieces<input id="qt" inputmode="numeric"></label>
+      <label>Qty (எண்ணிக்கை)<input id="qt" inputmode="numeric"></label>
       <label>Barcode<input id="bc" inputmode="numeric"></label>
       <button class="pri big" id="savebc">Save this bundle</button>
       <button class="pri big" id="photo">Photo of sticker</button>
@@ -738,7 +738,7 @@ async function paneToday(){
       <div class="card"><span class="mut">Entries today</span><div class="num">${rows.length}</div>${pending ? `<span class="pill" style="background:#FEF3C7;color:#92400E">${pending} waiting for rate</span>` : ""}</div>
     </div>
     <div class="card"><h2>By tailor</h2>
-      ${Object.keys(byStaff).length ? `<table><tr><th>Name</th><th>Pieces</th><th>Amount</th></tr>${Object.entries(byStaff).map(([n,x]) => `<tr><td>${esc(n)}</td><td>${x.pcs}</td><td>${rs(x.amt)}</td></tr>`).join("")}</table>` : `<div class="mut">No work yet today</div>`}
+      ${Object.keys(byStaff).length ? `<table><tr><th>Name</th><th>Qty (எண்ணிக்கை)</th><th>Amount</th></tr>${Object.entries(byStaff).map(([n,x]) => `<tr><td>${esc(n)}</td><td>${x.pcs}</td><td>${rs(x.amt)}</td></tr>`).join("")}</table>` : `<div class="mut">No work yet today</div>`}
     </div>
     <div class="card"><h2>Latest entries</h2>
       ${rows.slice(0, 40).map(r => `<div class="item"><div><div>${esc(r.staff?.name)} · ${esc(r.operations?.name)}</div><div class="mut">${esc(r.bundles?.bundle_no || r.bundles?.barcode)} · ${esc(r.bundles?.styles?.style_no)} · ${r.qty} pcs · ${r.how}${r.how !== "scan" ? " ⚑" : ""}</div></div><button class="sm danger" data-u="${r.id}">Undo</button></div>`).join("") || `<div class="mut">—</div>`}
@@ -820,7 +820,7 @@ async function paneStyles(){
         <button class="sm" data-open="${st.id}">${open ? "Close" : "Sizes"}</button></div>
       <label>Rate group<select data-s="${st.id}"><option value="">— rate not given yet —</option>${(groups||[]).map(g => `<option value="${g.id}" ${g.id === st.group_id ? "selected" : ""}>${esc(g.name)}</option>`).join("")}</select></label>
       ${open ? `<div style="overflow-x:auto"><table style="width:100%;font-size:14px;border-collapse:collapse"><tr class="mut"><td>Size</td><td>Order</td><td>In</td><td>Done</td><td>Balance</td><td></td></tr>${body || `<tr><td colspan="6" class="mut">No sizes yet</td></tr>`}</table></div>
-        <div class="grid3"><label>Size<input id="zs" placeholder="M"></label><label>Order pcs<input id="zq" inputmode="numeric" placeholder="1200"></label><label>&nbsp;<button class="pri" id="za">Add size</button></label></div>
+        <div class="grid3"><label>Size<input id="zs" placeholder="M"></label><label>Order qty<input id="zq" inputmode="numeric" placeholder="1200"></label><label>&nbsp;<button class="pri" id="za">Add size</button></label></div>
         <div id="zm" class="hide"></div>` : ""}
     </div>`;
   };
@@ -876,15 +876,15 @@ async function paneRates(){
   const g = (groups || []).find(x => x.id === sel);
   const rateOf = op => (rates || []).find(r => r.group_id === sel && r.operation_id === op)?.rate ?? "";
   pane(`<div class="card"><h2>New rate group</h2>
-      <div class="grid2"><label>Group name<input id="gn" placeholder="Walmart · Tops 1"></label><label>Company rate ₹/pc<input id="gc" inputmode="decimal"></label></div>
+      <div class="grid2"><label>Group name<input id="gn" placeholder="Walmart · Tops 1"></label><label>Company rate Rate ₹<input id="gc" inputmode="decimal"></label></div>
       <label>Tailor pay cut %<input id="gp" inputmode="decimal" value="2"></label>
       <button class="pri" id="add">Create group</button><div id="m" class="hide"></div></div>
     ${(groups||[]).length ? `<div class="card"><h2>Rates for a group</h2>
       <select id="gs">${groups.map(x => `<option value="${x.id}" ${x.id === sel ? "selected" : ""}>${esc(x.name)}</option>`).join("")}</select>
-      <label>Company rate ₹/pc<input id="cr" inputmode="decimal" value="${esc(g?.company_rate ?? "")}"></label>
+      <label>Company rate Rate ₹<input id="cr" inputmode="decimal" value="${esc(g?.company_rate ?? "")}"></label>
       <label>Tailor pay cut %<input id="dp" inputmode="decimal" value="${esc(g?.deduct_pct ?? 0)}"></label>
       <div class="mut">Tailors are paid on pieces minus this %. Example: 2% on 100 pieces → paid for 98.</div>
-      ${OPS.map(o => `<label>Line ${o.line} · ${o.seq}. ${esc(o.name)} · tailor ₹/pc<input data-op="${o.id}" inputmode="decimal" value="${esc(rateOf(o.id))}"></label>`).join("") || `<div class="mut">Add operations first</div>`}
+      ${OPS.map(o => `<label>Line ${o.line} · ${o.seq}. ${esc(o.name)} · tailor Rate ₹<input data-op="${o.id}" inputmode="decimal" value="${esc(rateOf(o.id))}"></label>`).join("") || `<div class="mut">Add operations first</div>`}
       <div class="card" style="padding:0;gap:8px"><strong style="font-size:14px">This change applies to</strong>
         <label style="flex-direction:row;align-items:center;font-weight:500"><input type="radio" name="when" value="today" checked style="width:20px;height:20px"> From today only</label>
         <label style="flex-direction:row;align-items:center;font-weight:500"><input type="radio" name="when" value="past" style="width:20px;height:20px"> Also past work from <input id="from" type="date" style="width:auto;height:40px"></label>
@@ -1485,7 +1485,7 @@ async function intakeForm(box, code, opId, how, staffId, done){
     ${running ? `<select id="tis" class="hide"><option value="${running.style_id}" selected></option></select>`
       : `<label>Style<select id="tis">${(styles || []).map(s => `<option value="${s.id}" ${s.id === last.style ? "selected" : ""}>${esc(s.style_no)} ${esc(s.colour || "")}</option>`).join("")}</select></label>`}
     <div id="tisz" class="row" style="justify-content:flex-start;gap:6px"></div>
-    <div class="grid2"><label>Pieces<input id="tiq" inputmode="numeric" value="${esc(last.qty || "")}"></label><label>Bundle no.<input id="tib" value="${esc(barcodeLess ? code || "" : "")}"></label></div>
+    <div class="grid2"><label>Qty (எண்ணிக்கை)<input id="tiq" inputmode="numeric" value="${esc(last.qty || "")}"></label><label>Bundle no.<input id="tib" value="${esc(barcodeLess ? code || "" : "")}"></label></div>
     <button class="pri big" id="tigo">Save bundle · mark done</button><div id="tim" class="hide"></div></div>`;
   let size = last.size || "";
   const drawSizes = () => { const sid = document.getElementById("tis").value; const L = [...new Set((sizes || []).filter(z => z.style_id === sid).map(z => z.size))];
@@ -1848,7 +1848,7 @@ function sizeBoxInit(id, onChange, start){
   const upd = () => { const R = read(), t = R.reduce((a, r) => a + r.qty, 0); box.querySelector(".sztot").textContent = t ? "Total " + n0(t) : ""; onChange && onChange(R, t); };
   const add = (z, q) => { if (z && [...rows.querySelectorAll(".szn")].some(i => i.value.trim().toUpperCase() === z)) { rows.querySelector(`.szn[value="${z}"]`)?.closest(".szr").querySelector(".szq").focus(); return; }
     const d = document.createElement("div"); d.className = "szr"; d.style.cssText = "display:grid;grid-template-columns:1fr 1.3fr auto;gap:6px;align-items:end";
-    d.innerHTML = `<label>Size<input class="szn" value="${z || ""}" placeholder="size"></label><label>Pieces<input class="szq" inputmode="numeric" value="${q || ""}" placeholder="0" style="font-weight:700"></label><button type="button" class="sm danger" style="margin-bottom:6px">✕</button>`;
+    d.innerHTML = `<label>Size<input class="szn" value="${z || ""}" placeholder="size"></label><label>Qty (எண்ணிக்கை)<input class="szq" inputmode="numeric" value="${q || ""}" placeholder="0" style="font-weight:700"></label><button type="button" class="sm danger" style="margin-bottom:6px">✕</button>`;
     d.querySelector("button").onclick = () => { d.remove(); upd(); }; d.querySelectorAll("input").forEach(i => i.oninput = upd); rows.appendChild(d); (z ? d.querySelector(".szq") : d.querySelector(".szn")).focus(); upd(); };
   box.querySelectorAll("[data-szp]").forEach(b => b.onclick = () => add(b.dataset.szp));
   (start || []).forEach(r => add(r.size || r, r.qty)); upd();
@@ -1961,10 +1961,10 @@ async function paneRateCards(){
       <div class="card"><h2>${ed.id ? "Edit" : "New"} rate card</h2>
         <label>Name<input id="rcn" value="${esc(ed.name || "")}" placeholder="Walmart inner · small group 1-7"></label>
         <div class="opchips"><button class="chip ${k === "inner" ? "on" : ""}" data-rk="inner">Inner (jatti) line</button><button class="chip ${k === "top" ? "on" : ""}" data-rk="top">Top line</button></div>
-        <div class="grid2"><label>Company rate ₹/pc<input id="rcc" inputmode="decimal" value="${ed.company_rate ?? ""}"></label><label>Tailor cut %<input id="rcd" inputmode="decimal" value="${ed.deduct_pct ?? 2}"></label></div>
+        <div class="grid2"><label>Company rate Rate ₹<input id="rcc" inputmode="decimal" value="${ed.company_rate ?? ""}"></label><label>Tailor cut %<input id="rcd" inputmode="decimal" value="${ed.deduct_pct ?? 2}"></label></div>
         <div class="mut">Tailor rate for each operation in this card. Leave empty = this operation is not in styles using this card.</div>
-        ${names.map(n => `<label>${esc(n)} · ₹/pc<input data-rcop="${esc(n)}" inputmode="decimal" value="${RT[n] ?? ""}"></label>`).join("") || '<div class="mut">No operations on this line type yet. Set a line as Top/Inner in Lines.</div>'}
-        <label>Extra operation (e.g. Bottom padlock, Covering, Stripe side)<div class="grid2"><input id="rcxn" placeholder="name"><input id="rcxr" inputmode="decimal" placeholder="₹/pc"></div></label>
+        ${names.map(n => `<label>${esc(n)} · Rate ₹<input data-rcop="${esc(n)}" inputmode="decimal" value="${RT[n] ?? ""}"></label>`).join("") || '<div class="mut">No operations on this line type yet. Set a line as Top/Inner in Lines.</div>'}
+        <label>Extra operation (e.g. Bottom padlock, Covering, Stripe side)<div class="grid2"><input id="rcxn" placeholder="name"><input id="rcxr" inputmode="decimal" placeholder="Rate ₹"></div></label>
         <div class="mut">An extra operation must also exist on the line (add it in Operations) so tailors can pick it.</div>
         <div id="rct" style="font-weight:700"></div>
         <button class="pri big" id="rcs">Save rate card</button><div id="rcm" class="hide"></div>
@@ -2062,7 +2062,7 @@ async function paneBook(){
         <div id="ndtot" class="mut"></div>
         <div style="font-size:16px;font-weight:700;margin-top:6px">6 · Rates <span class="mut" style="font-weight:400">(optional · can add later)</span></div>
         <label>Rate card (operations + rates saved once)<select id="nrc"><option value="">— type rates below —</option>${(groups || []).map(g => `<option value="${g.id}">${esc(g.name)} · ${g.kind === "top" ? "Top" : "Inner"} · ₹${g.company_rate ?? "?"}</option>`).join("")}</select></label>
-        <label>Company rate ₹ per piece<input id="ncr" inputmode="decimal" placeholder="6.50"></label>
+        <label>Company rate Rate ₹ (விலை) per piece<input id="ncr" inputmode="decimal" placeholder="6.50"></label>
         <div id="nops"></div>
         <button class="pri big" id="nadd">Save style · start on this line</button><div id="nm" class="hide"></div></div>
       <div class="opchips"><button class="chip ${!BOOK_DONE ? "on" : ""}" data-bd="0">Running styles</button><button class="chip ${BOOK_DONE ? "on" : ""}" data-bd="1">Finished (saved)</button></div>
@@ -2073,7 +2073,7 @@ async function paneBook(){
     let bqt; document.getElementById("bq").oninput = e => { clearTimeout(bqt); bqt = setTimeout(() => { BOOK_Q = e.target.value; paneBook().then(() => { const i = document.getElementById("bq"); if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); } }); }, 400); };
     document.querySelectorAll("[data-job]").forEach(b => b.onclick = e => { e.preventDefault(); JOB = b.dataset.job; paneBook(); });
     const drawOps = () => { const l = parseInt(document.getElementById("nl").value, 10); const ops = OPS.filter(o => o.line === l).sort((a, b) => a.seq - b.seq);
-      document.getElementById("nops").innerHTML = ops.map(o => `<label>${o.seq}. ${esc(o.name)} · tailor ₹/pc<input data-nop="${o.id}" inputmode="decimal" placeholder="empty = not in this style"></label>`).join("") || '<div class="mut">This line has no operations yet (Operations page).</div>';
+      document.getElementById("nops").innerHTML = ops.map(o => `<label>${o.seq}. ${esc(o.name)} · tailor Rate ₹<input data-nop="${o.id}" inputmode="decimal" placeholder="empty = not in this style"></label>`).join("") || '<div class="mut">This line has no operations yet (Operations page).</div>';
       const tt = () => { const v = [...document.querySelectorAll("[data-nop]")].reduce((x, i) => x + (parseFloat(i.value) || 0), 0); document.getElementById("ndtot").dataset.r = v; };
       document.querySelectorAll("[data-nop]").forEach(i => i.oninput = tt); };
     drawOps(); document.getElementById("nl").onchange = drawOps;
@@ -2155,7 +2155,7 @@ async function paneBook(){
           <td style="white-space:nowrap">${r.ordId ? `<button class="sm" data-oe="${r.ordId}" data-q="${r.ord}">Edit</button> <button class="sm danger" data-od="${r.ordId}">✕</button>` : ""}</td></tr>`).join("") || `<tr><td colspan="7" class="mut">No sizes yet</td></tr>`}
         <tr style="font-weight:700;border-top:1px solid var(--line)"><td>Total</td><td>${S.hasOrd ? n0(S.ord) : "—"}</td><td>${n0(S.dc)}</td><td>${n0(S.cut)}</td><td>${n0(S.outPcs)}</td><td>${S.hasOrd ? n0(Math.max(S.ord - S.outPcs, 0)) : "—"}</td><td></td></tr></table></div>
       ${over.length ? `<div class="msg err">Check: cut-in pieces are more than the DC for size ${over.map(r => r.z).join(", ")}.</div>` : ""}
-      <div class="grid3"><label>Size<input id="os" placeholder="M"></label><label>Order pcs<input id="oq" inputmode="numeric" placeholder="10000"></label><label>&nbsp;<button class="pri" id="oadd">Add size</button></label></div><div id="om" class="hide"></div>
+      <div class="grid3"><label>Size<input id="os" placeholder="M"></label><label>Order qty<input id="oq" inputmode="numeric" placeholder="10000"></label><label>&nbsp;<button class="pri" id="oadd">Add size</button></label></div><div id="om" class="hide"></div>
       <span class="mut">DC in = company challans · Cut in = bundles entered at the first operation · Out = past the DC operation</span></div>
 
     <div class="card"><h2>3 · Put on a line</h2><div class="mut">The first-operation tailor on that line then enters only bundle no., size and pieces. Style and colour come by themselves.</div>
@@ -2181,8 +2181,8 @@ async function paneBook(){
     const RT = {}; (gr || []).forEach(r => RT[r.operation_id] = r.rate);
     const tot = ops.reduce((x, o) => x + N(RT[o.id]), 0);
     $("rbox").className = ""; $("rbox").innerHTML = `
-      <label>Company rate ₹ per piece<input id="rc" inputmode="decimal" value="${S.rate || ""}" placeholder="6.50"></label>
-      ${ops.map(o => `<label>Line ${o.line} · ${o.seq}. ${esc(o.name)} · tailor ₹/pc<input data-rop="${o.id}" inputmode="decimal" value="${RT[o.id] ?? ""}"></label>`).join("")}
+      <label>Company rate Rate ₹ (விலை) per piece<input id="rc" inputmode="decimal" value="${S.rate || ""}" placeholder="6.50"></label>
+      ${ops.map(o => `<label>Line ${o.line} · ${o.seq}. ${esc(o.name)} · tailor Rate ₹<input data-rop="${o.id}" inputmode="decimal" value="${RT[o.id] ?? ""}"></label>`).join("")}
       <div class="mut">Tailor total ₹${tot.toFixed(2)} per piece${S.rate ? " · company ₹" + S.rate : ""}${shared ? " · these rates are shared with " + shared + " other style(s)" : ""}</div>
       <button class="pri" id="rsave">Save rates</button><div id="rmsg" class="hide"></div>`;
     $("rsave").onclick = async () => {
@@ -2238,7 +2238,7 @@ async function paneBook(){
   document.querySelectorAll("[data-dm]").forEach(b => b.onclick = () => { DCMODE = b.dataset.dm; document.querySelectorAll("[data-dm]").forEach(x => x.classList.toggle("on", x === b)); $("dmsize").classList.toggle("hide", DCMODE !== "size"); $("dmbundle").classList.toggle("hide", DCMODE !== "bundle"); });
   const szTot = () => { const r = [...document.querySelectorAll("#szrows .grid3")].map(x => ({ size: x.querySelector(".zz").value.trim().toUpperCase(), qty: parseInt(x.querySelector(".zq").value, 10) || 0 })).filter(x => x.size && x.qty > 0);
     const t = r.reduce((a, x) => a + x.qty, 0); $("sztot").textContent = t ? "This DC: " + r.map(x => x.size + " " + n0(x.qty)).join(" · ") + " · total " + n0(t) + (S.oq ? " · after this: input " + n0(Math.max(S.dc, S.cut) + t) + " of order " + n0(S.oq) : "") : ""; return r; };
-  const szRow = z => { const d = document.createElement("div"); d.className = "grid3"; d.innerHTML = `<label>Size<input class="zz" value="${z || ""}"></label><label>Pieces<input class="zq" inputmode="numeric"></label><label>&nbsp;<button class="sm danger">Remove</button></label>`;
+  const szRow = z => { const d = document.createElement("div"); d.className = "grid3"; d.innerHTML = `<label>Size<input class="zz" value="${z || ""}"></label><label>Qty (எண்ணிக்கை)<input class="zq" inputmode="numeric"></label><label>&nbsp;<button class="sm danger">Remove</button></label>`;
     d.querySelector("button").onclick = () => { d.remove(); szTot(); }; d.querySelectorAll("input").forEach(i => i.oninput = szTot); $("szrows").appendChild(d); };
   ["S", "M", "L", "XL"].forEach(szRow); $("szmore").onclick = () => szRow("");
   $("dsave").onclick = async () => {
