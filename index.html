@@ -285,7 +285,7 @@ window.addEventListener("online", flushQueue);
 
 /* ---------- tailor ---------- */
 /* ---------- helper (view only, shifts come in a later version) ---------- */
-const APPV = "8.6 · 24 Dec";
+const APPV = "8.7 · 24 Dec";
 let WTAB = "home";
 /* ---------- phone Back button: go to the previous page inside the app ---------- */
 let NAV_POP = false;
@@ -1648,9 +1648,9 @@ async function paneSupHome(){
       <a href="#" data-t="shifts" class="action" style="background:linear-gradient(135deg,#6D28D9,#A855F7);color:#fff;min-height:104px;align-items:flex-start;justify-content:space-between;gap:8px"><span style="font-size:30px;line-height:1">🕗</span><b style="font-size:19px">Shifts</b></a>
       <a href="#" data-t="tailors" class="action" style="background:linear-gradient(135deg,#C2410C,#F59E0B);color:#fff;min-height:104px;align-items:flex-start;justify-content:space-between;gap:8px"><span style="font-size:30px;line-height:1">✂️</span><b style="font-size:19px">Tailors</b></a>
     </div>
-    <div class="card" style="gap:0;padding:6px 14px">
-      ${[["ratecards", "Rate cards", "operations + rates saved once", "🏷️", "#DCFCE7"], ["assign", "Set tailor work", "line · operations", "🧵", "#DBEAFE"], ["today", "Today's work", "check · undo", "📋", "#FEF3C7"], ["ops", "Operations", "input · DC point", "⚙️", "#EDE9FE"], ["history", "Work history", "any person", "🕘", "#FCE7F3"], ["myacct", "My account", "my pay · advance", "👤", "#E0F2FE"]]
-        .map(([t, l, sub, ic, bg]) => `<a href="#" data-t="${t}" class="item" style="text-decoration:none;color:inherit;gap:12px;justify-content:flex-start"><span style="width:40px;height:40px;border-radius:12px;background:${bg};display:flex;align-items:center;justify-content:center;font-size:20px;flex:none">${ic}</span><div style="flex:1"><b>${l}</b><div class="mut" style="font-size:13px">${sub}</div></div><span style="color:var(--blue);font-weight:700">›</span></a>`).join("")}
+    <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px">
+      ${[["ratecards", "Rate cards", "🏷️", "#047857", "#D1FAE5"], ["assign", "Tailor work", "🧵", "#1D4ED8", "#DBEAFE"], ["today", "Today's work", "📋", "#B45309", "#FEF3C7"], ["ops", "Operations", "⚙️", "#6D28D9", "#EDE9FE"], ["history", "History", "🕘", "#BE185D", "#FCE7F3"], ["stock", "Stock", "📦", "#0369A1", "#E0F2FE"]]
+        .map(([t, l, ic, fg, bg]) => `<a href="#" data-t="${t}" style="text-decoration:none;background:${bg};color:${fg};border-radius:16px;padding:12px 6px;display:flex;flex-direction:column;align-items:center;gap:6px;text-align:center;min-height:86px;justify-content:center"><span style="font-size:26px;line-height:1">${ic}</span><b style="font-size:13px">${l}</b></a>`).join("")}
     </div>`);
 
   document.querySelectorAll("#pane [data-t]").forEach(x => x.onclick = ev => { ev.preventDefault(); TAB = x.dataset.t; bossView(); window.scrollTo(0, 0); });
