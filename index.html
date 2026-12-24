@@ -285,7 +285,7 @@ window.addEventListener("online", flushQueue);
 
 /* ---------- tailor ---------- */
 /* ---------- helper (view only, shifts come in a later version) ---------- */
-const APPV = "8.9 · 24 Dec";
+const APPV = "9.1 · 24 Dec";
 let WTAB = "home";
 /* ---------- phone Back button: go to the previous page inside the app ---------- */
 let NAV_POP = false;
@@ -498,19 +498,19 @@ function bossView(){
   navPush();
   const owner = ME.role === "owner";
   const SEC = [
-    ["Work", [owner ? ["dash","Dashboard","🏠"] : ["shome","Home","🏠"], ["book","Styles · job cards","🧾"], ["scanin","Input","📥"], ["lines","Lines","🏭"], ["stock","Stock · bundles","📦"], ["live","Live bundles","⏱️"]]],
+    ["Work", [...(owner ? [["dash","Dashboard","🏠"]] : []), ["book","Styles · job cards","🧾"], ["scanin","Input","📥"], ["lines","Lines","🏭"], ["stock","Stock · bundles","📦"], ["live","Live bundles","⏱️"]]],
     ["People", [["assign","Set tailor work","🧵"], ["shifts","Shifts","🕗"], ["tailors","Tailors","✂️"], ["helpers","Helpers","🤝"], ...(owner ? [["supers","Supervisors","🧑‍💼"]] : []), ["today","Today's work","📋"], ["history","Work history","🕘"]]],
     ["Money", [...(can("sup_pay") ? [["pay","Weekly pay","💵"]] : []), ["bill","Company bill & DC","🧮"]]],
     ["Setup", [["ratecards","Rate cards","🏷️"], ["ops","Operations","⚙️"], ...(owner ? [["staff","Staff & access","🔐"]] : [])]],
   ];
-  const menu = SEC.flatMap(x => x[1]).concat([["myacct","My account"],["styles","Styles & orders"],["rates","Rate groups"],["myadv","Ask for advance"]]);
+  const menu = SEC.flatMap(x => x[1]).concat([["shome","Home"],["myacct","My account"],["styles","Styles & orders"],["rates","Rate groups"],["myadv","Ask for advance"]]);
   const bottom = owner ? [["dash","Dashboard","M3 12l9-8 9 8v8a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"],["tailors","Tailors","M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zm-8 9a8 8 0 0 1 16 0"],["helpers","Helpers","M16 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM8 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zm-6 9a6 6 0 0 1 12 0m-1 0a6 6 0 0 1 9-5"],["supers","Supervisors","M12 2l3 6 6 .9-4.5 4.3 1 6.3L12 16.8 6.5 19.5l1-6.3L3 8.9 9 8z"]]
-                     : [["shome","Home","M3 12l9-8 9 8v8a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"],["book","Styles","M4 4h12a4 4 0 0 1 4 4v12H8a4 4 0 0 1-4-4zM8 8h8M8 12h8"],["stock","Stock","M3 7l9-4 9 4-9 4zM3 12l9 4 9-4M3 17l9 4 9-4"],["lines","Lines","M3 12h4l3-8 4 16 3-8h4"],["bill","Bills","M6 2h12v20l-3-2-3 2-3-2-3 2zM9 7h6M9 11h6"]];
+                     : [["shome","Home","M3 12l9-8 9 8v8a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"],["book","Styles","M4 4h12a4 4 0 0 1 4 4v12H8a4 4 0 0 1-4-4zM8 8h8M8 12h8"],["stock","Stock","M3 7l9-4 9 4-9 4zM3 12l9 4 9-4M3 17l9 4 9-4"],["bill","Bills","M6 2h12v20l-3-2-3 2-3-2-3 2zM9 7h6M9 11h6"]];
+  bottom.push(["__menu", "Account", "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zm-8 9a8 8 0 0 1 16 0"]);
   const title = TAB === "alerts" ? "Alerts" : (menu.find(m => m[0] === TAB) || [0, owner ? "Dashboard" : "Supervisor"])[1];
   const logo = SETTINGS && SETTINGS.logo;
   h(`<div class="topbar"><div style="display:flex;align-items:center;gap:10px;min-width:0">${logo ? `<img src="${esc(logo)}" class="logo">` : ""}<h1 class="display">${esc(title)}</h1></div>
-      <div style="display:flex;gap:8px"><button class="round" id="bell" aria-label="Alerts" style="position:relative"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#0F172A" stroke-width="2" stroke-linecap="round"><path d="M6 8a6 6 0 1 1 12 0c0 7 3 8 3 8H3s3-1 3-8M10 21h4"/></svg><span id="belln" class="bellnum hide"></span></button>
-      <button class="round" id="menubtn" aria-label="Open menu"><svg width="22" height="22" viewBox="0 0 24 24" fill="#0F172A"><circle cx="12" cy="5" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="12" cy="19" r="2"/></svg></button></div></div>
+      <div style="display:flex;gap:8px"><button class="round" id="bell" aria-label="Alerts" style="position:relative"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#0F172A" stroke-width="2" stroke-linecap="round"><path d="M6 8a6 6 0 1 1 12 0c0 7 3 8 3 8H3s3-1 3-8M10 21h4"/></svg><span id="belln" class="bellnum hide"></span></button></div></div>
     <div id="pane"></div>
     <div id="drawerbg" class="hide"></div>
     <aside id="drawer" class="hide"><div class="brand"><div class="logobox" id="logobox">${logo ? `<img src="${esc(logo)}">` : "Logo"}</div>
@@ -522,10 +522,10 @@ function bossView(){
     <input type="file" id="logoin" accept="image/*" class="hide">`);
   const dr = document.getElementById("drawer"), bg = document.getElementById("drawerbg");
   const toggle = () => { dr.classList.toggle("hide"); bg.classList.toggle("hide"); };
-  document.getElementById("menubtn").onclick = toggle; bg.onclick = toggle;
+  bg.onclick = toggle;
   document.getElementById("bell").onclick = () => { TAB = "alerts"; bossView(); };
   bellCount();
-  app.querySelectorAll("[data-t]").forEach(b => b.onclick = ev => { ev.preventDefault(); TAB = b.dataset.t; bossView(); window.scrollTo(0, 0); });
+  app.querySelectorAll("[data-t]").forEach(b => b.onclick = ev => { ev.preventDefault(); if (b.dataset.t === "__menu") return toggle(); TAB = b.dataset.t; bossView(); window.scrollTo(0, 0); });
   document.getElementById("lo").onclick = ev => { ev.preventDefault(); logout(); };
   const cl = document.getElementById("chlogo");
   if (cl) cl.onclick = ev => { ev.preventDefault(); document.getElementById("logoin").click(); };
@@ -1631,7 +1631,7 @@ async function paneSupHome(){
   const [a, b] = wkRange(), tIso = ymd(today());
   const D = await weekData(a, b);
   const people = Object.values(D.P), me = D.P[ME.id] || { shifts: 0, unconf: 0, shiftPay: 0, bonus: 0, cut: 0, due: 0 };
-  const [{ data: live }, A] = await Promise.all([db.rpc("live_bundles"), alertsData()]);
+  const [{ data: live }, A, { data: runIn }] = await Promise.all([db.rpc("live_bundles"), alertsData(), db.from("line_inputs").select("line,styles(style_no,colour)").eq("closed", false)]);
   const N = v => Number(v || 0);
   const outToday = D.outs.filter(o => o.day === tIso).reduce((s, o) => s + N(o.pcs), 0);
   const billWeek = D.outs.reduce((s, o) => s + N(o.pcs) * N(o.company_rate), 0), pcsWeek = D.outs.reduce((s, o) => s + N(o.pcs), 0);
@@ -1643,14 +1643,23 @@ async function paneSupHome(){
   const alerts = A.advs.length + A.bn.length;
   pane(`
     ${alerts ? `<a href="#" data-t="alerts" class="banner" style="background:#FEF3C7;color:#92400E;text-decoration:none"><b>${alerts} thing(s) need you</b><span>${A.advs.length ? A.advs.length + " advance · " : ""}${A.bn.length ? A.bn.length + " bundles to check" : ""} ›</span></a>` : ""}
-    <div class="grid2">
+    ${(() => { const L = [...new Set(OPS.map(o => o.line))].sort((x, y) => x - y);
+      const inL = (live || []).length, outL = l => D.outs.filter(o => o.day === tIso && o.line === l).reduce((x, o) => x + N(o.pcs), 0);
+      return `<a href="#" data-t="stock" style="text-decoration:none;color:#fff;display:block;background:linear-gradient(135deg,#0F172A,#1E3A8A);border-radius:20px;padding:14px;margin-bottom:12px">
+        <div class="row"><div><div style="font-size:12px;letter-spacing:.6px;color:#93C5FD">⏱️ LIVE OUTPUT · TODAY</div><div style="font-size:34px;font-weight:800;line-height:1.1">${n0(outToday)} <span style="font-size:15px;font-weight:600;color:#BFDBFE">pcs out</span></div></div>
+          <div style="text-align:right"><div style="font-size:24px;font-weight:800">${inL}</div><div style="font-size:12px;color:#BFDBFE">bundles in lines</div></div></div>
+        <div style="display:flex;flex-direction:column;gap:6px;margin-top:10px">${L.map(l => { const r = (runIn || []).find(x => x.line === l), n = (live || []).filter(b => b.line === l).length;
+          return `<div style="display:grid;grid-template-columns:auto 1fr auto auto;gap:10px;align-items:center;background:rgba(255,255,255,.08);border-radius:12px;padding:8px 10px">
+            <b>Line ${l}</b><span style="font-size:13px;color:#BFDBFE;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${r ? esc(r.styles?.style_no) + " · " + esc(r.styles?.colour || "") : "no style"}</span>
+            <span style="font-size:12px;color:#BFDBFE">${n} in</span><b style="font-size:16px">${n0(outL(l))}</b></div>`; }).join("")}</div></a>`; })()}
+    <div class="grid2" style="gap:12px;margin-bottom:12px">
       <a href="#" data-t="book" class="action" style="background:linear-gradient(135deg,#047857,#0D9488);color:#fff;min-height:104px;align-items:flex-start;justify-content:space-between;gap:8px"><span style="font-size:30px;line-height:1">🧾</span><b style="font-size:19px">Styles</b></a>
       <a href="#" data-t="lines" class="action" style="background:linear-gradient(135deg,#1D4ED8,#0EA5E9);color:#fff;min-height:104px;align-items:flex-start;justify-content:space-between;gap:8px"><span style="font-size:30px;line-height:1">🏭</span><b style="font-size:19px">Lines</b></a>
       <a href="#" data-t="shifts" class="action" style="background:linear-gradient(135deg,#6D28D9,#A855F7);color:#fff;min-height:104px;align-items:flex-start;justify-content:space-between;gap:8px"><span style="font-size:30px;line-height:1">🕗</span><b style="font-size:19px">Shifts</b></a>
       <a href="#" data-t="tailors" class="action" style="background:linear-gradient(135deg,#C2410C,#F59E0B);color:#fff;min-height:104px;align-items:flex-start;justify-content:space-between;gap:8px"><span style="font-size:30px;line-height:1">✂️</span><b style="font-size:19px">Tailors</b></a>
     </div>
-    <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px">
-      ${[["assign", "Tailor work", "🧵", "#1D4ED8", "#DBEAFE"], ["today", "Today's work", "📋", "#B45309", "#FEF3C7"], ["live", "Live bundles", "⏱️", "#0369A1", "#E0F2FE"], ["helpers", "Helpers", "🤝", "#BE185D", "#FCE7F3"], ...(can("sup_pay") ? [["pay", "Weekly pay", "💵", "#166534", "#DCFCE7"]] : []), ["ratecards", "Rate cards", "🏷️", "#047857", "#D1FAE5"]]
+    <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-top:4px">
+      ${[["assign", "Tailor work", "🧵", "#1D4ED8", "#DBEAFE"], ["today", "Today's work", "📋", "#B45309", "#FEF3C7"], ["live", "Live bundles", "⏱️", "#0369A1", "#E0F2FE"]]
         .map(([t, l, ic, fg, bg]) => `<a href="#" data-t="${t}" style="text-decoration:none;background:${bg};color:${fg};border-radius:16px;padding:12px 6px;display:flex;flex-direction:column;align-items:center;gap:6px;text-align:center;min-height:86px;justify-content:center"><span style="font-size:26px;line-height:1">${ic}</span><b style="font-size:13px">${l}</b></a>`).join("")}
     </div>`);
 
