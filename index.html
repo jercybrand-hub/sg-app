@@ -61,7 +61,11 @@ h1.display{font-size:30px;margin:0;white-space:nowrap;overflow:hidden;text-overf
 .logobox img{width:100%;height:100%;object-fit:contain}
 nav.bottom{position:fixed;left:0;right:0;bottom:0;z-index:20;background:#fff;border-top:1px solid var(--line);display:grid;grid-template-columns:repeat(4,minmax(0,1fr));padding-bottom:env(safe-area-inset-bottom)}
 nav.bottom a{display:flex;flex-direction:column;align-items:center;gap:4px;padding:10px 0;text-decoration:none;color:#64748B;font-size:12px;font-weight:500}
-nav.bottom a.on{color:#0F172A;font-weight:700}
+nav.bottom a.on{color:#1D4ED8;font-weight:800}
+nav.bottom a .ni{width:44px;height:30px;border-radius:999px;display:flex;align-items:center;justify-content:center;font-size:19px;line-height:1;transition:background .2s,transform .2s;filter:grayscale(.35);opacity:.8}
+nav.bottom a.on .ni{background:#DBEAFE;filter:none;opacity:1;transform:translateY(-1px)}
+nav.bottom{box-shadow:0 -6px 20px rgba(15,23,42,.06);border-top:none}
+nav.bottom a{gap:2px!important;padding:8px 0 10px!important;font-size:11px!important}
 .search{flex-direction:row;align-items:center;gap:12px;height:56px;padding:0 18px;border-radius:16px;background:#fff;border:1px solid var(--line)}
 .search input{border:none;height:auto;padding:0;outline:none;background:transparent;font-weight:400}
 .pillbtn{height:40px;border-radius:20px;padding:0 14px}
@@ -285,7 +289,7 @@ window.addEventListener("online", flushQueue);
 
 /* ---------- tailor ---------- */
 /* ---------- helper (view only, shifts come in a later version) ---------- */
-const APPV = "11.1 · 25 Dec";
+const APPV = "11.2 · 25 Dec";
 let WTAB = "home";
 /* ---------- phone Back button: go to the previous page inside the app ---------- */
 let NAV_POP = false;
@@ -315,7 +319,7 @@ function workerShell(inner, role){
       <a href="#" data-w="profile" style="display:flex;align-items:center;gap:12px;background:linear-gradient(135deg,#047857,#0D9488);color:#fff;border-radius:14px;padding:12px;margin:6px 0 4px"><span style="width:34px;height:34px;border-radius:10px;background:rgba(255,255,255,.2);display:flex;align-items:center;justify-content:center;font-size:18px">👤</span><div style="flex:1"><b>My account</b><div style="font-size:12px;opacity:.9">${esc(ME.phone || "")}${ME.upi ? " · UPI ✓" : " · add UPI"}</div></div><span>›</span></a>
       ${items.map(([k, ic, l]) => `<a href="#" data-w="${k}" class="${WTAB === k ? "on" : ""}" style="display:flex;align-items:center;gap:12px"><span style="width:30px;height:30px;border-radius:9px;background:rgba(255,255,255,.08);display:flex;align-items:center;justify-content:center;font-size:16px;flex:none">${ic}</span>${l}</a>`).join("")}
       <a href="#" id="wlo" style="margin-top:12px;color:#FCA5A5">Log out</a><span style="font-size:11px;color:#64748B;padding:8px 12px">App version ${APPV}</span></aside>
-    <nav class="bottom">${tabs.map(([k, l, d]) => `<a href="#" data-w="${k}" class="${WTAB === k || (k === "__menu" && ["adv", "history", "profile"].includes(WTAB)) ? "on" : ""}"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="${d}"/></svg>${l}</a>`).join("")}</nav>`);
+    <nav class="bottom">${tabs.map(([k, l]) => `<a href="#" data-w="${k}" class="${WTAB === k || (k === "__menu" && ["adv", "history", "profile"].includes(WTAB)) ? "on" : ""}"><span class="ni">${{ home: "🏠", pay: "📅", __menu: "👤" }[k]}</span>${l}</a>`).join("")}</nav>`);
   const dr = document.getElementById("drawer"), bg = document.getElementById("drawerbg"), toggle = () => { dr.classList.toggle("hide"); bg.classList.toggle("hide"); };
   bg.onclick = toggle; document.getElementById("wlo").onclick = ev => { ev.preventDefault(); logout(); };
   app.querySelectorAll("[data-w]").forEach(b => b.onclick = ev => { ev.preventDefault(); if (b.dataset.w === "__menu") return toggle(); WTAB = b.dataset.w; (ME.role === "tailor" ? tailorView : helperView)(); window.scrollTo(0, 0); });
@@ -547,13 +551,14 @@ function bossView(){
   navPush();
   const owner = ME.role === "owner";
   const SEC = [
-    ["Work", [...(owner ? [["dash","Dashboard","🏠"]] : []), ["book","Styles · job cards","🧾"], ["scanin","Input","📥"], ["lines","Lines","🏭"], ["stock","Stock · bundles","📦"], ["live","Live bundles","⏱️"], ["reject","Rejections","↩️"]]],
+    ["Work", [...(owner ? [["dash","Dashboard","🏠"]] : []), ["book","Styles · job cards","🧾"], ["scanin","Input","📥"], ["lines","Lines","🏭"], ["stock","Stock · bundles","📦"], ["live","Live bundles","⏱️"], ["reject","Reworks","↩️"]]],
     ["People", [...(can("sup_hire") ? [["hire","Hire staff","➕"]] : []), ["assign","Set tailor work","🧵"], ["shifts","Shifts","🕗"], ["tailors","Tailors","✂️"], ["helpers","Helpers","🤝"], ...(owner ? [["supers","Supervisors","🧑‍💼"]] : []), ["today","Today's work","📋"], ["history","Work history","🕘"]]],
     ["Money", [...(can("sup_pay") ? [["pay","Weekly pay","💵"]] : []), ["bill","Company bill & DC","🧮"]]],
     ["Setup", [["ratecards","Rate cards","🏷️"], ["ops","Operations","⚙️"], ...(owner ? [["staff","Staff & access","🔐"]] : [])]],
   ];
   const menu = SEC.flatMap(x => x[1]).concat([["shome","Home"],["myacct","My account"],["styles","Styles & orders"],["rates","Rate groups"],["myadv","Ask for advance"]]);
-  const bottom = owner ? [["dash","Dashboard","M3 12l9-8 9 8v8a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"],["tailors","Tailors","M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zm-8 9a8 8 0 0 1 16 0"],["helpers","Helpers","M16 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM8 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zm-6 9a6 6 0 0 1 12 0m-1 0a6 6 0 0 1 9-5"],["supers","Supervisors","M12 2l3 6 6 .9-4.5 4.3 1 6.3L12 16.8 6.5 19.5l1-6.3L3 8.9 9 8z"]]
+  const bottomEmo = { dash: "🏠", tailors: "✂️", helpers: "🤝", supers: "🧑‍💼", shome: "🏠", book: "🧾", stock: "📦", bill: "🏦", __menu: "👤" };
+  const bottom = owner ? [["dash","Home","M3 12l9-8 9 8v8a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"],["tailors","Tailors","M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zm-8 9a8 8 0 0 1 16 0"],["helpers","Helpers","M16 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM8 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zm-6 9a6 6 0 0 1 12 0m-1 0a6 6 0 0 1 9-5"],["supers","Supervisors","M12 2l3 6 6 .9-4.5 4.3 1 6.3L12 16.8 6.5 19.5l1-6.3L3 8.9 9 8z"]]
                      : [["shome","Home","M3 12l9-8 9 8v8a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"],["book","Styles","M4 4h12a4 4 0 0 1 4 4v12H8a4 4 0 0 1-4-4zM8 8h8M8 12h8"],["stock","Stock","M3 7l9-4 9 4-9 4zM3 12l9 4 9-4M3 17l9 4 9-4"],["bill","Bills","M6 2h12v20l-3-2-3 2-3-2-3 2zM9 7h6M9 11h6"]];
   bottom.push(["__menu", "Account", "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zm-8 9a8 8 0 0 1 16 0"]);
   const title = TAB === "alerts" ? "Alerts" : (menu.find(m => m[0] === TAB) || [0, owner ? "Dashboard" : "Supervisor"])[1];
@@ -567,7 +572,7 @@ function bossView(){
       ${owner ? "" : `<a href="#" data-t="myacct" class="${TAB === "myacct" ? "on" : ""}" style="display:flex;align-items:center;gap:12px;background:linear-gradient(135deg,#047857,#0D9488);color:#fff;border-radius:14px;padding:12px;margin:6px 0 4px"><span style="width:34px;height:34px;border-radius:10px;background:rgba(255,255,255,.2);display:flex;align-items:center;justify-content:center;font-size:18px">👤</span><div style="flex:1"><b>My account</b><div style="font-size:12px;opacity:.9">my pay · my shift · advance</div></div><span>›</span></a>`}
       ${SEC.map(([t, L]) => `<div style="font-size:11px;font-weight:700;letter-spacing:.8px;color:#64748B;text-transform:uppercase;padding:14px 12px 4px">${t}</div>` + L.map(([k, l, ic]) => `<a href="#" data-t="${k}" class="${TAB === k ? "on" : ""}" style="display:flex;align-items:center;gap:12px"><span style="width:30px;height:30px;border-radius:9px;background:rgba(255,255,255,.08);display:flex;align-items:center;justify-content:center;font-size:16px;flex:none">${ic}</span>${l}</a>`).join("")).join("")}
       <a href="#" id="lo" style="margin-top:12px;color:#FCA5A5">Log out</a><span style="font-size:11px;color:#64748B;padding:8px 12px">App version ${APPV}</span></aside>
-    <nav class="bottom">${bottom.map(([k, l, d]) => `<a href="#" data-t="${k}" class="${TAB === k ? "on" : ""}"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="${d}"/></svg>${l}</a>`).join("")}</nav>
+    <nav class="bottom">${bottom.map(([k, l]) => `<a href="#" data-t="${k}" class="${TAB === k ? "on" : ""}"><span class="ni">${bottomEmo[k] || "•"}</span>${l === "Supervisors" ? "Supers" : l}</a>`).join("")}</nav>
     <input type="file" id="logoin" accept="image/*" class="hide">`);
   const dr = document.getElementById("drawer"), bg = document.getElementById("drawerbg");
   const toggle = () => { dr.classList.toggle("hide"); bg.classList.toggle("hide"); };
@@ -772,7 +777,7 @@ let TODAY_DAY = null;
 async function paneToday(){
   const d0 = TODAY_DAY ? new Date(TODAY_DAY + "T00:00:00") : today(), d1 = addDays(d0, 1);
   const { data } = await db.from("work")
-    .select("id,qty,rate,deduct_pct,done_at,how,staff(name),operations(name,line,seq),bundles(bundle_no,barcode,size,styles(style_no))")
+    .select("id,qty,rate,deduct_pct,done_at,how,staff_id,staff(name),operations(name,line,seq),bundles(bundle_no,barcode,size,styles(style_no))")
     .gte("done_at", d0.toISOString()).lt("done_at", d1.toISOString()).order("done_at", { ascending: false }).limit(1000);
   const rows = data || [];
   const byStaff = {};
@@ -793,14 +798,22 @@ async function paneToday(){
           <span style="width:34px;height:34px;border-radius:50%;background:#FEF3C7;color:#B45309;display:flex;align-items:center;justify-content:center;font-weight:800">${esc(n.slice(0, 1).toUpperCase())}</span>
           <div style="flex:1"><b>${esc(n)}</b><div class="mut" style="font-size:12px">${n0(x.pcs)} pcs</div></div><b>${rs(x.amt)}</b></div>`).join("") : `<div class="mut">No work yet</div>`}</div>
     <div class="card" style="gap:0"><div class="row" style="margin-bottom:6px"><h2 style="margin:0">🧾 Entries</h2><span class="mut" style="font-size:12px">${rows.length}</span></div>
-      ${rows.map(r => `<div style="display:grid;grid-template-columns:44px 1fr auto auto;gap:8px;align-items:center;padding:9px 0;border-top:1px solid #F1F5F9">
+      ${rows.map(r => `<div style="display:grid;grid-template-columns:44px 1fr auto auto auto;gap:6px;align-items:center;padding:9px 0;border-top:1px solid #F1F5F9">
           <span class="mut" style="font-size:12px">${tm(r.done_at)}</span>
           <div style="min-width:0"><b>${esc(r.staff?.name)}</b> <span style="color:#B45309">· ${esc(r.operations?.name)}</span><div class="mut" style="font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">B.${esc(r.bundles?.bundle_no || r.bundles?.barcode)} · ${esc(r.bundles?.styles?.style_no)} ${esc(r.bundles?.size || "")} · ${r.qty} pcs</div></div>
           <b style="font-size:14px">${r.rate == null ? "—" : rs(payOf(r))}</b>
-          <button class="sm danger" data-u="${r.id}" style="padding:4px 8px">✕</button></div>`).join("") || `<div class="mut">No entries</div>`}</div>
+          <button class="sm" data-ed="${r.id}" data-q="${r.qty}" data-s="${r.staff_id || ""}" style="padding:4px 8px">✏️</button><button class="sm danger" data-u="${r.id}" style="padding:4px 8px">✕</button></div><div id="ed_${r.id}"></div>`).join("") || `<div class="mut">No entries</div>`}</div>
     <div style="font-size:12px;font-weight:700;letter-spacing:.6px;color:#64748B;margin:6px 4px">SUPERVISOR TOOLS</div>
     <div id="chk"></div><div id="mft"></div>`);
   document.getElementById("tday").onchange = e => { TODAY_DAY = e.target.value === ymd(today()) ? null : e.target.value; paneToday(); };
+  document.querySelectorAll("[data-ed]").forEach(b => b.onclick = async () => { const box = document.getElementById("ed_" + b.dataset.ed); if (box.innerHTML) { box.innerHTML = ""; return; }
+    const { data: T } = await db.from("staff").select("id,name").eq("role", "tailor").eq("active", true).order("name");
+    box.innerHTML = `<div style="background:#F0F9FF;border:1px solid #BAE6FD;border-radius:14px;padding:10px;display:grid;grid-template-columns:1.4fr 1fr;gap:8px;margin:4px 0 8px">
+      <label style="margin:0">Tailor<select id="es_${b.dataset.ed}">${(T || []).map(t => `<option value="${t.id}" ${t.id === b.dataset.s ? "selected" : ""}>${esc(t.name)}</option>`).join("")}</select></label>
+      <label style="margin:0">Pieces<input id="eq_${b.dataset.ed}" inputmode="numeric" value="${b.dataset.q}"></label>
+      <button class="pri" id="ev_${b.dataset.ed}" style="grid-column:1/-1">Save change</button></div>`;
+    document.getElementById("ev_" + b.dataset.ed).onclick = async () => { const q = parseInt(document.getElementById("eq_" + b.dataset.ed).value, 10);
+      const { error } = await db.rpc("edit_work", { p_work: b.dataset.ed, p_staff: document.getElementById("es_" + b.dataset.ed).value, p_qty: q }); if (error) return alert(errText(error)); paneToday(); }; });
   document.querySelectorAll("[data-u]").forEach(b => b.onclick = async () => {
     if (!confirm("Remove this entry? It will be logged.")) return;
     const { error } = await db.rpc("undo_work", { p_work: b.dataset.u });
@@ -1167,6 +1180,7 @@ async function paneDash(){
   const W = WEEKOFF.v === 0 ? "This week" : WEEKOFF.v === -1 ? "Last week" : Math.abs(WEEKOFF.v) + " weeks ago";
   const hr = new Date().getHours(), greet = hr < 12 ? "Good morning" : hr < 17 ? "Good afternoon" : "Good evening";
   const outToday = (D.outs || []).filter(o => o.day === tIso).reduce((s2, o) => s2 + N(o.pcs), 0);
+  await loadTargets();
   const rjOpen = await db.from("rejections").select("id", { count: "exact", head: true }).eq("status", "open").then(r => r.count || 0, () => 0);
   const stat = (ic, l, v, sub) => `<div style="background:rgba(255,255,255,.12);border-radius:14px;padding:9px 8px;min-width:0;overflow:hidden"><div style="font-size:10px;color:#CBD5E1;font-weight:700;letter-spacing:.3px;white-space:nowrap">${ic} ${l}</div><div style="font-size:clamp(14px,4.4vw,20px);font-weight:800;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${v}</div>${sub ? `<div style="font-size:10px;color:#94A3B8;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${sub}</div>` : ""}</div>`;
   const tile = (t, ic, l, sub, c1, c2) => `<a href="#" data-t="${t}" style="text-decoration:none;border-radius:16px;padding:12px 10px;background:linear-gradient(135deg,${c1},${c2});color:#fff;display:flex;flex-direction:column;gap:6px;min-height:92px;box-shadow:0 4px 14px ${c1}33">
@@ -1187,6 +1201,7 @@ async function paneDash(){
           <div style="background:#F1F5F9;border-radius:10px;padding:6px 2px"><div style="font-size:10px;color:#64748B;font-weight:700">TODAY</div><b>${n0(td)}</b></div>
           <div style="background:#F1F5F9;border-radius:10px;padding:6px 2px"><div style="font-size:10px;color:#64748B;font-weight:700">WEEK</div><b>${n0(wk2)}</b></div>
           <div style="background:#F1F5F9;border-radius:10px;padding:6px 2px"><div style="font-size:10px;color:#64748B;font-weight:700">BUNDLES</div><b>${open}</b></div></div>
+        ${tgtBar(td, TGT[l])}
         <span class="mut" style="font-size:12px">✂️ ${onLine} tailors on line</span></div></a>`; };
   pane(`
     <div style="background:linear-gradient(135deg,#0F172A,#1E3A8A);color:#fff;border-radius:22px;padding:16px;display:flex;flex-direction:column;gap:12px;margin-bottom:14px">
@@ -1199,19 +1214,19 @@ async function paneDash(){
     ${unconf.length || (reqs || []).length || rjOpen ? `<div style="background:#FEF3C7;border:1px solid #FDE68A;border-radius:18px;padding:12px;display:flex;flex-direction:column;gap:8px;margin-bottom:14px"><b style="color:#92400E">⚠️ Needs your attention</b>
       ${unconf.map(r => `<div style="display:flex;justify-content:space-between;align-items:center;background:#fff;border-radius:12px;padding:8px 10px"><span style="font-size:14px">🕗 ${esc(D.P[r.staff_id]?.s.name)} · ${dmy(r.day)} · ${N(r.shifts)} shift</span><button class="sm pri" data-cf="${r.id}">Confirm</button></div>`).join("")}
       ${(reqs || []).length ? `<a href="#" data-t="pay" style="text-decoration:none;color:inherit;display:flex;justify-content:space-between;background:#fff;border-radius:12px;padding:8px 10px"><span style="font-size:14px">🙋 ${reqs.length} advance request(s)</span><b>›</b></a>` : ""}
-      ${rjOpen ? `<a href="#" data-t="reject" style="text-decoration:none;color:inherit;display:flex;justify-content:space-between;background:#fff;border-radius:12px;padding:8px 10px"><span style="font-size:14px">↩️ ${rjOpen} rejection(s) to re-stitch</span><b>›</b></a>` : ""}</div>` : ""}
+      ${rjOpen ? `<a href="#" data-t="reject" style="text-decoration:none;color:inherit;display:flex;justify-content:space-between;background:#fff;border-radius:12px;padding:8px 10px"><span style="font-size:14px">↩️ ${rjOpen} rework(s) to re-stitch</span><b>›</b></a>` : ""}</div>` : ""}
     <div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin-bottom:14px">
       ${glance("✂️", "TAILORS IN", inT.size + "/" + tailors.length, "#1D4ED8", "#DBEAFE")}${glance("🤝", "HELPERS IN", inH.size + "/" + helpers.length, "#047857", "#D1FAE5")}${glance("🚚", "OUT TODAY", n0(outToday), "#B45309", "#FEF3C7")}${glance("📦", "IN LINES", openAll, "#6D28D9", "#EDE9FE")}</div>
     <div class="cap" style="margin:0 4px 8px">⚡ QUICK OPEN</div>
-    <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-bottom:16px">
+    <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-bottom:8px">
       ${tile("book", "🧾", "Styles", "job cards", "#047857", "#10B981")}${tile("lines", "🏭", "Lines", L2.length + " lines", "#1D4ED8", "#3B82F6")}${tile("stock", "📦", "Stock", openAll + " bundles", "#4338CA", "#6366F1")}
-      ${tile("pay", "💵", "Weekly pay", "to pay " + rs(toPay), "#0F766E", "#14B8A6")}${tile("bill", "🏦", "Bills", "company money", "#0E7490", "#06B6D4")}${tile("reject", "↩️", "Rejections", rjOpen ? rjOpen + " open" : "all clear", "#B91C1C", "#F97316")}
-      ${tile("assign", "🧵", "Tailor work", "set operations", "#1E40AF", "#60A5FA")}${tile("shifts", "🕗", "Shifts", unconf.length ? unconf.length + " to OK" : "helpers", "#B45309", "#F59E0B")}${tile("live", "⏱️", "Live", "bundles now", "#0369A1", "#38BDF8")}
-      ${tile("today", "📋", "Today's work", "every scan", "#C2410C", "#FB923C")}${tile("scanin", "📥", "Input", "DC · bundles", "#0F766E", "#2DD4BF")}${tile("history", "🕘", "History", "work & pay", "#7C3AED", "#A78BFA")}
-      ${tile("hire", "➕", "Hire staff", "add people", "#15803D", "#4ADE80")}${tile("rates", "🏷️", "Rate cards", "inner · top", "#9333EA", "#C084FC")}${tile("staff", "🔐", "Staff & access", "switches · bonus", "#334155", "#64748B")}</div>
+      ${tile("pay", "💵", "Weekly pay", "to pay " + rs(toPay), "#0F766E", "#14B8A6")}${tile("bill", "🏦", "Bills", "company money", "#0E7490", "#06B6D4")}${tile("reject", "↩️", "Reworks", rjOpen ? rjOpen + " open" : "all clear", "#B91C1C", "#F97316")}
+      ${tile("today", "📋", "Today's work", "every scan", "#C2410C", "#FB923C")}${tile("shifts", "🕗", "Shifts", unconf.length ? unconf.length + " to OK" : "helpers", "#B45309", "#F59E0B")}${tile("assign", "🧵", "Tailor work", "set operations", "#1E40AF", "#60A5FA")}</div>
+    <div class="mut" style="font-size:12px;margin:0 4px 16px">More in 👤 Account: Input, Live, History, Hire staff, Rate cards, Staff &amp; access</div>
     ${lineChips()}
     <div class="cap" style="margin:4px 4px 8px">🏭 ${LINEF.v ? "LINE " + LINEF.v : "PRODUCTION BY LINE"}</div>
-    <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:12px;margin-bottom:16px">${L2.map(lineBox).join("") || `<div class="mut">Add operations first</div>`}</div>
+    <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:12px;margin-bottom:8px">${L2.map(lineBox).join("") || `<div class="mut">Add operations first</div>`}</div>
+    <a href="#" id="settgt" style="display:inline-flex;align-items:center;gap:6px;text-decoration:none;background:#FEF3C7;color:#92400E;border-radius:12px;padding:8px 12px;font-size:13px;font-weight:700;margin-bottom:16px">🎯 Daily targets · ${L2.map(l => "L" + l + " " + (TGT[l] ? n0(TGT[l]) : "—")).join(" · ")} · edit</a>
     <div class="card" style="gap:8px;margin-bottom:16px"><div style="display:flex;justify-content:space-between;align-items:center"><h2>📊 Day by day</h2><span class="mut" style="font-size:12px">earned − salaries</span></div>
       <div style="display:flex;align-items:flex-end;gap:6px;height:110px;padding:4px 0">${dayVals.map(x => `<div style="flex:1;display:flex;flex-direction:column;align-items:center;gap:4px"><span style="font-size:11px;font-weight:700;color:#64748B">${x.future ? "" : n0(x.pcs)}</span><div style="width:100%;border-radius:8px 8px 4px 4px;height:${x.future ? 4 : Math.max(6, Math.round(x.pcs / maxPcs * 70))}px;background:${x.future ? "#E2E8F0" : x.d === tIso ? "linear-gradient(#60A5FA,#2563EB)" : "linear-gradient(#93C5FD,#3B82F6)"}"></div><span style="font-size:11px;font-weight:700;color:${x.d === tIso ? "#2563EB" : "#64748B"}">${new Date(x.d).toLocaleDateString("en-IN", { weekday: "short" })}</span></div>`).join("")}</div>
       ${dayVals.filter(x => !x.future).map(x => `<div style="display:grid;grid-template-columns:72px 1fr auto;gap:8px;align-items:center;padding:7px 0;border-top:1px solid #F1F5F9;font-size:13px"><b${x.d === tIso ? ' style="color:#2563EB"' : ""}>${new Date(x.d).toLocaleDateString("en-IN", { weekday: "short", day: "numeric" })}</b><span class="mut">${n0(x.pcs)} pcs · earned ${rs(x.e)} · pay ${rs(x.s)}</span>${pm(x.e - x.s)}</div>`).join("")}
@@ -1226,6 +1241,11 @@ async function paneDash(){
       ${moneyBox("🪔", "Savings (Diwali)", rs(savBal), cfg.sav + "% kept each week", "#B45309", "#FEF3C7")}
       ${moneyBox("📑", "TDS in " + a.getFullYear(), rs(tdsYear), cfg.tds + "% each week", "#475569", "#F1F5F9")}</div>`);
   bindLineChips(paneDash);
+  const st = document.getElementById("settgt"); if (st) st.onclick = async ev => { ev.preventDefault();
+    for (const l of L2) { const v = prompt("Daily target for Line " + l + " (pieces out per day). Clear to remove.", TGT[l] ?? ""); if (v === null) return;
+      const n = parseInt(v, 10); const { error } = v.trim() === "" ? await db.from("line_targets").delete().eq("line", l) : n >= 0 ? await db.from("line_targets").upsert({ line: l, daily_pcs: n }) : { error: { message: "Type a number" } };
+      if (error) return alert(errText(error)); }
+    paneDash(); };
   document.getElementById("wkp").onclick = () => { WEEKOFF.v--; paneDash(); };
   document.getElementById("wkn").onclick = () => { if (WEEKOFF.v < 0) { WEEKOFF.v++; paneDash(); } };
   document.querySelectorAll("#pane [data-t]").forEach(x => x.onclick = ev => { ev.preventDefault(); TAB = x.dataset.t; bossView(); window.scrollTo(0, 0); });
@@ -1234,6 +1254,10 @@ async function paneDash(){
   document.querySelectorAll("[data-cf]").forEach(bt => bt.onclick = async () => { const { error } = await db.from("shifts").update({ confirmed: true }).eq("id", bt.dataset.cf); if (error) alert(errText(error)); else paneDash(); });
 }
 const n0 = v => Number(v || 0).toLocaleString("en-IN");
+let TGT = {}; const loadTargets = async () => { const { data } = await db.from("line_targets").select("line,daily_pcs"); TGT = {}; (data || []).forEach(r => TGT[r.line] = r.daily_pcs); return TGT; };
+const tgtBar = (done, tg, dark) => { if (!tg) return ""; const pct = Math.min(100, Math.round(done / tg * 100)), ok = done >= tg, left = Math.max(tg - done, 0);
+  return `<div style="display:flex;flex-direction:column;gap:3px"><div style="display:flex;justify-content:space-between;font-size:11px;font-weight:700;color:${dark ? "#BFDBFE" : "#64748B"}"><span>🎯 ${n0(done)} / ${n0(tg)}</span><span style="color:${ok ? (dark ? "#4ADE80" : "#16A34A") : (dark ? "#FCD34D" : "#B45309")}">${ok ? "✓ target done" : n0(left) + " left"}</span></div>
+    <div style="height:7px;border-radius:99px;background:${dark ? "rgba(255,255,255,.15)" : "#E2E8F0"};overflow:hidden"><div style="height:100%;width:${pct}%;background:${ok ? "#22C55E" : pct >= 60 ? "#3B82F6" : "#F59E0B"};border-radius:99px"></div></div></div>`; };
 function personCard(x){
   return `<div class="card" style="border:1px solid #BFDBFE;border-radius:20px;gap:10px;margin-top:8px">
     <div class="row"><div data-who="${x.s.id}" style="cursor:pointer"><strong style="font-size:17px">${esc(x.s.name)} <span style="font-size:12px;color:#94A3B8">▾</span></strong><div class="mut">${x.s.role}${x.s.active ? "" : " · off"} · ${esc(x.s.phone)}</div></div><a href="tel:${esc(x.s.phone)}" class="callbtn">Call</a></div>
@@ -1508,6 +1532,7 @@ async function panePay(){
   const [a, b] = wkRange();
   const D = await weekData(a, b);
   const { data: reqs } = await db.from("advance_requests").select("id,staff_id,amount,note,created_at,staff(name)").eq("status", "pending").order("created_at");
+  const { data: lk } = await db.from("week_locks").select("week_start,closed_at").eq("week_start", D.from); const locked = (lk || []).length > 0;
   const showOwn = localStorage.getItem("sg_showpay") === "1";
   const all = Object.values(D.P).filter(x => x.s.active || x.earned || x.paid).sort((x, y) => (y.balance > 0.005) - (x.balance > 0.005) || x.s.name.localeCompare(y.s.name));
   const hideRow = x => x.s.id === ME.id && !showOwn;
@@ -1523,7 +1548,9 @@ async function panePay(){
     <div class="card" style="background:linear-gradient(135deg,#0F766E,#0EA5E9);color:#fff;border-radius:20px">
       <span class="cap" style="color:#CCFBF1">💵 WEEKLY PAY · ${wk}</span>
       <div style="font-size:30px;font-weight:800">${rs(T("balance"))}<span style="font-size:14px;font-weight:600;color:#CCFBF1"> still to pay</span></div>
-      <div class="grid3" style="margin-top:6px">${big("TOTAL DUE", rs(T("due")))}${big("PAID", rs(T("paid")))}${big("SETTLED", vis.filter(x => x.balance <= 0.005).length + " / " + vis.length)}</div></div>
+      <div class="grid3" style="margin-top:6px">${big("TOTAL DUE", rs(T("due")))}${big("PAID", rs(T("paid")))}${big("SETTLED", vis.filter(x => x.balance <= 0.005).length + " / " + vis.length)}</div>
+      ${locked ? `<div style="display:flex;justify-content:space-between;align-items:center;background:rgba(0,0,0,.18);border-radius:12px;padding:8px 10px;margin-top:8px"><b>🔒 Week closed</b>${ME.role === "owner" ? `<button class="sm" id="wkopen" style="background:#fff;color:#0F766E">Reopen</button>` : ""}</div>`
+        : ME.role === "owner" ? `<button id="wkclose" style="margin-top:8px;border-radius:12px;padding:10px;font-weight:800;background:#fff;color:#0F766E;border:none">🔒 Close this week</button>` : ""}</div>
     ${(reqs || []).length ? `<div class="card" style="background:#FEF3C7;gap:8px"><h2>🙋 Advance requests</h2>${reqs.map(r => `<div class="item"><div><b>${esc(r.staff?.name)}</b> asks ${rs(r.amount)}<div class="mut">${dmy(r.created_at)}${r.note ? " · " + esc(r.note) : ""}</div></div>
       <div class="row"><button class="sm pri" data-ok="${r.id}">Approve</button><button class="sm danger" data-no="${r.id}">Reject</button></div></div>`).join("")}<div class="mut">Approved advance is counted in this week's pay. Tap Approve to send it by UPI.</div></div>` : ""}
     <div style="display:grid;grid-template-columns:repeat(${Math.max(tabs.length, 1)},1fr);gap:8px;margin-bottom:12px">${tabs.map(([r, l]) => { const n = all.filter(x => x.s.role === r && !hideRow(x) && x.balance > 0.005).length;
@@ -1552,6 +1579,11 @@ async function panePay(){
             ${stmt(x, true)}</div></div>` : ""}`}
       </div>`; }).join("") || `<div class="card mut">Nobody to pay yet</div>`}`);
   const so = document.getElementById("showown"); if (so) so.onclick = () => { localStorage.setItem("sg_showpay", "1"); panePay(); };
+  const wc = document.getElementById("wkclose"); if (wc) wc.onclick = async () => { const left = vis.filter(x => x.balance > 0.005).length;
+    if (!confirm((left ? left + " people still not fully paid.\n\n" : "") + "Close week " + wk + "?\nAfter this nobody can change work, shifts or pay of this week. You can reopen it.")) return;
+    const { error } = await db.rpc("close_week", { p_week: D.from, p_close: true }); if (error) return alert(errText(error)); panePay(); };
+  const wo = document.getElementById("wkopen"); if (wo) wo.onclick = async () => { if (!confirm("Reopen week " + wk + " for changes?")) return;
+    const { error } = await db.rpc("close_week", { p_week: D.from, p_close: false }); if (error) return alert(errText(error)); panePay(); };
   document.querySelectorAll("[data-pf]").forEach(bt => bt.onclick = () => { localStorage.setItem("sg_payf", bt.dataset.pf); panePay(); });
   document.querySelectorAll("[data-more]").forEach(bt => bt.onclick = ev => { ev.preventDefault(); const el = document.getElementById("more_" + bt.dataset.more); el.classList.toggle("hide"); });
   const po = localStorage.getItem("sg_payopen"); if (po) { localStorage.removeItem("sg_payopen"); const el = document.getElementById("more_" + po); if (el) { el.classList.remove("hide"); el.scrollIntoView({ block: "center" }); } }
@@ -1582,9 +1614,9 @@ async function paneReject(){
     <div><b>${esc(r.staff?.name || "")}</b> <span class="mut">· ${esc(r.operations?.name || "")}</span><div class="mut" style="font-size:12px">B.no ${esc(r.bundles?.bundle_no || r.bundles?.barcode || "")} · ${esc(r.bundles?.styles?.style_no || "")} ${esc(r.bundles?.styles?.colour || "")} · ${esc(r.bundles?.size || "")} · <b style="color:#B91C1C">${r.pcs} pcs</b>${r.cut_amount ? " · cut " + rs(r.cut_amount) : ""}${r.note ? " · " + esc(r.note) : ""} · ${dmy(r.created_at)}</div></div>
     <div style="display:flex;gap:6px">${r.status === "open" ? `<button class="sm" data-rjok="${r.id}" style="background:#DCFCE7;color:#166534;border-color:#86EFAC">✓ Fixed</button>` : `<span class="pill" style="background:#DCFCE7;color:#166534">fixed</span>`}<button class="sm" data-rjdel="${r.id}" style="color:#94A3B8">✕</button></div></div>`;
   pane(`<div class="card" style="background:linear-gradient(135deg,#B91C1C,#F97316);color:#fff;border-radius:20px">
-      <span class="cap" style="color:#FFEDD5">↩️ REJECTIONS</span><div class="grid3" style="margin-top:6px">
+      <span class="cap" style="color:#FFEDD5">↩️ REWORKS</span><div class="grid3" style="margin-top:6px">
       ${[["OPEN", open.length], ["THIS WEEK", wk.reduce((a, r) => a + r.pcs, 0) + " pcs"], ["FIXED", all.filter(r => r.status === "fixed").length]].map(([l, v]) => `<div style="background:rgba(255,255,255,.16);border-radius:12px;padding:8px"><div style="font-size:11px;color:#FFEDD5">${l}</div><div style="font-size:20px;font-weight:800">${v}</div></div>`).join("")}</div></div>
-    <div class="card" style="gap:10px"><h2>+ Add rejection</h2>
+    <div class="card" style="gap:10px"><h2>+ Add rework</h2>
       <div style="display:grid;grid-template-columns:1fr auto;gap:8px"><input id="rjq" value="${esc(RJ.q)}" placeholder="Bundle no. or barcode" inputmode="numeric"><button class="pri" id="rjfind">Find</button></div>
       ${RJ.q && !found.length ? `<div class="msg warn">No bundle with this number</div>` : ""}
       ${found.length && !RJ.bundle ? found.map(b => `<button data-rjb="${b.id}" style="text-align:left;border-radius:12px;padding:10px;background:#F8FAFC;border:1px solid #E2E8F0"><b>B.no ${esc(b.bundle_no || b.barcode)}</b> · ${esc(b.styles?.style_no || "")} <b>${esc(b.styles?.colour || "")}</b> · ${esc(b.size || "")} · ${b.qty} pcs · Line ${b.line}</button>`).join("") : ""}
@@ -1593,7 +1625,7 @@ async function paneReject(){
         ${works.length ? `<div style="display:grid;grid-template-columns:1fr 1fr;gap:6px">${works.map(w => `<button data-rjop="${w.operation_id}" style="border-radius:12px;padding:10px 6px;text-align:left;border:2px solid ${RJ.op === w.operation_id ? "#B91C1C" : "#E2E8F0"};background:${RJ.op === w.operation_id ? "#FEE2E2" : "#fff"}"><b>${esc(w.operations?.name || "")}</b><div class="mut" style="font-size:12px">${esc(w.staff?.name || "")}</div></button>`).join("")}</div>` : `<div class="mut">No work done on this bundle yet</div>`}
         ${RJ.op ? `<div style="display:grid;grid-template-columns:1fr 1.4fr;gap:8px"><label style="margin:0">Pieces<input id="rjp" inputmode="numeric" placeholder="0"></label><label style="margin:0">Reason<input id="rjn" placeholder="e.g. open seam"></label></div>
           <label style="display:flex;align-items:center;gap:10px;margin:0;font-weight:600"><input type="checkbox" id="rjc" style="width:22px;height:22px"> Cut pay for these pieces from this week</label>
-          <button class="pri" id="rjsave" style="background:#B91C1C">Save rejection</button>` : ""}` : ""}
+          <button class="pri" id="rjsave" style="background:#B91C1C">Save rework</button>` : ""}` : ""}
       <div id="rjm"></div></div>
     ${Object.keys(by).length ? `<div class="card"><h2>This week by tailor</h2>${Object.entries(by).sort((a, b) => b[1] - a[1]).map(([n, c]) => `<div class="item"><b>${esc(n)}</b><span class="pill" style="background:#FEE2E2;color:#B91C1C">${c} pcs</span></div>`).join("")}</div>` : ""}
     <div class="card"><h2>Open · ${open.length}</h2>${open.map(row).join("") || `<div class="mut">Nothing open</div>`}</div>
@@ -1608,7 +1640,7 @@ async function paneReject(){
     const { error } = await db.rpc("add_rejection", { p_bundle: RJ.bundle, p_operation: RJ.op, p_pcs: pc, p_note: document.getElementById("rjn").value.trim(), p_cut: document.getElementById("rjc").checked });
     if (error) return msg(m, errText(error), "err"); RJ = { q: "", bundle: null, op: null }; paneReject(); };
   document.querySelectorAll("[data-rjok]").forEach(b => b.onclick = async () => { const { error } = await db.rpc("fix_rejection", { p_id: b.dataset.rjok }); if (error) alert(errText(error)); else paneReject(); });
-  document.querySelectorAll("[data-rjdel]").forEach(b => b.onclick = async () => { if (!confirm("Delete this rejection? Any pay cut for it is removed too.")) return;
+  document.querySelectorAll("[data-rjdel]").forEach(b => b.onclick = async () => { if (!confirm("Delete this rework? Any pay cut for it is removed too.")) return;
     const { error } = await db.rpc("delete_rejection", { p_id: b.dataset.rjdel }); if (error) alert(errText(error)); else paneReject(); });
 }
 
@@ -2102,7 +2134,7 @@ async function paneSupHome(){
   const alerts = A.advs.length + A.bn.length;
   pane(`
     ${alerts ? `<a href="#" data-t="alerts" class="banner" style="background:#FEF3C7;color:#92400E;text-decoration:none"><b>${alerts} thing(s) need you</b><span>${A.advs.length ? A.advs.length + " advance · " : ""}${A.bn.length ? A.bn.length + " bundles to check" : ""} ›</span></a>` : ""}
-    ${(() => { const L = [...new Set(OPS.map(o => o.line))].sort((x, y) => x - y);
+    ${await loadTargets() && ""}${(() => { const L = [...new Set(OPS.map(o => o.line))].sort((x, y) => x - y);
       const inL = (live || []).length, outL = l => D.outs.filter(o => o.day === tIso && o.line === l).reduce((x, o) => x + N(o.pcs), 0);
       return `<a href="#" data-t="stock" style="text-decoration:none;color:#fff;display:block;background:linear-gradient(135deg,#0F172A,#1E3A8A);border-radius:20px;padding:14px;margin-bottom:12px">
         <div class="row"><div><div style="font-size:12px;letter-spacing:.6px;color:#93C5FD">⏱️ LIVE OUTPUT · TODAY</div><div style="font-size:34px;font-weight:800;line-height:1.1">${n0(outToday)} <span style="font-size:15px;font-weight:600;color:#BFDBFE">pcs out</span></div></div>
@@ -2110,7 +2142,8 @@ async function paneSupHome(){
         <div style="display:flex;flex-direction:column;gap:6px;margin-top:10px">${L.map(l => { const RR = (runIn || []).filter(x => x.line === l), n = (live || []).filter(b => b.line === l).length;
           return `<div style="display:grid;grid-template-columns:auto 1fr auto auto;gap:10px;align-items:center;background:rgba(255,255,255,.08);border-radius:12px;padding:8px 10px">
             <b>Line ${l}</b><span style="font-size:13px;color:#BFDBFE;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${RR.length ? RR.map(r => esc(r.styles?.style_no) + " · " + esc(r.styles?.colour || "")).join(" | ") : "no style"}</span>
-            <span style="font-size:12px;color:#BFDBFE">${n} in</span><b style="font-size:16px">${n0(outL(l))}</b></div>`; }).join("")}</div></a>`; })()}
+            <span style="font-size:12px;color:#BFDBFE">${n} in</span><b style="font-size:16px">${n0(outL(l))}</b>
+            ${TGT[l] ? `<div style="grid-column:1/-1">${tgtBar(outL(l), TGT[l], true)}</div>` : ""}</div>`; }).join("")}</div></a>`; })()}
     <div class="grid2" style="gap:12px;margin-bottom:12px">
       <a href="#" data-t="book" class="action" style="background:linear-gradient(135deg,#047857,#0D9488);color:#fff;min-height:104px;align-items:flex-start;justify-content:space-between;gap:8px"><span style="font-size:30px;line-height:1">🧾</span><b style="font-size:19px">Styles</b></a>
       <a href="#" data-t="lines" class="action" style="background:linear-gradient(135deg,#1D4ED8,#0EA5E9);color:#fff;min-height:104px;align-items:flex-start;justify-content:space-between;gap:8px"><span style="font-size:30px;line-height:1">🏭</span><b style="font-size:19px">Lines</b></a>
@@ -2118,7 +2151,7 @@ async function paneSupHome(){
       <a href="#" data-t="tailors" class="action" style="background:linear-gradient(135deg,#C2410C,#F59E0B);color:#fff;min-height:104px;align-items:flex-start;justify-content:space-between;gap:8px"><span style="font-size:30px;line-height:1">✂️</span><b style="font-size:19px">Tailors</b></a>
     </div>
     <div style="display:grid;grid-template-columns:repeat(2,1fr);gap:12px;margin-top:4px">
-      ${[...(can("sup_hire") ? [["hire", "Hire staff", "➕", "#047857", "#D1FAE5"]] : []), ["assign", "Tailor work", "🧵", "#1D4ED8", "#DBEAFE"], ["today", "Today's work", "📋", "#B45309", "#FEF3C7"], ["live", "Live bundles", "⏱️", "#0369A1", "#E0F2FE"], ["reject", "Rejections", "↩️", "#B91C1C", "#FEE2E2"]]
+      ${[...(can("sup_hire") ? [["hire", "Hire staff", "➕", "#047857", "#D1FAE5"]] : []), ["assign", "Tailor work", "🧵", "#1D4ED8", "#DBEAFE"], ["today", "Today's work", "📋", "#B45309", "#FEF3C7"], ["live", "Live bundles", "⏱️", "#0369A1", "#E0F2FE"], ["reject", "Reworks", "↩️", "#B91C1C", "#FEE2E2"]]
         .map(([t, l, ic, fg, bg]) => `<a href="#" data-t="${t}" style="text-decoration:none;background:${bg};color:${fg};border-radius:16px;padding:12px 6px;display:flex;flex-direction:column;align-items:center;gap:6px;text-align:center;min-height:86px;justify-content:center"><span style="font-size:26px;line-height:1">${ic}</span><b style="font-size:13px">${l}</b></a>`).join("")}
     </div>`);
 
