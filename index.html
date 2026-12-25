@@ -285,7 +285,7 @@ window.addEventListener("online", flushQueue);
 
 /* ---------- tailor ---------- */
 /* ---------- helper (view only, shifts come in a later version) ---------- */
-const APPV = "10.7 · 25 Dec";
+const APPV = "10.8 · 25 Dec";
 let WTAB = "home";
 /* ---------- phone Back button: go to the previous page inside the app ---------- */
 let NAV_POP = false;
@@ -405,7 +405,8 @@ async function tailorView(){
         ${myOpsSet.length > 1 ? `<span class="cap">Doing now (tap to switch)</span><div class="opchips">${myOpsSet.map(o => `<button class="chip ${o.id === asg.id ? "on" : ""}" data-myop="${o.id}">${esc(o.name)}<span>${(o.covers || []).length ? "set" : o.seq}</span></button>`).join("")}</div>` : ""}`
         : `<div class="msg warn">Your work is not set yet. Ask the supervisor to set your line and operation.</div>`}
       <button class="pri big" id="scan">Scan bundle · done</button>
-      <div class="grid2"><button id="photo">Photo</button><button id="typed">Type bundle no.</button></div>
+      <button id="typed" style="padding:14px;font-size:16px;font-weight:700;border-radius:14px">⌨️ Type bundle no.</button>
+      <a href="#" id="photo" class="mut" style="text-align:center;font-size:13px">📷 Sticker torn? Take a photo instead</a>
       <div id="typebox" class="hide row" style="flex-wrap:nowrap"><input id="tcode" placeholder="Bundle no. e.g. 308" inputmode="numeric"><button class="pri" id="tgo">OK</button></div>
       <div id="tbox"></div>
       <div id="m" class="hide"></div>
@@ -445,7 +446,7 @@ async function tailorView(){
     return msg(m, t, "err");
   };
   document.getElementById("scan").onclick = () => openScanner(c => submit(c, "scan"));
-  document.getElementById("photo").onclick = () => photoFlow((c, hw) => submit(c, hw), m);
+  document.getElementById("photo").onclick = ev => { ev.preventDefault(); photoFlow((c, hw) => submit(c, hw), m); };
   document.getElementById("typed").onclick = () => document.getElementById("typebox").classList.toggle("hide");
   document.getElementById("tgo").onclick = () => { const v = document.getElementById("tcode").value.trim(); if (v) submit(v, "typed"); };
 }
