@@ -285,7 +285,7 @@ window.addEventListener("online", flushQueue);
 
 /* ---------- tailor ---------- */
 /* ---------- helper (view only, shifts come in a later version) ---------- */
-const APPV = "9.6 · 25 Dec";
+const APPV = "9.7 · 25 Dec";
 let WTAB = "home";
 /* ---------- phone Back button: go to the previous page inside the app ---------- */
 let NAV_POP = false;
@@ -1155,7 +1155,8 @@ function personCard(x){
     <div class="row"><div><strong style="font-size:17px">${esc(x.s.name)}</strong><div class="mut">${x.s.role}${x.s.active ? "" : " · off"} · ${esc(x.s.phone)}</div></div><a href="tel:${esc(x.s.phone)}" class="callbtn">Call</a></div>
     ${x.s.role === "tailor" ? `<div class="grid2"><div class="tile" style="background:#EFF6FF"><span class="mut">Today</span><b>${rs(x.todayPay || 0)} · ${x.todayPcs || 0} pcs</b></div><div class="tile" style="background:#EFF6FF"><span class="mut">Today's work</span><b style="font-size:13px">${esc(x.todayOps || "—")}</b></div></div>` : ""}
     <div class="grid3"><div class="tile"><span class="mut">${x.s.role === "tailor" ? "Pieces this week" : "Shifts"}</span><b>${x.s.role === "tailor" ? x.pcs : x.shifts}</b></div><div class="tile"><span class="mut">This week</span><b>${rs(x.due)}</b></div><div class="tile"><span class="mut">Advance / cuts</span><b style="color:#B91C1C">${x.cut ? "−" + rs(x.cut) : "—"}</b></div></div>
-    <div class="row"><span class="mut">Paid ${rs(x.paid)} · balance ${rs(x.balance)}</span><button class="sm" data-hist="${x.s.id}">Work history</button></div></div>`;
+    <div class="row"><span class="mut">Paid ${rs(x.paid)} · ${x.balance > 0.005 ? `<b style="color:#B91C1C">to pay ${rs(x.balance)}</b>` : `<b style="color:#16A34A">✓ paid</b>`}</span><button class="sm" data-hist="${x.s.id}">Work history</button></div>
+    ${can("sup_pay") && !(x.s.id === ME.id && ME.role !== "owner") ? `<div style="display:grid;grid-template-columns:${x.balance > 0.005 ? "1fr 1fr 1fr" : "1fr"};gap:6px">${x.balance > 0.005 ? `<button class="pri" data-upi="${x.s.id}" style="padding:10px 4px">💸 Pay UPI</button><button data-cash="${x.s.id}" style="padding:10px 4px;border-radius:12px;font-weight:700;background:#F1F5F9">💵 Cash</button>` : ""}<button data-wa="${x.s.id}" style="padding:10px 4px;border-radius:12px;font-weight:700;background:#DCFCE7;color:#166534">💬 WhatsApp</button></div><div id="pb_${x.s.id}"></div>` : ""}</div>`;
 }
 async function panePeople(role){
   pane(weekBar(() => panePeople(role)) + `<div class="card mut">Loading…</div>`);
@@ -1171,6 +1172,7 @@ async function panePeople(role){
     ${L.map(x => hideOwn(x) ? `<div class="card"><div class="row"><b>${esc(x.s.name)} (you)</b><button class="sm" id="showown">Show</button></div></div>` : personCard(x) + (role === "tailor" ? `<a href="#" class="card" data-t="assign" data-asgt="${x.s.id}" style="margin-top:-8px;padding:10px 14px;text-decoration:none;color:inherit"><div class="row"><span class="mut">Work: ${(x.s.assigned_ops || []).map(id => OPS.find(o => o.id === id)).filter(Boolean).map(o => "Line " + o.line + " · " + esc(o.name)).join(", ") || "not set"}</span><b style="color:var(--blue)">Set ›</b></div></a>` : "")).join("") || `<div class="card mut">Nobody added yet</div>`}`);
   document.querySelectorAll("[data-asgt]").forEach(a => a.addEventListener("click", () => localStorage.setItem("sg_asg", JSON.stringify({ tailor: a.dataset.asgt })), true));
   const so = document.getElementById("showown"); if (so) so.onclick = () => { localStorage.setItem("sg_showpay", "1"); panePeople(role); };
+  if (can("sup_pay")) bindPay(D, `${dmy(a)} – ${dmy(b)}`, () => panePeople(role));
   document.querySelectorAll("[data-hist]").forEach(x => x.onclick = () => { HIST = { id: x.dataset.hist }; TAB = "history"; bossView(); window.scrollTo(0, 0); });
 }
 
@@ -1211,6 +1213,59 @@ async function paneShifts(){
 const CUTIC = { esi: "🏥", pf: "🏦", canteen: "🍱", room: "🏠", other: "📝" };
 const entryIcon = e => e.kind === "deduct" ? (CUTIC[e.reason] || "✂️") : { advance: "💸", bonus: "🎁", paid_gpay: "📲", paid_cash: "💵" }[e.kind] || "•";
 const tileBtn = (attr, ic, l, sub, fg, bg) => `<button ${attr} style="border:none;border-radius:14px;padding:10px 6px;background:${bg};color:${fg};display:flex;flex-direction:column;align-items:center;gap:3px;min-height:74px;justify-content:center"><span style="font-size:22px;line-height:1">${ic}</span><b style="font-size:13px">${l}</b>${sub ? `<span style="font-size:11px;opacity:.85">${sub}</span>` : ""}</button>`;
+function bindPay(D, wk, panePay){
+  const addEntry = (sid, kind, amount, reason, note) => db.from("pay_entries").insert({ staff_id: sid, week_start: D.from, kind, reason: reason || null, amount, note: note || null });
+  const slip = x => [`*Saravana Garments* — pay slip`, `${x.s.name}`, `Week ${wk}`, ``,
+      x.s.role === "tailor" ? `Pieces: ${x.pcs}` : `Shifts: ${x.shifts}`, `Work pay: ${rs(x.earned)}`,
+      ...x.entries.filter(e => !e.kind.startsWith("paid")).map(e => `${entryLabel(e)}: ${e.kind === "bonus" ? "+" : "−"}${rs(e.amount)}${e.note ? " (" + e.note + ")" : ""}`), `*Total: ${rs(x.due)}*`,
+      x.paid ? `Paid: ${rs(x.paid)}` : "", x.balance > 0.005 ? `Balance: ${rs(x.balance)}` : "Fully paid ✓"].filter(Boolean).join("\n");
+  const sendSlip = x => window.open("https://wa.me/91" + x.s.phone + "?text=" + encodeURIComponent(slip(x)), "_blank");
+  document.querySelectorAll("[data-wa]").forEach(bt => bt.onclick = () => sendSlip(D.P[bt.dataset.wa]));
+  const askUpi = async x => { const v = prompt("UPI ID of " + x.s.name + " (like name@okaxis or phone@ybl)", x.s.upi || ""); if (v === null) return null;
+    const u = v.trim(); if (u && !/^[\w.\-]+@[\w.\-]+$/.test(u)) { alert("This does not look like a UPI ID"); return null; }
+    const { error } = await db.rpc("staff_set", { p_staff: x.s.id, p_upi: u }); if (error) { alert(errText(error)); return null; } x.s.upi = u || null; return u || null; };
+  document.querySelectorAll("[data-upiset]").forEach(bt => bt.onclick = async () => { if (await askUpi(D.P[bt.dataset.upiset]) !== null) panePay(); });
+  // after paying: one tap marks it paid, then the slip goes on WhatsApp
+  const afterPay = (x, kind, amt) => { const box = document.getElementById("pb_" + x.s.id);
+    box.innerHTML = `<div style="background:#ECFDF5;border:1px solid #86EFAC;border-radius:14px;padding:10px;display:flex;flex-direction:column;gap:8px">
+      <b>${kind === "paid_gpay" ? "Did " + rs(amt) + " go by UPI?" : "Give " + rs(amt) + " in cash?"}</b>
+      <label style="margin:0">Amount ₹<input id="pa_${x.s.id}" inputmode="decimal" value="${amt.toFixed(2)}"></label>
+      <div class="grid2"><button class="pri" id="py_${x.s.id}" style="background:#16A34A">✓ Yes, mark paid</button><button id="pn_${x.s.id}" style="border-radius:12px;font-weight:700;background:#F1F5F9">Not paid</button></div></div>`;
+    document.getElementById("pn_" + x.s.id).onclick = () => box.innerHTML = "";
+    document.getElementById("py_" + x.s.id).onclick = async () => {
+      const v = parseFloat(document.getElementById("pa_" + x.s.id).value); if (!(v > 0)) return alert("Type an amount");
+      const { error } = await addEntry(x.s.id, kind, v); if (error) return alert(errText(error));
+      x.paid += v; x.balance -= v; x.entries.push({ kind, amount: v });
+      box.innerHTML = `<div style="background:#ECFDF5;border-radius:14px;padding:10px;display:flex;flex-direction:column;gap:8px"><b style="color:#166534">✓ ${rs(v)} marked paid</b>
+        <button class="pri" id="ps_${x.s.id}" style="background:#16A34A">💬 Send pay slip on WhatsApp</button><a href="#" id="pd_${x.s.id}" class="mut" style="text-align:center">Done</a></div>`;
+      document.getElementById("ps_" + x.s.id).onclick = () => { sendSlip(x); panePay(); };
+      document.getElementById("pd_" + x.s.id).onclick = ev => { ev.preventDefault(); panePay(); };
+    }; };
+  document.querySelectorAll("[data-upi]").forEach(bt => bt.onclick = async () => {
+    const x = D.P[bt.dataset.upi], amt = Math.max(x.balance, 0);
+    let upi = x.s.upi; if (!upi) { upi = await askUpi(x); if (!upi) return; }
+    location.href = `upi://pay?pa=${encodeURIComponent(upi)}&pn=${encodeURIComponent(x.s.name)}&am=${amt.toFixed(2)}&cu=INR&tn=${encodeURIComponent("Pay " + wk)}`;
+    afterPay(x, "paid_gpay", amt);
+  });
+  document.querySelectorAll("[data-cash]").forEach(bt => bt.onclick = () => { const x = D.P[bt.dataset.cash]; afterPay(x, "paid_cash", Math.max(x.balance, 0)); });
+  document.querySelectorAll("[data-pe]").forEach(bt => bt.onclick = async () => {
+    const kind = bt.dataset.pe, reason = bt.dataset.r || null, label = kind === "deduct" ? REASON[reason] + " cut" : { advance: "Advance given", bonus: "Bonus" }[kind];
+    const v = prompt(label + " — amount ₹", ""); if (v === null) return;
+    const amount = parseFloat(v); if (!(amount > 0)) return alert("Type an amount");
+    const note = kind === "deduct" && reason !== "other" ? null : (prompt("Note (optional)", "") || null);
+    const { error } = await addEntry(bt.dataset.s, kind, amount, reason, note); if (error) return alert(errText(error));
+    if (kind !== "advance") return panePay();
+    const x = D.P[bt.dataset.s], box = document.getElementById("pb_" + x.s.id);
+    document.getElementById("more_" + x.s.id).classList.add("hide");
+    box.innerHTML = `<div style="background:#EFF6FF;border:1px solid #93C5FD;border-radius:14px;padding:10px;display:flex;flex-direction:column;gap:8px">
+      <b>💸 Advance ${rs(amount)} added · it will be cut from this week's pay</b><div class="mut">Now give the money:</div>
+      <div class="grid2"><button class="pri" id="au_${x.s.id}">📲 Pay by UPI</button><button id="ac_${x.s.id}" style="border-radius:12px;font-weight:700;background:#F1F5F9">💵 Gave cash</button></div></div>`;
+    document.getElementById("ac_" + x.s.id).onclick = () => panePay();
+    document.getElementById("au_" + x.s.id).onclick = async () => { let upi = x.s.upi; if (!upi) { upi = await askUpi(x); if (!upi) return; }
+      location.href = `upi://pay?pa=${encodeURIComponent(upi)}&pn=${encodeURIComponent(x.s.name)}&am=${amount.toFixed(2)}&cu=INR&tn=${encodeURIComponent("Advance")}`;
+      setTimeout(panePay, 1500); };
+  });
+}
 async function panePay(){
   pane(weekBar(panePay) + `<div class="card mut">Loading…</div>`);
   const [a, b] = wkRange();
@@ -1270,57 +1325,7 @@ async function panePay(){
     const { data: rr } = await db.from("advance_requests").select("id,amount,staff(name,phone,upi)").eq("id", id).single();
     if (ok && rr) payAdvanceBox(rr, panePay); else { if (rr) notifyWA(rr, false); panePay(); }
   });
-  const addEntry = (sid, kind, amount, reason, note) => db.from("pay_entries").insert({ staff_id: sid, week_start: D.from, kind, reason: reason || null, amount, note: note || null });
-  const slip = x => [`*Saravana Garments* — pay slip`, `${x.s.name}`, `Week ${wk}`, ``,
-      x.s.role === "tailor" ? `Pieces: ${x.pcs}` : `Shifts: ${x.shifts}`, `Work pay: ${rs(x.earned)}`,
-      ...x.entries.filter(e => !e.kind.startsWith("paid")).map(e => `${entryLabel(e)}: ${e.kind === "bonus" ? "+" : "−"}${rs(e.amount)}${e.note ? " (" + e.note + ")" : ""}`), `*Total: ${rs(x.due)}*`,
-      x.paid ? `Paid: ${rs(x.paid)}` : "", x.balance > 0.005 ? `Balance: ${rs(x.balance)}` : "Fully paid ✓"].filter(Boolean).join("\n");
-  const sendSlip = x => window.open("https://wa.me/91" + x.s.phone + "?text=" + encodeURIComponent(slip(x)), "_blank");
-  document.querySelectorAll("[data-wa]").forEach(bt => bt.onclick = () => sendSlip(D.P[bt.dataset.wa]));
-  const askUpi = async x => { const v = prompt("UPI ID of " + x.s.name + " (like name@okaxis or phone@ybl)", x.s.upi || ""); if (v === null) return null;
-    const u = v.trim(); if (u && !/^[\w.\-]+@[\w.\-]+$/.test(u)) { alert("This does not look like a UPI ID"); return null; }
-    const { error } = await db.rpc("staff_set", { p_staff: x.s.id, p_upi: u }); if (error) { alert(errText(error)); return null; } x.s.upi = u || null; return u || null; };
-  document.querySelectorAll("[data-upiset]").forEach(bt => bt.onclick = async () => { if (await askUpi(D.P[bt.dataset.upiset]) !== null) panePay(); });
-  // after paying: one tap marks it paid, then the slip goes on WhatsApp
-  const afterPay = (x, kind, amt) => { const box = document.getElementById("pb_" + x.s.id);
-    box.innerHTML = `<div style="background:#ECFDF5;border:1px solid #86EFAC;border-radius:14px;padding:10px;display:flex;flex-direction:column;gap:8px">
-      <b>${kind === "paid_gpay" ? "Did " + rs(amt) + " go by UPI?" : "Give " + rs(amt) + " in cash?"}</b>
-      <label style="margin:0">Amount ₹<input id="pa_${x.s.id}" inputmode="decimal" value="${amt.toFixed(2)}"></label>
-      <div class="grid2"><button class="pri" id="py_${x.s.id}" style="background:#16A34A">✓ Yes, mark paid</button><button id="pn_${x.s.id}" style="border-radius:12px;font-weight:700;background:#F1F5F9">Not paid</button></div></div>`;
-    document.getElementById("pn_" + x.s.id).onclick = () => box.innerHTML = "";
-    document.getElementById("py_" + x.s.id).onclick = async () => {
-      const v = parseFloat(document.getElementById("pa_" + x.s.id).value); if (!(v > 0)) return alert("Type an amount");
-      const { error } = await addEntry(x.s.id, kind, v); if (error) return alert(errText(error));
-      x.paid += v; x.balance -= v; x.entries.push({ kind, amount: v });
-      box.innerHTML = `<div style="background:#ECFDF5;border-radius:14px;padding:10px;display:flex;flex-direction:column;gap:8px"><b style="color:#166534">✓ ${rs(v)} marked paid</b>
-        <button class="pri" id="ps_${x.s.id}" style="background:#16A34A">💬 Send pay slip on WhatsApp</button><a href="#" id="pd_${x.s.id}" class="mut" style="text-align:center">Done</a></div>`;
-      document.getElementById("ps_" + x.s.id).onclick = () => { sendSlip(x); panePay(); };
-      document.getElementById("pd_" + x.s.id).onclick = ev => { ev.preventDefault(); panePay(); };
-    }; };
-  document.querySelectorAll("[data-upi]").forEach(bt => bt.onclick = async () => {
-    const x = D.P[bt.dataset.upi], amt = Math.max(x.balance, 0);
-    let upi = x.s.upi; if (!upi) { upi = await askUpi(x); if (!upi) return; }
-    location.href = `upi://pay?pa=${encodeURIComponent(upi)}&pn=${encodeURIComponent(x.s.name)}&am=${amt.toFixed(2)}&cu=INR&tn=${encodeURIComponent("Pay " + wk)}`;
-    afterPay(x, "paid_gpay", amt);
-  });
-  document.querySelectorAll("[data-cash]").forEach(bt => bt.onclick = () => { const x = D.P[bt.dataset.cash]; afterPay(x, "paid_cash", Math.max(x.balance, 0)); });
-  document.querySelectorAll("[data-pe]").forEach(bt => bt.onclick = async () => {
-    const kind = bt.dataset.pe, reason = bt.dataset.r || null, label = kind === "deduct" ? REASON[reason] + " cut" : { advance: "Advance given", bonus: "Bonus" }[kind];
-    const v = prompt(label + " — amount ₹", ""); if (v === null) return;
-    const amount = parseFloat(v); if (!(amount > 0)) return alert("Type an amount");
-    const note = kind === "deduct" && reason !== "other" ? null : (prompt("Note (optional)", "") || null);
-    const { error } = await addEntry(bt.dataset.s, kind, amount, reason, note); if (error) return alert(errText(error));
-    if (kind !== "advance") return panePay();
-    const x = D.P[bt.dataset.s], box = document.getElementById("pb_" + x.s.id);
-    document.getElementById("more_" + x.s.id).classList.add("hide");
-    box.innerHTML = `<div style="background:#EFF6FF;border:1px solid #93C5FD;border-radius:14px;padding:10px;display:flex;flex-direction:column;gap:8px">
-      <b>💸 Advance ${rs(amount)} added · it will be cut from this week's pay</b><div class="mut">Now give the money:</div>
-      <div class="grid2"><button class="pri" id="au_${x.s.id}">📲 Pay by UPI</button><button id="ac_${x.s.id}" style="border-radius:12px;font-weight:700;background:#F1F5F9">💵 Gave cash</button></div></div>`;
-    document.getElementById("ac_" + x.s.id).onclick = () => panePay();
-    document.getElementById("au_" + x.s.id).onclick = async () => { let upi = x.s.upi; if (!upi) { upi = await askUpi(x); if (!upi) return; }
-      location.href = `upi://pay?pa=${encodeURIComponent(upi)}&pn=${encodeURIComponent(x.s.name)}&am=${amount.toFixed(2)}&cu=INR&tn=${encodeURIComponent("Advance")}`;
-      setTimeout(panePay, 1500); };
-  });
+  bindPay(D, wk, panePay);
   document.querySelectorAll("[data-del]").forEach(l => l.onclick = async ev => { ev.preventDefault(); if (!confirm("Remove this entry?")) return;
     const { error } = await db.from("pay_entries").delete().eq("id", l.dataset.del); if (error) alert(errText(error)); else panePay(); });
 }
