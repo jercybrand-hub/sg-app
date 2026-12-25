@@ -285,7 +285,7 @@ window.addEventListener("online", flushQueue);
 
 /* ---------- tailor ---------- */
 /* ---------- helper (view only, shifts come in a later version) ---------- */
-const APPV = "9.8 · 25 Dec";
+const APPV = "9.9 · 25 Dec";
 let WTAB = "home";
 /* ---------- phone Back button: go to the previous page inside the app ---------- */
 let NAV_POP = false;
@@ -1223,6 +1223,12 @@ async function paneShifts(){
 /* ---------- weekly pay ---------- */
 const CUTIC = { esi: "🏥", pf: "🏦", canteen: "🍱", room: "🏠", other: "📝" };
 const AUTOCUT = [["auto_esipf", "ESI / PF", "🏥", "esipf"], ["auto_canteen", "Canteen", "🍱", "canteen"], ["auto_room", "Room rent", "🏠", "room"]];
+const upiQ = (pa, pn, am, tn) => `pa=${encodeURIComponent(pa)}&pn=${encodeURIComponent(pn)}&am=${Number(am).toFixed(2)}&cu=INR&tn=${encodeURIComponent(tn)}`;
+const upiLinks = (pa, pn, am, tn, id) => { const q = upiQ(pa, pn, am, tn), st = "display:flex;align-items:center;justify-content:center;text-decoration:none;border-radius:12px;font-weight:700;padding:12px 4px";
+  return `<div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px"${id ? ` id="${id}"` : ""}>
+    <a href="tez://upi/pay?${q}" data-ul="tez://upi/pay?" style="${st};background:#1A73E8;color:#fff">GPay</a>
+    <a href="phonepe://pay?${q}" data-ul="phonepe://pay?" style="${st};background:#5F259F;color:#fff">PhonePe</a>
+    <a href="upi://pay?${q}" data-ul="upi://pay?" style="${st};background:#0F172A;color:#fff">Other UPI</a></div>`; };
 const cutKeys = st => ["esi", ...(st.cut_canteen ? ["canteen"] : []), ...(st.cut_room ? ["room"] : []), "other"];
 const entryIcon = e => e.kind === "deduct" ? (CUTIC[e.reason] || "✂️") : { advance: "💸", bonus: "🎁", paid_gpay: "📲", paid_cash: "💵" }[e.kind] || "•";
 const tileBtn = (attr, ic, l, sub, fg, bg) => `<button ${attr} style="border:none;border-radius:14px;padding:10px 6px;background:${bg};color:${fg};display:flex;flex-direction:column;align-items:center;gap:3px;min-height:74px;justify-content:center"><span style="font-size:22px;line-height:1">${ic}</span><b style="font-size:13px">${l}</b>${sub ? `<span style="font-size:11px;opacity:.85">${sub}</span>` : ""}</button>`;
@@ -1252,7 +1258,7 @@ function bindPay(D, wk, panePay){
   // after paying: one tap marks it paid, then the slip goes on WhatsApp
   const afterPay = (x, kind, amt) => { const box = document.getElementById("pb_" + x.s.id);
     box.innerHTML = `<div style="background:#ECFDF5;border:1px solid #86EFAC;border-radius:14px;padding:10px;display:flex;flex-direction:column;gap:8px">
-      <b>${kind === "paid_gpay" ? "Did " + rs(amt) + " go by UPI?" : "Give " + rs(amt) + " in cash?"}</b>
+      ${kind === "paid_gpay" ? `<b>📲 Pay ${rs(amt)} to ${esc(x.s.name)}</b><div class="mut" style="font-size:12px">UPI ID ${esc(x.s.upi || "")} · tap your app, type your PIN there</div>${upiLinks(x.s.upi, x.s.name, amt, "Pay " + wk)}<b style="margin-top:4px">After paying, mark it here:</b>` : `<b>Give ${rs(amt)} in cash?</b>`}
       <label style="margin:0">Amount ₹<input id="pa_${x.s.id}" inputmode="decimal" value="${amt.toFixed(2)}"></label>
       <div class="grid2"><button class="pri" id="py_${x.s.id}" style="background:#16A34A">✓ Yes, mark paid</button><button id="pn_${x.s.id}" style="border-radius:12px;font-weight:700;background:#F1F5F9">Not paid</button></div></div>`;
     document.getElementById("pn_" + x.s.id).onclick = () => box.innerHTML = "";
@@ -1268,8 +1274,7 @@ function bindPay(D, wk, panePay){
     }; };
   document.querySelectorAll("[data-upi]").forEach(bt => bt.onclick = async () => {
     const x = D.P[bt.dataset.upi], amt = Math.max(x.balance, 0);
-    let upi = x.s.upi; if (!upi) { upi = await askUpi(x); if (!upi) return; }
-    location.href = `upi://pay?pa=${encodeURIComponent(upi)}&pn=${encodeURIComponent(x.s.name)}&am=${amt.toFixed(2)}&cu=INR&tn=${encodeURIComponent("Pay " + wk)}`;
+    if (!x.s.upi) { const u = await askUpi(x); if (!u) return; }
     afterPay(x, "paid_gpay", amt);
   });
   document.querySelectorAll("[data-cash]").forEach(bt => bt.onclick = () => { const x = D.P[bt.dataset.cash]; afterPay(x, "paid_cash", Math.max(x.balance, 0)); });
@@ -1287,8 +1292,7 @@ function bindPay(D, wk, panePay){
       <div class="grid2"><button class="pri" id="au_${x.s.id}">📲 Pay by UPI</button><button id="ac_${x.s.id}" style="border-radius:12px;font-weight:700;background:#F1F5F9">💵 Gave cash</button></div></div>`;
     document.getElementById("ac_" + x.s.id).onclick = () => panePay();
     document.getElementById("au_" + x.s.id).onclick = async () => { let upi = x.s.upi; if (!upi) { upi = await askUpi(x); if (!upi) return; }
-      location.href = `upi://pay?pa=${encodeURIComponent(upi)}&pn=${encodeURIComponent(x.s.name)}&am=${amount.toFixed(2)}&cu=INR&tn=${encodeURIComponent("Advance")}`;
-      setTimeout(panePay, 1500); };
+      document.getElementById("pb_" + x.s.id).insertAdjacentHTML("beforeend", upiLinks(upi, x.s.name, amount, "Advance")); };
   });
 }
 async function panePay(){
@@ -1776,23 +1780,22 @@ function payAdvanceBox(r, after){
       <div style="color:#DBEAFE;font-size:13px">It is counted in this week's pay. Now send the money.</div></div>
     <div class="card" style="gap:10px">
       <label>UPI ID of ${esc(nm)}<input id="aupi" value="${esc(r.staff?.upi || "")}" placeholder="like 9876543210@ybl or name@okaxis" autocomplete="off"></label>
-      <button class="pri" id="apay" style="font-size:17px;padding:14px">📲 Pay ${rs(amt)} by UPI</button>
-      <div class="mut">Opens GPay / PhonePe with the amount filled. You type your PIN there.</div>
+      <b>📲 Pay ${rs(amt)} with:</b>${upiLinks(r.staff?.upi || "x@x", nm, amt, "Advance", "alinks")}
+      <div class="mut">Opens your UPI app with the amount filled. You type your PIN there.</div>
       <div id="aconf"></div>
       <div class="grid2"><button id="pc" style="border-radius:12px;font-weight:700;background:#F1F5F9;padding:12px">💵 Gave cash</button><button id="later" style="border-radius:12px;font-weight:700;background:#F1F5F9;padding:12px">Pay later</button></div>
       <div id="pm" class="hide"></div></div>`);
   const fin = async by => { const { error } = await db.rpc("mark_advance_paid", { p_req: r.id, p_by: by }); if (error) return msg(document.getElementById("pm"), errText(error), "err");
     notifyWA(r, true, by); after(); };
-  document.getElementById("apay").onclick = async () => {
-    const u = document.getElementById("aupi").value.trim(), m = document.getElementById("pm");
-    if (!/^[\w.\-]+@[\w.\-]+$/.test(u)) return msg(m, "Type the UPI ID first (like 9876543210@ybl)", "err");
-    if (u !== (r.staff?.upi || "") && r.staff_id) { const { error } = await db.rpc("staff_set", { p_staff: r.staff_id, p_upi: u }); if (!error && r.staff) r.staff.upi = u; }
-    location.href = `upi://pay?pa=${encodeURIComponent(u)}&pn=${encodeURIComponent(nm)}&am=${amt.toFixed(2)}&cu=INR&tn=${encodeURIComponent("Advance")}`;
-    document.getElementById("aconf").innerHTML = `<div style="background:#ECFDF5;border:1px solid #86EFAC;border-radius:14px;padding:10px;display:flex;flex-direction:column;gap:8px"><b>Did ${rs(amt)} go by UPI?</b>
+  const ain = document.getElementById("aupi"), ok = u => /^[\w.\-]+@[\w.\-]+$/.test(u);
+  const setHrefs = () => document.querySelectorAll("#alinks a").forEach(l => l.href = l.dataset.ul + upiQ(ain.value.trim(), nm, amt, "Advance"));
+  ain.oninput = setHrefs; setHrefs();
+  document.querySelectorAll("#alinks a").forEach(l => l.onclick = ev => { const u = ain.value.trim();
+    if (!ok(u)) { ev.preventDefault(); return msg(document.getElementById("pm"), "Type the UPI ID first (like 9876543210@ybl)", "err"); }
+    if (u !== (r.staff?.upi || "") && r.staff_id) { db.rpc("staff_set", { p_staff: r.staff_id, p_upi: u }).then(() => { if (r.staff) r.staff.upi = u; }); }
+    setTimeout(() => { document.getElementById("aconf").innerHTML = `<div style="background:#ECFDF5;border:1px solid #86EFAC;border-radius:14px;padding:10px;display:flex;flex-direction:column;gap:8px"><b>Did ${rs(amt)} go by UPI?</b>
       <div class="grid2"><button class="pri" id="pg" style="background:#16A34A">✓ Yes, paid</button><button id="pn" style="border-radius:12px;font-weight:700;background:#F1F5F9">Not yet</button></div></div>`;
-    document.getElementById("pg").onclick = () => fin("gpay");
-    document.getElementById("pn").onclick = () => document.getElementById("aconf").innerHTML = "";
-  };
+      document.getElementById("pg").onclick = () => fin("gpay"); document.getElementById("pn").onclick = () => document.getElementById("aconf").innerHTML = ""; }, 300); });
   document.getElementById("pc").onclick = () => { if (confirm("Gave " + rs(amt) + " in cash to " + nm + "?")) fin("cash"); };
   document.getElementById("later").onclick = () => { notifyWA(r, true, null); after(); };
 }
