@@ -285,7 +285,7 @@ window.addEventListener("online", flushQueue);
 
 /* ---------- tailor ---------- */
 /* ---------- helper (view only, shifts come in a later version) ---------- */
-const APPV = "10.8 · 25 Dec";
+const APPV = "10.9 · 25 Dec";
 let WTAB = "home";
 /* ---------- phone Back button: go to the previous page inside the app ---------- */
 let NAV_POP = false;
@@ -370,6 +370,8 @@ async function workerCommon(role){
   return false;
 }
 
+const OPCOL = ["#2563EB", "#EA580C", "#16A34A", "#9333EA", "#DC2626", "#0891B2", "#CA8A04", "#DB2777", "#4F46E5", "#059669"];
+const opColor = o => { if (!o) return "#2563EB"; const L = OPS.filter(x => x.line === o.line).sort((a, b) => a.seq - b.seq); return OPCOL[Math.max(0, L.findIndex(x => x.id === o.id)) % OPCOL.length]; };
 async function tailorView(){
   if (await workerCommon("tailor")) return;
   let opId = "";
@@ -401,10 +403,11 @@ async function tailorView(){
       <div class="sub" style="color:#D1FAE5">${n0(todays.reduce((x, r) => x + Number(r.qty || 0), 0))} pcs today${pending ? " · " + pending + " waiting for rate" : ""}</div>
       </div></div>
     <div class="sec">
-      ${asg ? `<div style="background:linear-gradient(135deg,#1D4ED8,#0EA5E9);color:#fff;border-radius:16px;padding:14px;display:flex;justify-content:space-between;align-items:center"><div><span class="cap" style="color:#DBEAFE">🧵 MY WORK TODAY · set by supervisor</span><div style="font-size:22px;font-weight:800">${esc(asg.name)}</div><div style="color:#DBEAFE;font-size:14px">Line ${asg.line}</div></div><span style="font-size:26px">🔒</span></div>
-        ${myOpsSet.length > 1 ? `<span class="cap">Doing now (tap to switch)</span><div class="opchips">${myOpsSet.map(o => `<button class="chip ${o.id === asg.id ? "on" : ""}" data-myop="${o.id}">${esc(o.name)}<span>${(o.covers || []).length ? "set" : o.seq}</span></button>`).join("")}</div>` : ""}`
+      ${asg ? `<div style="background:${opColor(asg)};color:#fff;border-radius:16px;padding:14px;display:flex;justify-content:space-between;align-items:center"><div><span class="cap" style="color:rgba(255,255,255,.85)">🧵 DOING NOW · Line ${asg.line}</span><div style="font-size:26px;font-weight:800">${esc(asg.name)}</div><div style="color:rgba(255,255,255,.85);font-size:13px">Every scan goes to ${esc(asg.name)}</div></div><span style="font-size:26px">🔒</span></div>
+        ${myOpsSet.length > 1 ? `<span class="cap">My operations · tap to switch</span><div style="display:flex;gap:8px;flex-wrap:wrap">${myOpsSet.map(o => { const c = opColor(o), on = o.id === asg.id;
+          return `<button data-myop="${o.id}" style="flex:1;min-width:30%;border-radius:12px;padding:10px 6px;font-weight:700;border:3px solid ${c};background:${on ? c : "#fff"};color:${on ? "#fff" : c}">${on ? "● " : ""}${esc(o.name)}</button>`; }).join("")}</div>` : ""}`
         : `<div class="msg warn">Your work is not set yet. Ask the supervisor to set your line and operation.</div>`}
-      <button class="pri big" id="scan">Scan bundle · done</button>
+      <button class="pri big" id="scan" style="background:${opColor(asg)}">📷 Scan · ${asg ? esc(asg.name) : "bundle"}</button>
       <button id="typed" style="padding:14px;font-size:16px;font-weight:700;border-radius:14px">⌨️ Type bundle no.</button>
       <a href="#" id="photo" class="mut" style="text-align:center;font-size:13px">📷 Sticker torn? Take a photo instead</a>
       <div id="typebox" class="hide row" style="flex-wrap:nowrap"><input id="tcode" placeholder="Bundle no. e.g. 308" inputmode="numeric"><button class="pri" id="tgo">OK</button></div>
@@ -414,7 +417,7 @@ async function tailorView(){
     <div class="sec"><div style="display:flex;justify-content:space-between;align-items:center"><h2>✅ Done today</h2><span class="pill" style="background:#DCFCE7;color:#166534">${todays.reduce((a, r) => a + r.qty, 0)} pcs · ${H(sum(todays))}</span></div>
       ${todays.length ? todays.map(r => `<div data-hold="${r.id}" style="display:grid;grid-template-columns:auto 1fr auto;gap:10px;align-items:center;padding:8px 0;border-top:1px solid #F1F5F9;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;border-radius:10px;transition:background .2s">
         <span style="width:40px;text-align:center;font-size:12px;color:#64748B">${new Date(r.done_at).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" })}</span>
-        <div style="min-width:0"><b>${esc(r.operations?.name)}</b> <span class="mut">· B.no ${esc(r.bundles?.bundle_no || r.bundles?.barcode)}</span><div class="mut" style="font-size:12px">${esc(r.bundles?.styles?.style_no)} ${esc(r.bundles?.styles?.colour || "")} · ${esc(r.bundles?.size || "")} · ${r.qty} × ${r.rate == null ? "rate pending" : rs(r.rate)}${Number(r.deduct_pct) ? " − " + Number(r.deduct_pct) + "%" : ""}</div></div>
+        <div style="min-width:0"><b><span style="color:${opColor(OPS.find(o => o.name === r.operations?.name && o.line === (asg ? asg.line : o.line)))}">●</span> ${esc(r.operations?.name)}</b> <span class="mut">· B.no ${esc(r.bundles?.bundle_no || r.bundles?.barcode)}</span><div class="mut" style="font-size:12px">${esc(r.bundles?.styles?.style_no)} ${esc(r.bundles?.styles?.colour || "")} · ${esc(r.bundles?.size || "")} · ${r.qty} × ${r.rate == null ? "rate pending" : rs(r.rate)}${Number(r.deduct_pct) ? " − " + Number(r.deduct_pct) + "%" : ""}</div></div>
         <strong>${hidden ? "•••" : (r.rate == null ? "—" : rs(payOf(r)))}</strong></div>`).join("") + `<div class="mut" style="font-size:12px;text-align:center;padding-top:6px">Wrong entry? Press and hold it for 1 second to remove.</div>` : `<div class="mut">Nothing yet today. Scan your first bundle above.</div>`}
     </div>
     `, "tailor");
@@ -422,7 +425,9 @@ async function tailorView(){
   document.querySelectorAll("[data-ln]").forEach(b => b.onclick = () => { localStorage.setItem("sg_line", b.dataset.ln); localStorage.removeItem("sg_op"); localStorage.setItem("sg_pick", "1"); tailorView(); });
   document.querySelectorAll("[data-op]").forEach(b => b.onclick = () => { const was = localStorage.getItem("sg_op_logged"); localStorage.setItem("sg_op", b.dataset.op); localStorage.removeItem("sg_pick");
     if (was !== b.dataset.op) { localStorage.setItem("sg_op_logged", b.dataset.op); db.rpc("log_op_change", { p_op: b.dataset.op }).then(() => {}); } tailorView(); });
-  document.querySelectorAll("[data-myop]").forEach(b => b.onclick = () => { localStorage.setItem("sg_op", b.dataset.myop); tailorView(); });
+  document.querySelectorAll("[data-myop]").forEach(b => b.onclick = () => { if (b.dataset.myop === localStorage.getItem("sg_op")) return;
+    const o = OPS.find(x => x.id === b.dataset.myop); if (!confirm("Switch to " + (o ? o.name : "this operation") + "?\nYour next scans will be counted as " + (o ? o.name : "it") + ".")) return;
+    localStorage.setItem("sg_op", b.dataset.myop); tailorView(); });
   document.querySelectorAll("[data-hold]").forEach(el => { let t = null;
     const stop = () => { clearTimeout(t); t = null; el.style.background = ""; };
     el.addEventListener("contextmenu", e => e.preventDefault());
@@ -436,8 +441,9 @@ async function tailorView(){
     const op = localStorage.getItem("sg_op");
     if (!op) return msg(m, "Your work is not set yet. Ask the supervisor.", "err");
     if (!navigator.onLine){ const qq = getQ(); qq.push({ code, op, how }); setQ(qq); return tailorView(); }
-    const done = async data => { await tailorView();
-      msg(document.getElementById("m"), `Last: ${data.bundle} · ${data.style || ""} ${data.size || ""} · ${data.qty} pcs · ${data.amount == null ? "rate pending" : "+" + rs(data.amount) + " added"}`, "ok"); };
+    const done = async data => { await tailorView(); const o = OPS.find(x => x.id === op), c = opColor(o), el = document.getElementById("m");
+      el.className = ""; el.innerHTML = `<div style="background:${c};color:#fff;border-radius:14px;padding:12px 14px"><div style="font-size:22px;font-weight:800">✓ ${esc(o ? o.name : "")} · B.no ${esc(data.bundle || "")}</div><div style="opacity:.9">${esc(data.style || "")} ${esc(data.size || "")} · ${data.qty} pcs · ${data.amount == null ? "rate pending" : "+" + rs(data.amount)}</div></div>`;
+      if (navigator.vibrate) navigator.vibrate(60); };
     const { data: chk, error: ce } = await db.rpc("mark_work", { p_barcode: code, p_operation: op, p_how: how, p_staff: null });
     if (!ce) return done(chk);
     if (/fetch|network/i.test(errText(ce))){ const qq = getQ(); qq.push({ code, op, how }); setQ(qq); return tailorView(); }
