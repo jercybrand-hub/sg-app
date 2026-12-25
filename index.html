@@ -285,7 +285,7 @@ window.addEventListener("online", flushQueue);
 
 /* ---------- tailor ---------- */
 /* ---------- helper (view only, shifts come in a later version) ---------- */
-const APPV = "11.0 · 25 Dec";
+const APPV = "11.1 · 25 Dec";
 let WTAB = "home";
 /* ---------- phone Back button: go to the previous page inside the app ---------- */
 let NAV_POP = false;
@@ -1165,51 +1165,66 @@ async function paneDash(){
   const roleSum = r => people.filter(x => x.s.role === r);
   const staffCard = (r, label, tab) => { const L = roleSum(r); return `<a href="#" data-t="${tab}" class="mini"><span class="mut" style="font-size:14px">${label} · ${L.filter(x => x.s.active).length}</span><span class="display" style="font-size:24px">${rs(L.reduce((s, x) => s + x.earned + x.bonus, 0))}</span><span style="font-size:13px;color:var(--blue);font-weight:600">details ›</span></a>`; };
   const W = WEEKOFF.v === 0 ? "This week" : WEEKOFF.v === -1 ? "Last week" : Math.abs(WEEKOFF.v) + " weeks ago";
+  const hr = new Date().getHours(), greet = hr < 12 ? "Good morning" : hr < 17 ? "Good afternoon" : "Good evening";
+  const outToday = (D.outs || []).filter(o => o.day === tIso).reduce((s2, o) => s2 + N(o.pcs), 0);
+  const rjOpen = await db.from("rejections").select("id", { count: "exact", head: true }).eq("status", "open").then(r => r.count || 0, () => 0);
+  const stat = (ic, l, v, sub) => `<div style="background:rgba(255,255,255,.12);border-radius:14px;padding:9px 8px;min-width:0;overflow:hidden"><div style="font-size:10px;color:#CBD5E1;font-weight:700;letter-spacing:.3px;white-space:nowrap">${ic} ${l}</div><div style="font-size:clamp(14px,4.4vw,20px);font-weight:800;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${v}</div>${sub ? `<div style="font-size:10px;color:#94A3B8;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${sub}</div>` : ""}</div>`;
+  const tile = (t, ic, l, sub, c1, c2) => `<a href="#" data-t="${t}" style="text-decoration:none;border-radius:16px;padding:12px 10px;background:linear-gradient(135deg,${c1},${c2});color:#fff;display:flex;flex-direction:column;gap:6px;min-height:92px;box-shadow:0 4px 14px ${c1}33">
+    <span style="width:36px;height:36px;border-radius:11px;background:rgba(255,255,255,.22);display:flex;align-items:center;justify-content:center;font-size:19px">${ic}</span><b style="font-size:14px;line-height:1.1">${l}</b>${sub ? `<span style="font-size:11px;opacity:.9">${sub}</span>` : ""}</a>`;
+  const glance = (ic, l, v, c, bg) => `<div style="background:${bg};border-radius:14px;padding:9px 6px;display:flex;flex-direction:column;align-items:center;text-align:center;gap:2px;min-width:0"><span style="font-size:18px">${ic}</span><span style="font-size:10px;color:${c};font-weight:700;line-height:1.1">${l}</span><b style="font-size:17px;color:#0F172A">${v}</b></div>`;
+  const moneyBox = (ic, l, v, sub, c, bg, t) => `<${t ? `a href="#" data-t="${t}"` : "div"} style="text-decoration:none;background:${bg};border-radius:16px;padding:12px;display:flex;flex-direction:column;gap:3px"><span style="font-size:12px;color:${c};font-weight:700">${ic} ${l}</span><b style="font-size:19px;color:#0F172A">${v}</b>${sub ? `<span style="font-size:11px;color:#64748B">${sub}</span>` : ""}</${t ? "a" : "div"}>`;
+  const L2 = lineNos.filter(l => !LINEF.v || l === LINEF.v);
+  const lineBox = l => { const ri = (runIn || []).filter(x => x.line === l).map(x => SN[x.style_id]).filter(Boolean), lb = (bundles || []).filter(x => x.line === l), open = lb.filter(x => !finished.has(x.barcode)).length;
+    const wk2 = D.outs.filter(o => o.line === l).reduce((s2, o) => s2 + N(o.pcs), 0), td = D.outs.filter(o => o.line === l && o.day === tIso).reduce((s2, o) => s2 + N(o.pcs), 0);
+    const onLine = people.filter(x => x.s.role === "tailor" && OPS.some(o => (x.s.assigned_ops || []).includes(o.id) && o.line === l)).length;
+    const kind = (OPS.find(o => o.line === l && /shoulder|sleeve|rib/i.test(o.name)) ? "top" : "inner"), c = kind === "top" ? ["#EA580C", "#F59E0B"] : ["#1D4ED8", "#0EA5E9"];
+    return `<a href="#" data-t="lines" style="text-decoration:none;color:inherit;border-radius:18px;overflow:hidden;background:#fff;box-shadow:0 2px 10px rgba(15,23,42,.06);display:flex;flex-direction:column">
+      <div style="background:linear-gradient(135deg,${c[0]},${c[1]});color:#fff;padding:10px 12px;display:flex;justify-content:space-between;align-items:center"><b style="font-size:16px">${kind === "top" ? "👕" : "🩳"} Line ${l}</b><span style="font-size:12px;opacity:.9">${kind}</span></div>
+      <div style="padding:10px 12px;display:flex;flex-direction:column;gap:6px">
+        <div style="font-size:12px;color:#64748B;font-weight:700">● RUNNING · ${ri.length}</div>
+        ${ri.length ? ri.slice(0, 3).map(st => `<div style="font-size:13px"><b>${esc(st.style_no)}</b> <span class="mut">${esc(st.colour || "")}</span></div>`).join("") + (ri.length > 3 ? `<span class="mut" style="font-size:12px">+${ri.length - 3} more</span>` : "") : `<span class="mut" style="font-size:13px">Nothing running</span>`}
+        <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;margin-top:4px;text-align:center">
+          <div style="background:#F1F5F9;border-radius:10px;padding:6px 2px"><div style="font-size:10px;color:#64748B;font-weight:700">TODAY</div><b>${n0(td)}</b></div>
+          <div style="background:#F1F5F9;border-radius:10px;padding:6px 2px"><div style="font-size:10px;color:#64748B;font-weight:700">WEEK</div><b>${n0(wk2)}</b></div>
+          <div style="background:#F1F5F9;border-radius:10px;padding:6px 2px"><div style="font-size:10px;color:#64748B;font-weight:700">BUNDLES</div><b>${open}</b></div></div>
+        <span class="mut" style="font-size:12px">✂️ ${onLine} tailors on line</span></div></a>`; };
   pane(`
-    <label class="search"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#64748B" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg><input id="q" placeholder="Search name, style no., bundle no., DC…" autocomplete="off"></label>
+    <div style="background:linear-gradient(135deg,#0F172A,#1E3A8A);color:#fff;border-radius:22px;padding:16px;display:flex;flex-direction:column;gap:12px;margin-bottom:14px">
+      <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px"><div style="min-width:0"><div style="font-size:13px;color:#93C5FD">${greet} 👋</div><div style="font-size:20px;font-weight:800;line-height:1.15">Saravana Garments</div><div style="font-size:12px;color:#CBD5E1">📅 Thu ${dmy(a)} – Wed ${dmy(b)}</div></div>
+        <div style="display:flex;gap:2px;align-items:center;background:rgba(255,255,255,.12);border-radius:999px;padding:3px;flex:none"><button id="wkp" style="background:none;border:none;color:#fff;font-size:18px;padding:2px 6px">‹</button><span style="font-size:11px;font-weight:700;white-space:nowrap">${W}</span><button id="wkn" style="background:none;border:none;color:#fff;font-size:18px;padding:2px 6px" ${WEEKOFF.v >= 0 ? "disabled" : ""}>›</button></div></div>
+      <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px">${stat("💰", "RECEIVED", rs(netGot), "billed " + rs(earn))}${stat("👥", "SALARIES", rs(sal), "to pay " + rs(toPay))}${stat(bal >= 0 ? "📈" : "📉", "BALANCE", `<span style="color:${bal >= 0 ? "#4ADE80" : "#F87171"};white-space:nowrap">${bal >= 0 ? "+" : "−"}${rs(Math.abs(bal))}</span>`, bal >= 0 ? "in plus" : "in minus")}</div>
+      <label class="search" style="margin:0;background:rgba(255,255,255,.95)"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#64748B" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg><input id="q" placeholder="Search name, style, bundle, DC…" autocomplete="off"></label>
+    </div>
     <div id="qres"></div>
+    ${unconf.length || (reqs || []).length || rjOpen ? `<div style="background:#FEF3C7;border:1px solid #FDE68A;border-radius:18px;padding:12px;display:flex;flex-direction:column;gap:8px;margin-bottom:14px"><b style="color:#92400E">⚠️ Needs your attention</b>
+      ${unconf.map(r => `<div style="display:flex;justify-content:space-between;align-items:center;background:#fff;border-radius:12px;padding:8px 10px"><span style="font-size:14px">🕗 ${esc(D.P[r.staff_id]?.s.name)} · ${dmy(r.day)} · ${N(r.shifts)} shift</span><button class="sm pri" data-cf="${r.id}">Confirm</button></div>`).join("")}
+      ${(reqs || []).length ? `<a href="#" data-t="pay" style="text-decoration:none;color:inherit;display:flex;justify-content:space-between;background:#fff;border-radius:12px;padding:8px 10px"><span style="font-size:14px">🙋 ${reqs.length} advance request(s)</span><b>›</b></a>` : ""}
+      ${rjOpen ? `<a href="#" data-t="reject" style="text-decoration:none;color:inherit;display:flex;justify-content:space-between;background:#fff;border-radius:12px;padding:8px 10px"><span style="font-size:14px">↩️ ${rjOpen} rejection(s) to re-stitch</span><b>›</b></a>` : ""}</div>` : ""}
+    <div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin-bottom:14px">
+      ${glance("✂️", "TAILORS IN", inT.size + "/" + tailors.length, "#1D4ED8", "#DBEAFE")}${glance("🤝", "HELPERS IN", inH.size + "/" + helpers.length, "#047857", "#D1FAE5")}${glance("🚚", "OUT TODAY", n0(outToday), "#B45309", "#FEF3C7")}${glance("📦", "IN LINES", openAll, "#6D28D9", "#EDE9FE")}</div>
+    <div class="cap" style="margin:0 4px 8px">⚡ QUICK OPEN</div>
+    <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-bottom:16px">
+      ${tile("book", "🧾", "Styles", "job cards", "#047857", "#10B981")}${tile("lines", "🏭", "Lines", L2.length + " lines", "#1D4ED8", "#3B82F6")}${tile("stock", "📦", "Stock", openAll + " bundles", "#4338CA", "#6366F1")}
+      ${tile("pay", "💵", "Weekly pay", "to pay " + rs(toPay), "#0F766E", "#14B8A6")}${tile("bill", "🏦", "Bills", "company money", "#0E7490", "#06B6D4")}${tile("reject", "↩️", "Rejections", rjOpen ? rjOpen + " open" : "all clear", "#B91C1C", "#F97316")}
+      ${tile("assign", "🧵", "Tailor work", "set operations", "#1E40AF", "#60A5FA")}${tile("shifts", "🕗", "Shifts", unconf.length ? unconf.length + " to OK" : "helpers", "#B45309", "#F59E0B")}${tile("live", "⏱️", "Live", "bundles now", "#0369A1", "#38BDF8")}
+      ${tile("today", "📋", "Today's work", "every scan", "#C2410C", "#FB923C")}${tile("scanin", "📥", "Input", "DC · bundles", "#0F766E", "#2DD4BF")}${tile("history", "🕘", "History", "work & pay", "#7C3AED", "#A78BFA")}
+      ${tile("hire", "➕", "Hire staff", "add people", "#15803D", "#4ADE80")}${tile("rates", "🏷️", "Rate cards", "inner · top", "#9333EA", "#C084FC")}${tile("staff", "🔐", "Staff & access", "switches · bonus", "#334155", "#64748B")}</div>
     ${lineChips()}
-    <section class="sec"><h2 style="font-size:17px">${LINEF.v ? "Line " + LINEF.v : "Production by line"}</h2><div class="linegrid">${(LINEF.v ? [LINEF.v] : lineNos).map(lineCard).join("") || `<div class="mut">Add operations first</div>`}</div>${LINEF.v ? `<span class="mut">Day rows and output below are for line ${LINEF.v} only. Money received and helper shifts are for the whole unit.</span>` : ""}</section>
-    ${unconf.length || (reqs || []).length ? `<div class="card" style="background:#FEF3C7;border-radius:20px"><h2>Needs your OK</h2>
-      ${unconf.map(r => `<div class="item"><div>${esc(D.P[r.staff_id]?.s.name)} · ${dmy(r.day)} · ${N(r.shifts)} shift</div><button class="sm pri" data-cf="${r.id}">Confirm</button></div>`).join("")}
-      ${(reqs || []).length ? `<div class="item"><div>${reqs.length} advance request(s)</div><button class="sm" data-t="pay">Open</button></div>` : ""}</div>` : ""}
-    <div class="row"><div><h2 style="font-size:22px">Overview</h2><span class="mut" style="font-size:14px">Week Thu ${dmy(a)} – Wed ${dmy(b)}</span></div>
-      <div style="display:flex;gap:6px"><button class="pillbtn" id="wkp">‹</button><button class="pillbtn" style="cursor:default">${W}</button><button class="pillbtn" id="wkn" ${WEEKOFF.v >= 0 ? "disabled" : ""}>›</button></div></div>
-    <div class="grid2 ov">
-      <div class="bigbox" style="background:#0F172A"><div><span class="cap" style="color:#CBD5E1">EARNINGS</span><div class="display amt">${rs(netGot)}</div>
-        <div class="sub" style="color:#CBD5E1">Received this week${ccut ? " after cuts " + rs(ccut) : ""}</div><div class="sub" style="color:#CBD5E1">Billed ${rs(earn)} · ${n0(pcsOut)} pcs${noRate ? " · " + noRate + " pcs no rate" : ""}</div></div>
-        <a href="#" data-t="bill" class="whitebtn">Bill &amp; payments ›</a></div>
-      <div class="bigbox" style="background:#7C2D12"><div><span class="cap" style="color:#FED7AA">SALARIES</span><div class="display amt">${rs(sal)}</div>
-        <div class="sub" style="color:#FED7AA">Today ${rs(todayV.s)}</div><div class="sub" style="color:#FED7AA">To pay Wed ${rs(toPay)}</div></div>
-        <a href="#" data-t="pay" class="whitebtn">Weekly pay ›</a></div>
-    </div>
-    <div class="banner" style="background:${bal >= 0 ? "#DCFCE7" : "#FEE2E2"};color:${bal >= 0 ? "#166534" : "#991B1B"}"><div><div style="font-size:14px;font-weight:600">Balance this week · ${bal >= 0 ? "in plus" : "in minus"}</div><div style="font-size:13px">${bal >= 0 ? "earnings more than salaries" : "salaries more than earnings received"}</div></div><span class="display" style="font-size:28px">${bal >= 0 ? "+" : "−"}${rs(Math.abs(bal))}</span></div>
-    <a href="#" data-t="bill" class="banner" style="background:#FFE4DC;color:#9A3412;text-decoration:none"><span style="font-size:14px;font-weight:600">Still to come from company</span><span class="display" style="font-size:22px">${rs(pendingCo)} ›</span></a>
-    <section class="sec"><div class="row"><h2 style="font-size:20px">Day by day · plus or minus</h2><span class="mut">green = plus · red = minus</span></div>
-      <div class="days">${dayVals.map(x => `<div class="dayrow${x.d === tIso ? " today" : ""}">
-        <div class="dname"><b>${new Date(x.d).toLocaleDateString("en-IN", { weekday: "long" })}</b><span>${dmy(x.d)}${x.d === tIso ? " · today" : ""}</span></div>
-        ${x.future ? `<div class="dvals mut">—</div>` : `<div class="dvals"><span>${n0(x.pcs)} pcs</span><span>Earned <b>${rs(x.e)}</b></span><span>Salaries <b>${rs(x.s)}</b></span></div><div class="dpm">${pm(x.e - x.s)}</div>`}</div>`).join("")}
-        <div class="dayrow total"><div class="dname"><b>Week</b><span>${n0(pcsOut)} pcs</span></div><div class="dvals"><span>Earned <b>${rs(earn)}</b></span><span>Salaries <b>${rs(sal)}</b></span></div><div class="dpm">${pm(earn - sal)}</div></div></div>
-      <span class="mut">Day rows use the billed amount. The top box uses money received.</span></section>
-    <section class="sec"><div class="row"><h2 style="font-size:20px">Staff pay</h2><span class="mut">tap for details</span></div>
-      <div class="grid3">${staffCard("supervisor", "Supervisors", "supers")}${staffCard("tailor", "Tailors", "tailors")}${staffCard("helper", "Helpers", "helpers")}</div></section>
-    <div class="grid2"><a href="#" data-t="book" class="banner" style="background:#F1F5F9;color:#0F172A;text-decoration:none"><span style="font-size:14px;font-weight:600">Style book · order, input DC, bill</span><span style="font-weight:700">›</span></a>
-      <a href="#" data-t="assign" class="banner" style="background:#F1F5F9;color:#0F172A;text-decoration:none"><span style="font-size:14px;font-weight:600">Set tailor work</span><span style="font-weight:700">›</span></a></div>
-    <a href="#" data-t="live" class="banner" style="background:#EFF6FF;color:#1E40AF;text-decoration:none"><span style="font-size:14px;font-weight:600">Live line · bundles waiting at each operation</span><span style="font-weight:700">Open ›</span></a>
-    <div class="grid2 two">
-      <section class="sec"><div class="row"><h2 style="font-size:17px">Output by day</h2><span class="mut">pieces</span></div>
-        <div class="bars">${dayVals.map(x => `<div><span class="mut" style="font-size:13px;font-weight:600">${x.future ? "–" : x.pcs}</span><div style="height:${x.future ? 4 : Math.max(4, Math.round(x.pcs / maxPcs * 120))}px;background:${x.future ? "#E2E8F0" : x.d === tIso ? "#93C5FD" : "#2563EB"}"></div><span style="font-size:13px;font-weight:600;color:${x.d === tIso ? "var(--blue)" : "var(--mut)"}">${new Date(x.d).toLocaleDateString("en-IN", { weekday: "short" })}</span></div>`).join("")}</div></section>
-      <section class="sec"><h2 style="font-size:17px">Today at a glance</h2>
-        <div class="grid2"><div class="tile"><span class="mut">Tailors in · first scan</span><b>${inT.size} / ${tailors.length}</b></div><div class="tile"><span class="mut">Helpers in</span><b>${inH.size} / ${helpers.length}</b></div>
-        <div class="tile"><span class="mut">Bundles in line</span><b>${openAll}</b></div><div class="tile"><span class="mut">Wages today</span><b>${rs(todayV.s)}</b></div></div></section>
-    </div>
-    <section class="sec"><div class="row"><h2 style="font-size:17px">GST · ${mStart.toLocaleDateString("en-IN", { month: "long" })}</h2><span class="pill">${cfg.gst}% · credited month end</span></div>
-      <div class="grid3"><div class="tile"><span class="mut">On bills</span><b>${rs(gstMonth)}</b></div><div class="tile"><span class="mut">Credited</span><b>${rs(gstGot)}</b></div><div class="tile"><span class="mut">Paid to auditor</span><b>${rs(gstPaid)}</b></div></div>
-      <span class="mut">Kept apart from earnings. To pay auditor: ${rs(Math.max(gstGot - gstPaid, 0))} · not yet credited: ${rs(Math.max(gstMonth - gstGot, 0))}</span></section>
-    <div class="grid2">
-      <div class="sec"><span class="mut">Company savings (Diwali)</span><span class="display" style="font-size:24px">${rs(savBal)}</span><span class="mut" style="font-size:12px">${cfg.sav}% kept each week</span></div>
-      <div class="sec"><span class="mut">TDS cut in ${a.getFullYear()}</span><span class="display" style="font-size:24px">${rs(tdsYear)}</span><span class="mut" style="font-size:12px">${cfg.tds}% each week</span></div>
-    </div>`);
+    <div class="cap" style="margin:4px 4px 8px">🏭 ${LINEF.v ? "LINE " + LINEF.v : "PRODUCTION BY LINE"}</div>
+    <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:12px;margin-bottom:16px">${L2.map(lineBox).join("") || `<div class="mut">Add operations first</div>`}</div>
+    <div class="card" style="gap:8px;margin-bottom:16px"><div style="display:flex;justify-content:space-between;align-items:center"><h2>📊 Day by day</h2><span class="mut" style="font-size:12px">earned − salaries</span></div>
+      <div style="display:flex;align-items:flex-end;gap:6px;height:110px;padding:4px 0">${dayVals.map(x => `<div style="flex:1;display:flex;flex-direction:column;align-items:center;gap:4px"><span style="font-size:11px;font-weight:700;color:#64748B">${x.future ? "" : n0(x.pcs)}</span><div style="width:100%;border-radius:8px 8px 4px 4px;height:${x.future ? 4 : Math.max(6, Math.round(x.pcs / maxPcs * 70))}px;background:${x.future ? "#E2E8F0" : x.d === tIso ? "linear-gradient(#60A5FA,#2563EB)" : "linear-gradient(#93C5FD,#3B82F6)"}"></div><span style="font-size:11px;font-weight:700;color:${x.d === tIso ? "#2563EB" : "#64748B"}">${new Date(x.d).toLocaleDateString("en-IN", { weekday: "short" })}</span></div>`).join("")}</div>
+      ${dayVals.filter(x => !x.future).map(x => `<div style="display:grid;grid-template-columns:72px 1fr auto;gap:8px;align-items:center;padding:7px 0;border-top:1px solid #F1F5F9;font-size:13px"><b${x.d === tIso ? ' style="color:#2563EB"' : ""}>${new Date(x.d).toLocaleDateString("en-IN", { weekday: "short", day: "numeric" })}</b><span class="mut">${n0(x.pcs)} pcs · earned ${rs(x.e)} · pay ${rs(x.s)}</span>${pm(x.e - x.s)}</div>`).join("")}
+      <div style="display:grid;grid-template-columns:72px 1fr auto;gap:8px;align-items:center;padding:8px 10px;background:#F8FAFC;border-radius:12px;font-size:13px"><b>Week</b><span class="mut">${n0(pcsOut)} pcs · ${rs(earn)} · ${rs(sal)}</span>${pm(earn - sal)}</div></div>
+    <div class="cap" style="margin:0 4px 8px">👥 STAFF PAY THIS WEEK</div>
+    <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-bottom:16px">${[["supervisor", "🧑‍💼", "Supervisors", "supers", "#6D28D9", "#EDE9FE"], ["tailor", "✂️", "Tailors", "tailors", "#1D4ED8", "#DBEAFE"], ["helper", "🤝", "Helpers", "helpers", "#047857", "#D1FAE5"]].map(([r, ic, l, t, c, bg]) => { const Lr = roleSum(r);
+      return `<a href="#" data-t="${t}" style="text-decoration:none;background:${bg};border-radius:16px;padding:12px;display:flex;flex-direction:column;gap:4px"><span style="font-size:20px">${ic}</span><span style="font-size:11px;color:${c};font-weight:700">${l}</span><span style="font-size:11px;color:#64748B">${Lr.filter(x => x.s.active).length} people</span><b style="font-size:clamp(14px,4vw,17px);color:#0F172A;white-space:nowrap">${rs(Lr.reduce((s2, x) => s2 + x.earned + x.bonus, 0))}</b></a>`; }).join("")}</div>
+    <div class="cap" style="margin:0 4px 8px">🏦 MONEY</div>
+    <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-bottom:16px">
+      ${moneyBox("⏳", "Still to come from company", rs(pendingCo), "tap for bills", "#9A3412", "#FFEDD5", "bill")}
+      ${moneyBox("🧾", "GST · " + mStart.toLocaleDateString("en-IN", { month: "short" }), rs(gstMonth), "credited " + rs(gstGot) + " · paid " + rs(gstPaid), "#0E7490", "#CFFAFE")}
+      ${moneyBox("🪔", "Savings (Diwali)", rs(savBal), cfg.sav + "% kept each week", "#B45309", "#FEF3C7")}
+      ${moneyBox("📑", "TDS in " + a.getFullYear(), rs(tdsYear), cfg.tds + "% each week", "#475569", "#F1F5F9")}</div>`);
   bindLineChips(paneDash);
   document.getElementById("wkp").onclick = () => { WEEKOFF.v--; paneDash(); };
   document.getElementById("wkn").onclick = () => { if (WEEKOFF.v < 0) { WEEKOFF.v++; paneDash(); } };
