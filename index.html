@@ -285,7 +285,7 @@ window.addEventListener("online", flushQueue);
 
 /* ---------- tailor ---------- */
 /* ---------- helper (view only, shifts come in a later version) ---------- */
-const APPV = "10.9 · 25 Dec";
+const APPV = "11.0 · 25 Dec";
 let WTAB = "home";
 /* ---------- phone Back button: go to the previous page inside the app ---------- */
 let NAV_POP = false;
@@ -388,6 +388,7 @@ async function tailorView(){
   const pending = all.filter(r => r.rate == null).length;
   const q = getQ(), H = v => hidden ? "₹ • • •" : rs(v);
   try { const { data: meNow } = await db.rpc("me"); if (meNow) ME = meNow; } catch (e) {}
+  const { data: rj } = await db.from("rejections").select("id,pcs,note,cut_amount,created_at,operations(name),bundles(bundle_no,barcode,size,styles(style_no,colour))").eq("staff_id", ME.id).eq("status", "open").order("created_at");
   const myOpsSet = (ME.assigned_ops && ME.assigned_ops.length ? ME.assigned_ops : (ME.assigned_op ? [ME.assigned_op] : [])).map(id => OPS.find(o => o.id === id)).filter(Boolean).sort((a, b) => a.seq - b.seq);
   if (!myOpsSet.some(o => o.id === localStorage.getItem("sg_op"))) { if (myOpsSet[0]) localStorage.setItem("sg_op", myOpsSet[0].id); else localStorage.removeItem("sg_op"); }
   const asg = myOpsSet.find(o => o.id === localStorage.getItem("sg_op"));
@@ -409,11 +410,14 @@ async function tailorView(){
         : `<div class="msg warn">Your work is not set yet. Ask the supervisor to set your line and operation.</div>`}
       <button class="pri big" id="scan" style="background:${opColor(asg)}">📷 Scan · ${asg ? esc(asg.name) : "bundle"}</button>
       <button id="typed" style="padding:14px;font-size:16px;font-weight:700;border-radius:14px">⌨️ Type bundle no.</button>
-      <a href="#" id="photo" class="mut" style="text-align:center;font-size:13px">📷 Sticker torn? Take a photo instead</a>
+      <a href="#" id="photo" style="align-self:center;display:flex;align-items:center;gap:8px;text-decoration:none;background:#F1F5F9;color:#475569;border-radius:12px;padding:8px 14px;font-size:13px;font-weight:700"><span style="font-size:20px">🏷️</span>Sticker torn? Photo</a>
       <div id="typebox" class="hide row" style="flex-wrap:nowrap"><input id="tcode" placeholder="Bundle no. e.g. 308" inputmode="numeric"><button class="pri" id="tgo">OK</button></div>
       <div id="tbox"></div>
       <div id="m" class="hide"></div>
     </div>
+    ${(rj || []).length ? `<div class="sec" style="border:2px solid #FCA5A5;background:#FFF7F7"><div style="display:flex;justify-content:space-between;align-items:center"><h2 style="color:#B91C1C">↩️ To re-stitch</h2><span class="pill" style="background:#FEE2E2;color:#B91C1C">${rj.length}</span></div>
+      ${rj.map(r => `<div style="display:grid;grid-template-columns:1fr auto;gap:8px;align-items:center;padding:8px 0;border-top:1px solid #FECACA"><div><b>${esc(r.operations?.name || "")} · B.no ${esc(r.bundles?.bundle_no || r.bundles?.barcode || "")}</b><div class="mut" style="font-size:12px">${esc(r.bundles?.styles?.style_no || "")} ${esc(r.bundles?.styles?.colour || "")} · ${esc(r.bundles?.size || "")} · <b style="color:#B91C1C">${r.pcs} pcs</b>${r.note ? " · " + esc(r.note) : ""}${r.cut_amount ? " · cut " + rs(r.cut_amount) : ""}</div></div>
+        <button class="sm" data-rjfix="${r.id}" style="background:#DCFCE7;color:#166534;border-color:#86EFAC">✓ Fixed</button></div>`).join("")}</div>` : ""}
     <div class="sec"><div style="display:flex;justify-content:space-between;align-items:center"><h2>✅ Done today</h2><span class="pill" style="background:#DCFCE7;color:#166534">${todays.reduce((a, r) => a + r.qty, 0)} pcs · ${H(sum(todays))}</span></div>
       ${todays.length ? todays.map(r => `<div data-hold="${r.id}" style="display:grid;grid-template-columns:auto 1fr auto;gap:10px;align-items:center;padding:8px 0;border-top:1px solid #F1F5F9;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;border-radius:10px;transition:background .2s">
         <span style="width:40px;text-align:center;font-size:12px;color:#64748B">${new Date(r.done_at).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" })}</span>
@@ -428,6 +432,8 @@ async function tailorView(){
   document.querySelectorAll("[data-myop]").forEach(b => b.onclick = () => { if (b.dataset.myop === localStorage.getItem("sg_op")) return;
     const o = OPS.find(x => x.id === b.dataset.myop); if (!confirm("Switch to " + (o ? o.name : "this operation") + "?\nYour next scans will be counted as " + (o ? o.name : "it") + ".")) return;
     localStorage.setItem("sg_op", b.dataset.myop); tailorView(); });
+  document.querySelectorAll("[data-rjfix]").forEach(b => b.onclick = async () => { if (!confirm("Re-stitched these pieces?")) return;
+    const { error } = await db.rpc("fix_rejection", { p_id: b.dataset.rjfix }); if (error) return alert(errText(error)); tailorView(); });
   document.querySelectorAll("[data-hold]").forEach(el => { let t = null;
     const stop = () => { clearTimeout(t); t = null; el.style.background = ""; };
     el.addEventListener("contextmenu", e => e.preventDefault());
@@ -541,7 +547,7 @@ function bossView(){
   navPush();
   const owner = ME.role === "owner";
   const SEC = [
-    ["Work", [...(owner ? [["dash","Dashboard","🏠"]] : []), ["book","Styles · job cards","🧾"], ["scanin","Input","📥"], ["lines","Lines","🏭"], ["stock","Stock · bundles","📦"], ["live","Live bundles","⏱️"]]],
+    ["Work", [...(owner ? [["dash","Dashboard","🏠"]] : []), ["book","Styles · job cards","🧾"], ["scanin","Input","📥"], ["lines","Lines","🏭"], ["stock","Stock · bundles","📦"], ["live","Live bundles","⏱️"], ["reject","Rejections","↩️"]]],
     ["People", [...(can("sup_hire") ? [["hire","Hire staff","➕"]] : []), ["assign","Set tailor work","🧵"], ["shifts","Shifts","🕗"], ["tailors","Tailors","✂️"], ["helpers","Helpers","🤝"], ...(owner ? [["supers","Supervisors","🧑‍💼"]] : []), ["today","Today's work","📋"], ["history","Work history","🕘"]]],
     ["Money", [...(can("sup_pay") ? [["pay","Weekly pay","💵"]] : []), ["bill","Company bill & DC","🧮"]]],
     ["Setup", [["ratecards","Rate cards","🏷️"], ["ops","Operations","⚙️"], ...(owner ? [["staff","Staff & access","🔐"]] : [])]],
@@ -584,7 +590,7 @@ function bossView(){
   const gate = { pay: "sup_pay", styles: "sup_styles", rates: "sup_rates", hire: "sup_hire" };
   if (gate[TAB] && !can(gate[TAB])) return pane(`<div class="card warn">The owner has turned this off for you.</div>`);
   ({ dash: paneDash, shome: paneSupHome, scanin: paneScanIn, today: paneToday, shifts: paneShifts, pay: panePay, hire: paneHire, bill: paneBill, staff: paneStaff, styles: paneStyles, rates: paneRates, ops: paneOps,
-     live: paneLive, history: paneHistory, alerts: paneAlerts, assign: paneAssign, book: paneBook, lines: paneLines, ratecards: paneRateCards, stock: paneStock,
+     live: paneLive, reject: paneReject, history: paneHistory, alerts: paneAlerts, assign: paneAssign, book: paneBook, lines: paneLines, ratecards: paneRateCards, stock: paneStock,
      myadv: () => { pane(`<div id="advbox"></div>`); advanceBox(); }, myacct: paneMyAcct, tailors: () => panePeople("tailor"), helpers: () => panePeople("helper"), supers: () => panePeople("supervisor") }[TAB] || paneToday)();
 }
 const pane = html => document.getElementById("pane").innerHTML = html;
@@ -1546,6 +1552,51 @@ async function panePay(){
     const { error } = await db.from("pay_entries").delete().eq("id", l.dataset.del); if (error) alert(errText(error)); else panePay(); });
 }
 
+/* ---------- rejections ---------- */
+let RJ = { q: "", bundle: null, op: null };
+async function paneReject(){
+  const ws = ymd(weekStart());
+  const { data: L } = await db.from("rejections").select("id,pcs,note,cut_amount,status,created_at,fixed_at,staff(name),operations(name),bundles(bundle_no,barcode,size,styles(style_no,colour))").order("created_at", { ascending: false }).limit(200);
+  const all = L || [], open = all.filter(r => r.status === "open"), wk = all.filter(r => ymd(r.created_at) >= ws);
+  const by = {}; wk.forEach(r => { const n = r.staff?.name || "?"; by[n] = (by[n] || 0) + r.pcs; });
+  let found = [], works = [];
+  if (RJ.q) { const q = RJ.q.trim(); const { data } = await db.from("bundles").select("id,bundle_no,barcode,size,qty,line,styles(style_no,colour)").or(`bundle_no.eq.${q},barcode.eq.${q}`).limit(20); found = data || []; }
+  if (RJ.bundle) { const { data } = await db.from("work").select("operation_id,qty,rate,deduct_pct,done_at,staff(name),operations(name,seq)").eq("bundle_id", RJ.bundle).order("done_at"); works = (data || []).sort((a, b) => (a.operations?.seq || 0) - (b.operations?.seq || 0)); }
+  const B = found.find(b => b.id === RJ.bundle);
+  const row = r => `<div style="display:grid;grid-template-columns:1fr auto;gap:8px;align-items:center;padding:10px 0;border-top:1px solid #F1F5F9">
+    <div><b>${esc(r.staff?.name || "")}</b> <span class="mut">· ${esc(r.operations?.name || "")}</span><div class="mut" style="font-size:12px">B.no ${esc(r.bundles?.bundle_no || r.bundles?.barcode || "")} · ${esc(r.bundles?.styles?.style_no || "")} ${esc(r.bundles?.styles?.colour || "")} · ${esc(r.bundles?.size || "")} · <b style="color:#B91C1C">${r.pcs} pcs</b>${r.cut_amount ? " · cut " + rs(r.cut_amount) : ""}${r.note ? " · " + esc(r.note) : ""} · ${dmy(r.created_at)}</div></div>
+    <div style="display:flex;gap:6px">${r.status === "open" ? `<button class="sm" data-rjok="${r.id}" style="background:#DCFCE7;color:#166534;border-color:#86EFAC">✓ Fixed</button>` : `<span class="pill" style="background:#DCFCE7;color:#166534">fixed</span>`}<button class="sm" data-rjdel="${r.id}" style="color:#94A3B8">✕</button></div></div>`;
+  pane(`<div class="card" style="background:linear-gradient(135deg,#B91C1C,#F97316);color:#fff;border-radius:20px">
+      <span class="cap" style="color:#FFEDD5">↩️ REJECTIONS</span><div class="grid3" style="margin-top:6px">
+      ${[["OPEN", open.length], ["THIS WEEK", wk.reduce((a, r) => a + r.pcs, 0) + " pcs"], ["FIXED", all.filter(r => r.status === "fixed").length]].map(([l, v]) => `<div style="background:rgba(255,255,255,.16);border-radius:12px;padding:8px"><div style="font-size:11px;color:#FFEDD5">${l}</div><div style="font-size:20px;font-weight:800">${v}</div></div>`).join("")}</div></div>
+    <div class="card" style="gap:10px"><h2>+ Add rejection</h2>
+      <div style="display:grid;grid-template-columns:1fr auto;gap:8px"><input id="rjq" value="${esc(RJ.q)}" placeholder="Bundle no. or barcode" inputmode="numeric"><button class="pri" id="rjfind">Find</button></div>
+      ${RJ.q && !found.length ? `<div class="msg warn">No bundle with this number</div>` : ""}
+      ${found.length && !RJ.bundle ? found.map(b => `<button data-rjb="${b.id}" style="text-align:left;border-radius:12px;padding:10px;background:#F8FAFC;border:1px solid #E2E8F0"><b>B.no ${esc(b.bundle_no || b.barcode)}</b> · ${esc(b.styles?.style_no || "")} <b>${esc(b.styles?.colour || "")}</b> · ${esc(b.size || "")} · ${b.qty} pcs · Line ${b.line}</button>`).join("") : ""}
+      ${B ? `<div style="background:#F8FAFC;border-radius:12px;padding:10px"><b>B.no ${esc(B.bundle_no || B.barcode)}</b> · ${esc(B.styles?.style_no || "")} ${esc(B.styles?.colour || "")} · ${esc(B.size || "")} · ${B.qty} pcs <a href="#" id="rjclr" class="mut" style="float:right">change</a></div>
+        <span class="cap">Which operation was wrong?</span>
+        ${works.length ? `<div style="display:grid;grid-template-columns:1fr 1fr;gap:6px">${works.map(w => `<button data-rjop="${w.operation_id}" style="border-radius:12px;padding:10px 6px;text-align:left;border:2px solid ${RJ.op === w.operation_id ? "#B91C1C" : "#E2E8F0"};background:${RJ.op === w.operation_id ? "#FEE2E2" : "#fff"}"><b>${esc(w.operations?.name || "")}</b><div class="mut" style="font-size:12px">${esc(w.staff?.name || "")}</div></button>`).join("")}</div>` : `<div class="mut">No work done on this bundle yet</div>`}
+        ${RJ.op ? `<div style="display:grid;grid-template-columns:1fr 1.4fr;gap:8px"><label style="margin:0">Pieces<input id="rjp" inputmode="numeric" placeholder="0"></label><label style="margin:0">Reason<input id="rjn" placeholder="e.g. open seam"></label></div>
+          <label style="display:flex;align-items:center;gap:10px;margin:0;font-weight:600"><input type="checkbox" id="rjc" style="width:22px;height:22px"> Cut pay for these pieces from this week</label>
+          <button class="pri" id="rjsave" style="background:#B91C1C">Save rejection</button>` : ""}` : ""}
+      <div id="rjm"></div></div>
+    ${Object.keys(by).length ? `<div class="card"><h2>This week by tailor</h2>${Object.entries(by).sort((a, b) => b[1] - a[1]).map(([n, c]) => `<div class="item"><b>${esc(n)}</b><span class="pill" style="background:#FEE2E2;color:#B91C1C">${c} pcs</span></div>`).join("")}</div>` : ""}
+    <div class="card"><h2>Open · ${open.length}</h2>${open.map(row).join("") || `<div class="mut">Nothing open</div>`}</div>
+    ${all.some(r => r.status === "fixed") ? `<div class="card"><h2>Fixed</h2>${all.filter(r => r.status === "fixed").slice(0, 30).map(row).join("")}</div>` : ""}`);
+  document.getElementById("rjfind").onclick = () => { RJ = { q: document.getElementById("rjq").value.trim(), bundle: null, op: null }; paneReject(); };
+  document.getElementById("rjq").onkeydown = e => { if (e.key === "Enter") document.getElementById("rjfind").click(); };
+  document.querySelectorAll("[data-rjb]").forEach(b => b.onclick = () => { RJ.bundle = b.dataset.rjb; RJ.op = null; paneReject(); });
+  const clr = document.getElementById("rjclr"); if (clr) clr.onclick = e => { e.preventDefault(); RJ.bundle = null; RJ.op = null; paneReject(); };
+  document.querySelectorAll("[data-rjop]").forEach(b => b.onclick = () => { RJ.op = b.dataset.rjop; paneReject(); });
+  const sv = document.getElementById("rjsave"); if (sv) sv.onclick = async () => { const m = document.getElementById("rjm"), pc = parseInt(document.getElementById("rjp").value, 10);
+    if (!(pc > 0)) return msg(m, "Type how many pieces", "err");
+    const { error } = await db.rpc("add_rejection", { p_bundle: RJ.bundle, p_operation: RJ.op, p_pcs: pc, p_note: document.getElementById("rjn").value.trim(), p_cut: document.getElementById("rjc").checked });
+    if (error) return msg(m, errText(error), "err"); RJ = { q: "", bundle: null, op: null }; paneReject(); };
+  document.querySelectorAll("[data-rjok]").forEach(b => b.onclick = async () => { const { error } = await db.rpc("fix_rejection", { p_id: b.dataset.rjok }); if (error) alert(errText(error)); else paneReject(); });
+  document.querySelectorAll("[data-rjdel]").forEach(b => b.onclick = async () => { if (!confirm("Delete this rejection? Any pay cut for it is removed too.")) return;
+    const { error } = await db.rpc("delete_rejection", { p_id: b.dataset.rjdel }); if (error) alert(errText(error)); else paneReject(); });
+}
+
 /* ---------- hire staff (supervisor + owner) ---------- */
 const appLinkText = (n, ph) => `Hello ${n}, Saravana Garments work app:\nhttps://jercybrand-hub.github.io/sg-app/\n\n1. Open the link in Chrome\n2. Tap "First time? Make password"\n3. Type your number ${ph} and make your own password\n4. Tap the three dots at the top → "Install" to get the app icon on your phone\n\nDo not share your password with anyone.`;
 const initials = n => String(n || "?").trim().split(/\s+/).map(w => w[0]).slice(0, 2).join("").toUpperCase();
@@ -2052,7 +2103,7 @@ async function paneSupHome(){
       <a href="#" data-t="tailors" class="action" style="background:linear-gradient(135deg,#C2410C,#F59E0B);color:#fff;min-height:104px;align-items:flex-start;justify-content:space-between;gap:8px"><span style="font-size:30px;line-height:1">✂️</span><b style="font-size:19px">Tailors</b></a>
     </div>
     <div style="display:grid;grid-template-columns:repeat(2,1fr);gap:12px;margin-top:4px">
-      ${[...(can("sup_hire") ? [["hire", "Hire staff", "➕", "#047857", "#D1FAE5"]] : []), ["assign", "Tailor work", "🧵", "#1D4ED8", "#DBEAFE"], ["today", "Today's work", "📋", "#B45309", "#FEF3C7"], ["live", "Live bundles", "⏱️", "#0369A1", "#E0F2FE"]]
+      ${[...(can("sup_hire") ? [["hire", "Hire staff", "➕", "#047857", "#D1FAE5"]] : []), ["assign", "Tailor work", "🧵", "#1D4ED8", "#DBEAFE"], ["today", "Today's work", "📋", "#B45309", "#FEF3C7"], ["live", "Live bundles", "⏱️", "#0369A1", "#E0F2FE"], ["reject", "Rejections", "↩️", "#B91C1C", "#FEE2E2"]]
         .map(([t, l, ic, fg, bg]) => `<a href="#" data-t="${t}" style="text-decoration:none;background:${bg};color:${fg};border-radius:16px;padding:12px 6px;display:flex;flex-direction:column;align-items:center;gap:6px;text-align:center;min-height:86px;justify-content:center"><span style="font-size:26px;line-height:1">${ic}</span><b style="font-size:13px">${l}</b></a>`).join("")}
     </div>`);
 
