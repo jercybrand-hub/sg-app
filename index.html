@@ -285,7 +285,7 @@ window.addEventListener("online", flushQueue);
 
 /* ---------- tailor ---------- */
 /* ---------- helper (view only, shifts come in a later version) ---------- */
-const APPV = "10.1 · 25 Dec";
+const APPV = "10.2 · 25 Dec";
 let WTAB = "home";
 /* ---------- phone Back button: go to the previous page inside the app ---------- */
 let NAV_POP = false;
@@ -1232,6 +1232,16 @@ const upiLinks = (pa, pn, am, tn, id) => { const q = upiQ(pa, pn, am, tn), st = 
 const payBtn = (x, amt) => x.s.upi
   ? `<a href="upi://pay?${upiQ(x.s.upi, x.s.name, Math.round(amt * 100) / 100, "Salary")}" data-upigo="${x.s.id}" class="btn pri" style="display:flex;align-items:center;justify-content:center;text-decoration:none;padding:12px 4px;font-size:16px;font-weight:800;border-radius:12px;background:var(--blue);color:#fff">💸 Pay ${rs(amt)}</a>`
   : `<button class="pri" data-upi="${x.s.id}" style="padding:12px 4px;font-size:16px">💸 Pay ${rs(amt)}</button>`;
+const stmtRow = (ic, bg, l, sub, amt, col, del) => `<div style="display:grid;grid-template-columns:auto 1fr auto;gap:10px;align-items:center;padding:8px 0;border-bottom:1px solid #F1F5F9">
+  <span style="width:34px;height:34px;border-radius:11px;background:${bg};display:flex;align-items:center;justify-content:center;font-size:17px">${ic}</span>
+  <div style="min-width:0"><div style="font-weight:600;font-size:14px">${l}</div>${sub ? `<div class="mut" style="font-size:12px">${sub}</div>` : ""}</div>
+  <div style="text-align:right;white-space:nowrap"><b style="color:${col}">${amt}</b>${del ? ` <a href="#" data-del="${del}" style="color:#94A3B8;margin-left:6px;font-size:13px">✕</a>` : ""}</div></div>`;
+const stmt = (x, canDel) => `<div><div class="cap" style="margin:0 0 2px">THIS WEEK</div>
+  ${stmtRow(x.s.role === "tailor" ? "✂️" : "🕗", "#DBEAFE", "Work", x.s.role === "tailor" ? n0(x.pcs) + " pcs" : x.shifts + " shifts", rs(x.earned), "#0F172A")}
+  ${x.autos.map(c => stmtRow(c.ic, "#FEE2E2", c.l, "every week", "−" + rs(c.amount), "#B91C1C")).join("")}
+  ${x.entries.map(e => { const plus = e.kind === "bonus", out = e.kind.startsWith("paid") || e.kind === "advance";
+    return stmtRow(entryIcon(e), plus ? "#DCFCE7" : out ? "#E0F2FE" : "#FEE2E2", entryLabel(e), [e.note ? esc(e.note) : "", e.created_at ? dmy(e.created_at) : ""].filter(Boolean).join(" · "), (plus ? "+" : out ? "" : "−") + rs(e.amount), plus ? "#166534" : out ? "#0369A1" : "#B91C1C", canDel && e.id); }).join("")}
+  <div style="display:flex;justify-content:space-between;padding-top:8px"><b>${x.balance > 0.005 ? "Balance to pay" : "Settled"}</b><b style="color:${x.balance > 0.005 ? "#B91C1C" : "#16A34A"}">${x.balance > 0.005 ? rs(x.balance) : "✓"}</b></div></div>`;
 const cutKeys = st => ["esi", ...(st.cut_canteen ? ["canteen"] : []), ...(st.cut_room ? ["room"] : []), "other"];
 const entryIcon = e => e.kind === "deduct" ? (CUTIC[e.reason] || "✂️") : { advance: "💸", bonus: "🎁", paid_gpay: "📲", paid_cash: "💵" }[e.kind] || "•";
 const tileBtn = (attr, ic, l, sub, fg, bg) => `<button ${attr} style="border:none;border-radius:14px;padding:10px 6px;background:${bg};color:${fg};display:flex;flex-direction:column;align-items:center;gap:3px;min-height:74px;justify-content:center"><span style="font-size:22px;line-height:1">${ic}</span><b style="font-size:13px">${l}</b>${sub ? `<span style="font-size:11px;opacity:.85">${sub}</span>` : ""}</button>`;
@@ -1384,13 +1394,11 @@ async function panePay(){
           <button data-wa="${x.s.id}" style="padding:10px 4px;border-radius:12px;font-weight:700;background:#DCFCE7;color:#166534">💬 WhatsApp</button>${due ? "" : `<button data-more="${x.s.id}" style="padding:10px 4px;border-radius:12px;font-weight:700;background:#F1F5F9">⋯ More</button>`}</div>
           ${due ? `<div style="display:flex;justify-content:space-around;font-size:13px"><a href="#" data-upi="${x.s.id}" class="mut">✂️ Cut first · 💵 cash</a><a href="#" data-more="${x.s.id}" class="mut">⋯ This week</a><a href="#" data-hist="${x.s.id}" class="mut">🕘 History</a></div>` : `<a href="#" data-hist="${x.s.id}" class="mut" style="font-size:13px;text-align:center">🕘 Work & pay history</a>`}
           <div id="pb_${x.s.id}"></div>
-          <div id="more_${x.s.id}" class="hide" style="display:flex;flex-direction:column;gap:6px">
-            <div class="mut" style="font-size:13px">ESI / PF, Canteen and Room rent are set on the person's card in Tailors / Helpers and cut every week by themselves.</div>
-            <div style="display:flex;gap:6px;flex-wrap:wrap"><button class="sm" data-pe="deduct" data-r="other" data-s="${x.s.id}">📝 One-time cut</button>
-            <button class="sm" data-upiset="${x.s.id}">🏦 UPI ID: ${x.s.upi ? esc(x.s.upi) : "not added"}</button></div>
-            ${x.entries.length || x.autos.length ? `<div class="cap" style="margin:2px 2px 0">THIS WEEK</div>` : ""}
-            ${x.autos.map(c => `<div style="display:flex;justify-content:space-between;font-size:14px;background:#F8FAFC;border-radius:10px;padding:8px 10px"><span>${c.ic} ${c.l} <span class="mut" style="font-size:12px">· every week</span></span><b style="color:#B91C1C">−${rs(c.amount)}</b></div>`).join("")}
-            ${x.entries.map(e => `<div style="display:flex;justify-content:space-between;align-items:center;font-size:14px;background:#F8FAFC;border-radius:10px;padding:8px 10px"><span>${entryIcon(e)} ${entryLabel(e)}${e.note ? " · " + esc(e.note) : ""}</span><span><b style="color:${e.kind === "bonus" ? "#166534" : e.kind.startsWith("paid") || e.kind === "advance" ? "#0F172A" : "#B91C1C"}">${e.kind === "bonus" ? "+" : e.kind.startsWith("paid") || e.kind === "advance" ? "" : "−"}${rs(e.amount)}</b> <a href="#" data-del="${e.id}" style="color:#B91C1C;margin-left:8px">✕</a></span></div>`).join("")}</div>` : ""}`}
+          <div id="more_${x.s.id}" class="hide" style="display:flex;flex-direction:column;gap:10px;border-top:1px dashed #CBD5E1;padding-top:10px">
+            <div class="grid2" style="gap:8px">
+              <button data-upiset="${x.s.id}" style="border-radius:14px;padding:10px;font-weight:700;background:${x.s.upi ? "#DCFCE7" : "#FEF3C7"};color:${x.s.upi ? "#166534" : "#92400E"}">🏦 UPI ${x.s.upi ? "✓" : "· add"}</button>
+              <button data-pe="deduct" data-r="other" data-s="${x.s.id}" style="border-radius:14px;padding:10px;font-weight:700;background:#FEE2E2;color:#B91C1C">✂️ Cut</button></div>
+            ${stmt(x, true)}</div></div>` : ""}`}
       </div>`; }).join("") || `<div class="card mut">Nobody to pay yet</div>`}`);
   const so = document.getElementById("showown"); if (so) so.onclick = () => { localStorage.setItem("sg_showpay", "1"); panePay(); };
   document.querySelectorAll("[data-pf]").forEach(bt => bt.onclick = () => { localStorage.setItem("sg_payf", bt.dataset.pf); panePay(); });
@@ -1603,26 +1611,52 @@ async function historyHtml(staff, year){
   let rows = [];
   if (staff.role === "tailor") {
     const { data } = await db.from("work").select("qty,rate,deduct_pct,done_at,operations(name),bundles(bundle_no,barcode,size,styles(style_no,colour))").eq("staff_id", staff.id).gte("done_at", from).lt("done_at", to).order("done_at", { ascending: false }).limit(10000);
-    rows = (data || []).map(r => ({ day: ymd(r.done_at), pcs: r.qty, amt: payOf(r), txt: `${esc(r.operations?.name)} · ${esc(r.bundles?.bundle_no || r.bundles?.barcode)} · ${esc(r.bundles?.styles?.style_no)} ${esc(r.bundles?.size || "")} · ${r.qty} pcs` }));
+    rows = (data || []).map(r => ({ day: ymd(r.done_at), pcs: r.qty, amt: payOf(r), op: esc(r.operations?.name || ""), sub: `B.no ${esc(r.bundles?.bundle_no || r.bundles?.barcode || "")} · ${esc(r.bundles?.styles?.style_no || "")} ${esc(r.bundles?.styles?.colour || "")} · ${esc(r.bundles?.size || "")}`, q: r.qty + " pcs" }));
   } else {
     const { data } = await db.from("shifts").select("day,shifts,confirmed").eq("staff_id", staff.id).gte("day", from).lt("day", to).order("day", { ascending: false });
-    rows = (data || []).map(r => ({ day: r.day, pcs: Number(r.shifts), amt: r.confirmed ? Number(r.shifts) * Number(staff.shift_rate || 0) : 0, txt: `${Number(r.shifts)} shift${r.confirmed ? "" : " · waiting for OK"}` }));
+    rows = (data || []).map(r => ({ day: r.day, pcs: Number(r.shifts), amt: r.confirmed ? Number(r.shifts) * Number(staff.shift_rate || 0) : 0, op: "Shift", sub: r.confirmed ? "" : "waiting for OK", q: Number(r.shifts) + " shift" }));
   }
-  const { data: pe } = await db.from("pay_entries").select("week_start,kind,reason,amount").eq("staff_id", staff.id).gte("week_start", ymd(addDays(new Date(from), -7))).lt("week_start", to);
+  const { data: pe } = await db.from("pay_entries").select("week_start,kind,reason,amount,note,created_at").eq("staff_id", staff.id).gte("week_start", ymd(addDays(new Date(from), -7))).lt("week_start", to);
   const weeks = {};
   rows.forEach(r => { const w = ymd(weekStart(r.day)); (weeks[w] = weeks[w] || { rows: [], pcs: 0, amt: 0 }); weeks[w].rows.push(r); weeks[w].pcs += r.pcs; weeks[w].amt += r.amt; });
   (pe || []).forEach(e => { if (!weeks[e.week_start]) weeks[e.week_start] = { rows: [], pcs: 0, amt: 0 }; (weeks[e.week_start].pe = weeks[e.week_start].pe || []).push(e); });
-  const unit = staff.role === "tailor" ? "pcs" : "shifts";
-  const tot = Object.values(weeks).reduce((s, w) => s + w.amt, 0), totPcs = Object.values(weeks).reduce((s, w) => s + w.pcs, 0);
-  const keys = Object.keys(weeks).sort().reverse();
-  return `<div class="card dark"><span style="color:#CBD5E1;font-size:13px">${esc(staff.name)} · ${year}</span><div class="num">${rs(tot)}</div><span style="color:#CBD5E1;font-size:12px">${n0(totPcs)} ${unit} · ${keys.length} weeks</span></div>
-    ${keys.map(w => { const W = weeks[w]; const cut = (W.pe || []).filter(e => e.kind === "deduct").reduce((s, e) => s + Number(e.amount), 0), bon = (W.pe || []).filter(e => e.kind === "bonus").reduce((s, e) => s + Number(e.amount), 0), paid = (W.pe || []).filter(e => e.kind.startsWith("paid") || e.kind === "advance").reduce((s, e) => s + Number(e.amount), 0);
-      return `<details class="card"><summary class="row" style="cursor:pointer"><div><b>${dmy(w)} – ${dmy(addDays(w, 6))}</b><div class="mut">${n0(W.pcs)} ${unit}${bon ? " · bonus " + rs(bon) : ""}${cut ? " · cuts " + rs(cut) : ""}${paid ? " · paid " + rs(paid) : ""}</div></div><b>${rs(W.amt + bon - cut)}</b></summary>
-        ${W.rows.map(r => `<div class="item"><div><span class="mut">${dmy(r.day)}</span> ${r.txt}</div><span>${rs(r.amt)}</span></div>`).join("")}
-        ${(W.pe || []).map(e => `<div class="item"><div class="mut">${entryLabel(e)}</div><span>${e.kind === "bonus" ? "+" : e.kind.startsWith("paid") || e.kind === "advance" ? "" : "−"}${rs(e.amount)}</span></div>`).join("")}</details>`; }).join("") || `<div class="card mut">No work in ${year}</div>`}`;
+  const unit = staff.role === "tailor" ? "pcs" : "shifts", keys = Object.keys(weeks).sort().reverse();
+  const autoOf = W => W.amt > 0 ? AUTOCUT.filter(([k]) => Number(staff[k]) > 0).map(([k, l, ic]) => ({ l, ic, amount: Number(staff[k]) })) : [];
+  keys.forEach(w => { const W = weeks[w], P = W.pe || []; W.autos = autoOf(W);
+    W.bon = P.filter(e => e.kind === "bonus").reduce((s, e) => s + Number(e.amount), 0);
+    W.cut = P.filter(e => e.kind === "deduct").reduce((s, e) => s + Number(e.amount), 0) + W.autos.reduce((s, c) => s + c.amount, 0);
+    W.paid = P.filter(e => e.kind.startsWith("paid") || e.kind === "advance").reduce((s, e) => s + Number(e.amount), 0);
+    W.net = W.amt + W.bon - W.cut; W.bal = W.net - W.paid; });
+  const tot = keys.reduce((s, w) => s + weeks[w].amt, 0), totPcs = keys.reduce((s, w) => s + weeks[w].pcs, 0), totPaid = keys.reduce((s, w) => s + weeks[w].paid, 0);
+  const cell = (l, v, c) => `<div style="background:#F8FAFC;border-radius:12px;padding:8px;text-align:center"><div style="font-size:11px;color:#64748B;font-weight:600">${l}</div><div style="font-weight:800;font-size:15px;color:${c || "#0F172A"}">${v}</div></div>`;
+  const big = (l, v) => `<div style="background:rgba(255,255,255,.14);border-radius:12px;padding:8px"><div style="font-size:11px;color:#E0E7FF">${l}</div><div style="font-size:17px;font-weight:800">${v}</div></div>`;
+  const dayName = d => new Date(d + "T00:00:00").toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short" });
+  return `<div class="card" style="background:linear-gradient(135deg,#4338CA,#7C3AED);color:#fff;border-radius:20px">
+      <span class="cap" style="color:#E0E7FF">🕘 ${esc(staff.name)} · ${year}</span>
+      <div style="font-size:30px;font-weight:800">${rs(tot)}<span style="font-size:13px;font-weight:600;color:#E0E7FF"> earned</span></div>
+      <div class="grid3" style="margin-top:6px">${big(unit.toUpperCase(), n0(totPcs))}${big("WEEKS", keys.length)}${big("PAID", rs(totPaid))}</div></div>
+    ${keys.map((w, i) => { const W = weeks[w], days = {};
+      W.rows.forEach(r => (days[r.day] = days[r.day] || []).push(r));
+      const dk = Object.keys(days).sort().reverse();
+      return `<div class="card" style="gap:10px;border-left:6px solid ${W.bal > 0.005 ? "#DC2626" : "#16A34A"}">
+        <div style="display:flex;justify-content:space-between;align-items:center"><div><b style="font-size:16px">${dmy(w)} – ${dmy(addDays(w, 6))}</b>${i === 0 && ymd(weekStart()) === w ? ' <span class="pill" style="background:#DBEAFE;color:#1D4ED8">this week</span>' : ""}</div>
+          <span class="pill" style="background:${W.bal > 0.005 ? "#FEE2E2" : "#DCFCE7"};color:${W.bal > 0.005 ? "#B91C1C" : "#166534"}">${W.bal > 0.005 ? "To pay " + rs(W.bal) : "✓ Paid"}</span></div>
+        <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:6px">${cell(unit === "pcs" ? "PIECES" : "SHIFTS", n0(W.pcs))}${cell("EARNED", rs(W.amt))}${cell("CUTS", W.cut ? "−" + rs(W.cut) : "—", W.cut ? "#B91C1C" : "")}${cell("PAID", W.paid ? rs(W.paid) : "—", W.paid ? "#0369A1" : "")}</div>
+        <details><summary style="cursor:pointer;font-weight:700;color:var(--blue);list-style:none">▾ Day by day work & payments</summary>
+          <div style="display:flex;flex-direction:column;gap:10px;margin-top:10px">
+          ${dk.map(d => { const R = days[d], dp = R.reduce((s, r) => s + r.pcs, 0), da = R.reduce((s, r) => s + r.amt, 0);
+            return `<div style="background:#F8FAFC;border-radius:14px;padding:10px">
+              <div style="display:flex;justify-content:space-between;margin-bottom:4px"><b>${dayName(d)}</b><span><span class="mut" style="font-size:13px">${n0(dp)} ${unit} ·</span> <b>${rs(da)}</b></span></div>
+              ${R.map(r => `<div style="display:grid;grid-template-columns:1fr auto;gap:8px;padding:6px 0;border-top:1px solid #E2E8F0;font-size:13px"><div><b>${r.op}</b>${r.sub ? `<div class="mut" style="font-size:12px">${r.sub}</div>` : ""}</div><div style="text-align:right"><div>${r.q}</div><b>${rs(r.amt)}</b></div></div>`).join("")}</div>`; }).join("") || `<div class="mut">No work this week</div>`}
+          ${W.autos.length || (W.pe || []).length ? `<div style="background:#fff;border:1px solid #E2E8F0;border-radius:14px;padding:4px 10px">
+            ${W.autos.map(c => stmtRow(c.ic, "#FEE2E2", c.l, "every week", "−" + rs(c.amount), "#B91C1C")).join("")}
+            ${(W.pe || []).map(e => { const plus = e.kind === "bonus", out = e.kind.startsWith("paid") || e.kind === "advance";
+              return stmtRow(entryIcon(e), plus ? "#DCFCE7" : out ? "#E0F2FE" : "#FEE2E2", entryLabel(e), e.created_at ? dmy(e.created_at) : "", (plus ? "+" : out ? "" : "−") + rs(e.amount), plus ? "#166534" : out ? "#0369A1" : "#B91C1C"); }).join("")}
+            <div style="display:flex;justify-content:space-between;padding:8px 0"><b>Net pay</b><b>${rs(W.net)}</b></div></div>` : ""}
+          </div></details></div>`; }).join("") || `<div class="card mut">No work in ${year}</div>`}`;
 }
 async function paneHistory(){
-  const { data: staff } = await db.from("staff").select("id,name,role,shift_rate,active").neq("role", "owner").order("name");
+  const { data: staff } = await db.from("staff").select("id,name,role,shift_rate,active,auto_esipf,auto_canteen,auto_room").neq("role", "owner").order("name");
   const list = (staff || []).filter(s => ME.role === "owner" || s.id !== ME.id || localStorage.getItem("sg_showpay") === "1");
   const cur = list.find(s => s.id === (HIST && HIST.id)) || list[0];
   const year = (HIST && HIST.year) || today().getFullYear();
