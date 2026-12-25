@@ -285,7 +285,7 @@ window.addEventListener("online", flushQueue);
 
 /* ---------- tailor ---------- */
 /* ---------- helper (view only, shifts come in a later version) ---------- */
-const APPV = "10.4 · 25 Dec";
+const APPV = "10.5 · 25 Dec";
 let WTAB = "home";
 /* ---------- phone Back button: go to the previous page inside the app ---------- */
 let NAV_POP = false;
@@ -1002,7 +1002,7 @@ async function weekData(a, b){
   Object.values(P).forEach(x => { x.autos = x.piece + x.shiftPay > 0 ? AUTOCUT.filter(([k]) => Number(x.s[k]) > 0).map(([k, l, ic]) => ({ k, l, ic, amount: Number(x.s[k]) })) : [];
     x.cut += x.autos.reduce((a, c) => a + c.amount, 0); });
   Object.values(P).forEach(x => { x.earned = x.piece + x.shiftPay; x.due = x.earned + x.bonus - x.cut; x.balance = x.due - x.paid; });
-  return { P, staff: staff || [], work: work || [], shifts: sh || [], outs: outs || [], from, to };
+  return { P, staff: staff || [], work: work || [], shifts: sh || [], outs: outs || [], from, to, a, endTs };
 }
 const billOf = outs => { const m = {}; outs.forEach(o => { const k = o.style_no + "|" + (o.colour || "") + "|" + (o.size || "");
   m[k] = m[k] || { style_no: o.style_no, colour: o.colour, size: o.size, pcs: 0, rate: o.company_rate };
@@ -1252,15 +1252,56 @@ const entryIcon = e => e.kind === "deduct" ? (CUTIC[e.reason] || "✂️") : { a
 const tileBtn = (attr, ic, l, sub, fg, bg) => `<button ${attr} style="border:none;border-radius:14px;padding:10px 6px;background:${bg};color:${fg};display:flex;flex-direction:column;align-items:center;gap:3px;min-height:74px;justify-content:center"><span style="font-size:22px;line-height:1">${ic}</span><b style="font-size:13px">${l}</b>${sub ? `<span style="font-size:11px;opacity:.85">${sub}</span>` : ""}</button>`;
 function bindPay(D, wk, panePay){
   const addEntry = (sid, kind, amount, reason, note) => db.from("pay_entries").insert({ staff_id: sid, week_start: D.from, kind, reason: reason || null, amount, note: note || null });
-  const slip = x => { const L = "━━━━━━━━━━━━━━", ex = x.entries.filter(e => e.kind === "bonus" || e.kind === "deduct"), pd = x.entries.filter(e => e.kind.startsWith("paid") || e.kind === "advance");
-    return [`*SARAVANA GARMENTS*`, `*Pay slip*`, L, `Name : ${x.s.name}`, `Week : ${wk}`, L,
-      x.s.role === "tailor" ? `Pieces : ${n0(x.pcs)} pcs` : `Shifts : ${x.shifts}`, `Earned : ${rs(x.earned)}`,
-      ...x.autos.map(c => `${c.l} : − ${rs(c.amount)}`),
-      ...ex.map(e => `${entryLabel(e)} : ${e.kind === "bonus" ? "+ " : "− "}${rs(e.amount)}${e.note ? " (" + e.note + ")" : ""}`),
-      L, `*Net pay : ${rs(x.due)}*`, L,
-      ...pd.map(e => `${e.kind === "advance" ? "Advance given" : e.kind === "paid_gpay" ? "Paid by UPI" : "Paid in cash"} : ${rs(e.amount)}`),
-      x.balance > 0.005 ? `*Balance to get : ${rs(x.balance)}*` : (x.balance < -0.005 ? `Paid extra : ${rs(-x.balance)}` : `✅ Fully paid`)].join("\n"); };
-  const sendSlip = x => window.open("https://wa.me/91" + x.s.phone + "?text=" + encodeURIComponent(slip(x)), "_blank");
+  const workLines = async x => { if (x.s.role !== "tailor") return [];
+    const { data } = await db.from("work").select("qty,rate,deduct_pct,operations(name,seq),bundles(styles(style_no,colour))").eq("staff_id", x.s.id).gte("done_at", new Date(D.a).toISOString()).lt("done_at", new Date(D.endTs).toISOString()).limit(5000);
+    const m = {}; (data || []).forEach(r => { const st = r.bundles?.styles || {}, k = [st.style_no, st.colour, r.operations?.name].join("|");
+      const e = m[k] = m[k] || { style: st.style_no || "", colour: st.colour || "", op: r.operations?.name || "", seq: r.operations?.seq || 0, pcs: 0, amt: 0, rate: r.rate };
+      e.pcs += Number(r.qty); e.amt += payOf(r); });
+    return Object.values(m).sort((a, b) => (a.style + a.colour).localeCompare(b.style + b.colour) || a.seq - b.seq); };
+  const slipRows = x => { const R = [[x.s.role === "tailor" ? "Pieces" : "Shifts", x.s.role === "tailor" ? n0(x.pcs) + " pcs" : String(x.shifts), ""], ["Earned", rs(x.earned), ""]];
+    x.autos.forEach(c => R.push([c.l, "− " + rs(c.amount), "cut"]));
+    x.entries.filter(e => e.kind === "bonus" || e.kind === "deduct").forEach(e => R.push([entryLabel(e) + (e.note ? " (" + e.note + ")" : ""), (e.kind === "bonus" ? "+ " : "− ") + rs(e.amount), e.kind === "bonus" ? "plus" : "cut"]));
+    const P = x.entries.filter(e => e.kind.startsWith("paid") || e.kind === "advance").map(e => [e.kind === "advance" ? "Advance given" : e.kind === "paid_gpay" ? "Paid by UPI" : "Paid in cash", rs(e.amount), e.created_at ? dmy(e.created_at) : ""]);
+    return { R, P }; };
+  const slip = (x, WL) => { const { R, P } = slipRows(x), W = 30, pad = (a, b) => { a = String(a); b = String(b); const n = Math.max(1, W - a.length - b.length); return a + " ".repeat(n) + b; };
+    const wl = (WL || []).flatMap(w => [`${w.style} · ${w.colour}`, pad("  " + w.op + " " + n0(w.pcs) + "×" + (w.rate ?? "?"), rs(w.amt))]);
+    const body = [pad("Name", x.s.name), pad("Week", wk), ...(wl.length ? ["", "WORK DONE", ...wl, "-".repeat(W)] : [""]), ...R.map(r => pad(r[0], r[1])), "-".repeat(W), pad("NET PAY", rs(x.due)), ...P.map(p => pad(p[0], p[1])), "-".repeat(W),
+      x.balance > 0.005 ? pad("BALANCE", rs(x.balance)) : pad("STATUS", "FULLY PAID")];
+    return `*SARAVANA GARMENTS*\n_Pay slip · ${wk}_\n\n\`\`\`\n${body.join("\n")}\n\`\`\`\n${x.balance > 0.005 ? "Balance to get: *" + rs(x.balance) + "*" : "✅ Fully paid. Thank you!"}`; };
+  const slipImage = (x, WL) => { WL = WL || []; const { R, P } = slipRows(x), c = document.createElement("canvas"), Wd = 1240, groups = [...new Set(WL.map(w => w.style + "|" + w.colour))].length, rows = R.length + P.length, Ht = 900 + rows * 64 + (WL.length ? 150 + WL.length * 54 + groups * 56 : 0);
+    c.width = Wd; c.height = Ht; const g = c.getContext("2d"), F = (w, z) => g.font = `${w} ${z}px Inter, system-ui, sans-serif`;
+    g.fillStyle = "#fff"; g.fillRect(0, 0, Wd, Ht);
+    g.fillStyle = "#0F766E"; g.fillRect(0, 0, Wd, 200); g.fillStyle = "#fff"; F(800, 54); g.fillText("SARAVANA GARMENTS", 70, 100); F(500, 30); g.fillText("Pay slip  ·  " + wk, 70, 152);
+    let y = 270; F(600, 28); g.fillStyle = "#64748B"; g.fillText("EMPLOYEE", 70, y); g.fillText(x.s.role === "tailor" ? "TAILOR" : x.s.role.toUpperCase(), 800, y);
+    y += 48; F(800, 42); g.fillStyle = "#0F172A"; g.fillText(x.s.name, 70, y); F(500, 30); g.fillStyle = "#334155"; g.fillText("📞 " + (x.s.phone || ""), 800, y);
+    y += 50; g.fillStyle = "#E2E8F0"; g.fillRect(70, y, Wd - 140, 3); y += 70;
+    if (WL.length) { F(700, 26); g.fillStyle = "#64748B"; g.fillText("WORK DONE THIS WEEK", 70, y); y += 20;
+      g.fillStyle = "#F1F5F9"; g.fillRect(70, y, Wd - 140, 56); F(700, 24); g.fillStyle = "#475569"; y += 37;
+      g.fillText("OPERATION", 100, y); g.textAlign = "right"; g.fillText("PCS", 760, y); g.fillText("RATE", 940, y); g.fillText("AMOUNT", Wd - 100, y); g.textAlign = "left"; y += 52;
+      let last = ""; WL.forEach(w => { const k = w.style + "|" + w.colour;
+        if (k !== last) { last = k; F(800, 28); g.fillStyle = "#0F766E"; g.fillText(w.style + "  ·  " + w.colour, 90, y + 6); y += 56; }
+        F(500, 30); g.fillStyle = "#0F172A"; g.fillText(w.op, 120, y); g.textAlign = "right"; g.fillText(n0(w.pcs), 760, y); g.fillStyle = "#64748B"; g.fillText(w.rate != null ? "₹" + w.rate : "—", 940, y); g.fillStyle = "#0F172A"; F(700, 30); g.fillText(rs(w.amt), Wd - 100, y); g.textAlign = "left";
+        g.fillStyle = "#F1F5F9"; g.fillRect(100, y + 18, Wd - 200, 2); y += 54; });
+      y += 30; g.fillStyle = "#E2E8F0"; g.fillRect(70, y - 20, Wd - 140, 3); y += 50; }
+    const row = (l, v, col, bold) => { F(bold ? 800 : 500, 34); g.fillStyle = "#334155"; g.fillText(l, 90, y); g.textAlign = "right"; g.fillStyle = col || "#0F172A"; F(bold ? 800 : 700, 34); g.fillText(v, Wd - 90, y); g.textAlign = "left"; y += 64; };
+    R.forEach(r => row(r[0], r[1], r[2] === "cut" ? "#B91C1C" : r[2] === "plus" ? "#166534" : null));
+    y -= 20; g.fillStyle = "#ECFDF5"; g.fillRect(70, y, Wd - 140, 96); y += 62; F(800, 40); g.fillStyle = "#065F46"; g.fillText("NET PAY", 100, y); g.textAlign = "right"; g.fillText(rs(x.due), Wd - 100, y); g.textAlign = "left"; y += 90;
+    P.forEach(p => row(p[0] + (p[2] ? "  ·  " + p[2] : ""), rs(Number(String(p[1]).replace(/[^\d.]/g, ""))), "#0369A1"));
+    g.fillStyle = "#E2E8F0"; g.fillRect(70, y - 30, Wd - 140, 3); y += 40;
+    const done = x.balance <= 0.005; g.fillStyle = done ? "#DCFCE7" : "#FEE2E2"; g.fillRect(70, y - 50, Wd - 140, 100); F(800, 40); g.fillStyle = done ? "#166534" : "#B91C1C";
+    g.fillText(done ? "✓ FULLY PAID" : "BALANCE TO GET", 100, y + 14); if (!done) { g.textAlign = "right"; g.fillText(rs(x.balance), Wd - 100, y + 14); g.textAlign = "left"; }
+    F(500, 24); g.fillStyle = "#94A3B8"; g.fillText("Akruthi Apparrel Unit-II  ·  generated " + dmy(new Date()), 70, Ht - 50);
+    return new Promise(r => c.toBlob(r, "image/png")); };
+  const sendText = async x => { const w = window.open("about:blank", "_blank"), t = slip(x, await (x._wl || workLines(x))), u = "https://wa.me/91" + x.s.phone + "?text=" + encodeURIComponent(t); if (w) w.location.href = u; else location.href = u; };
+  const sendImage = async x => { const b = await slipImage(x, await (x._wl || workLines(x))), f = new File([b], "Pay slip " + x.s.name.replace(/[^\w ]/g, "") + ".png", { type: "image/png" });
+    if (navigator.canShare && navigator.canShare({ files: [f] })) { try { await navigator.share({ files: [f], text: "Pay slip · " + x.s.name + " · " + wk }); } catch (e) {} }
+    else { const a = document.createElement("a"); a.href = URL.createObjectURL(b); a.download = f.name; a.click(); alert("Slip saved to your phone. Send it on WhatsApp from Gallery / Downloads."); } };
+  const sendSlip = x => { const box = document.getElementById("pb_" + x.s.id);
+    const html = `<div style="background:#F0FDF4;border:1px solid #86EFAC;border-radius:16px;padding:12px;display:flex;flex-direction:column;gap:8px;margin-top:6px"><b>💬 Send pay slip to ${esc(x.s.name)}</b>
+      <div class="grid2"><button class="pri" data-si="${x.s.id}" style="background:#0F766E">📄 Slip image</button><button data-st="${x.s.id}" style="border-radius:12px;font-weight:700;background:#DCFCE7;color:#166534">💬 Text</button></div>
+      <div class="mut" style="font-size:12px">Slip image: a proper slip picture, pick WhatsApp and the person. Text: opens their WhatsApp chat directly.</div></div>`;
+    if (!box) return sendText(x); box.innerHTML = html;
+    const pre = workLines(x); x._wl = pre; box.querySelector("[data-si]").onclick = () => sendImage(x); box.querySelector("[data-st]").onclick = () => sendText(x); };
   document.querySelectorAll("[data-wa]").forEach(bt => bt.onclick = () => sendSlip(D.P[bt.dataset.wa]));
   const askUpi = async x => { const v = prompt("UPI ID of " + x.s.name + " (like name@okaxis or phone@ybl)", x.s.upi || ""); if (v === null) return null;
     const u = v.trim(); if (u && !/^[\w.\-]+@[\w.\-]+$/.test(u)) { alert("This does not look like a UPI ID"); return null; }
@@ -1287,17 +1328,17 @@ function bindPay(D, wk, panePay){
       x.paid += v; x.balance -= v; x.entries.push({ kind, amount: v });
       box.innerHTML = `<div style="background:#ECFDF5;border-radius:14px;padding:10px;display:flex;flex-direction:column;gap:8px"><b style="color:#166534">✓ ${rs(v)} marked paid</b>
         <button class="pri" id="ps_${x.s.id}" style="background:#16A34A">💬 Send pay slip on WhatsApp</button><a href="#" id="pd_${x.s.id}" class="mut" style="text-align:center">Done</a></div>`;
-      document.getElementById("ps_" + x.s.id).onclick = () => { sendSlip(x); panePay(); };
+      document.getElementById("ps_" + x.s.id).onclick = () => sendSlip(x);
       document.getElementById("pd_" + x.s.id).onclick = ev => { ev.preventDefault(); panePay(); };
     }; };
   const payPanel = x => { const box = document.getElementById("pb_" + x.s.id), due = Math.max(x.balance, 0), id = x.s.id;
     if (box.innerHTML) { box.innerHTML = ""; return; }
-    const reasons = [["esi", "🏥 ESI / PF"], ["canteen", "🍱 Canteen"], ["room", "🏠 Room rent"], ["other", "📝 Other"]];
+    const reasons = [["esi", "🏥", "ESI / PF"], ["canteen", "🍱", "Canteen"], ["room", "🏠", "Room rent"], ["other", "📝", "Other"]];
     box.innerHTML = `<div style="background:#F0F9FF;border:1px solid #7DD3FC;border-radius:16px;padding:12px;display:flex;flex-direction:column;gap:10px;margin-top:6px">
       <div style="display:flex;justify-content:space-between"><span class="mut">Due this week</span><b>${rs(due)}</b></div>
       <div><div class="cap" style="margin:0 0 6px">CUT ANYTHING? (optional)</div>
-        <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px">${reasons.map(([k, l]) => `<button data-cr="${k}" style="border-radius:12px;padding:9px 4px;font-weight:700;border:2px solid #FCA5A5;background:#fff;color:#B91C1C">${l}</button>`).join("")}</div>
-        <label id="cutl_${id}" class="hide" style="margin-top:6px"><span id="cutn_${id}">Cut</span> ₹<input id="cuta_${id}" inputmode="decimal" placeholder="amount"></label></div>
+        <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:6px">${reasons.map(([k, ic, l]) => `<button data-cr="${k}" style="border-radius:12px;padding:8px 2px;border:2px solid #FECACA;background:#fff;color:#B91C1C;display:flex;flex-direction:column;align-items:center;gap:2px;font-size:11px;font-weight:700"><span style="font-size:20px;line-height:1">${ic}</span>${l}</button>`).join("")}</div>
+        <div style="display:grid;grid-template-columns:1fr 1.4fr;gap:8px;margin-top:8px"><label style="margin:0">Cut ₹<input id="cuta_${id}" inputmode="decimal" placeholder="0"></label><label style="margin:0">Note<input id="cutnote_${id}" placeholder="optional"></label></div></div>
       <div style="display:flex;justify-content:space-between;align-items:center;background:#fff;border-radius:12px;padding:10px 12px"><b>Pay now</b><b id="fin_${id}" style="font-size:22px;color:#0F766E">${rs(due)}</b></div>
       <label style="margin:0">UPI ID of ${esc(x.s.name)}<input id="upi_${id}" value="${esc(x.s.upi || "")}" placeholder="like 9876543210@ybl" autocomplete="off"></label>
       ${upiLinks(x.s.upi || "x@x", x.s.name, due, "Pay " + wk, "ul_" + id)}
@@ -1305,30 +1346,31 @@ function bindPay(D, wk, panePay){
       <button id="cash_${id}" style="border-radius:12px;font-weight:700;background:#F1F5F9;padding:10px">💵 Paid in cash instead</button>
       <div id="pmsg_${id}"></div></div>`;
     let reason = null; const $ = k => document.getElementById(k + "_" + id);
-    const cut = () => reason ? Math.max(parseFloat($("cuta").value) || 0, 0) : 0, fin = () => Math.round(Math.max(due - cut(), 0) * 100) / 100;
+    const cut = () => Math.max(parseFloat($("cuta").value) || 0, 0), fin = () => Math.round(Math.max(due - cut(), 0) * 100) / 100;
     const upd = () => { $("fin").textContent = rs(fin()); const u = $("upi").value.trim();
       document.querySelectorAll("#ul_" + id + " a").forEach(l => l.href = l.dataset.ul + upiQ(u, x.s.name, fin(), "Pay " + wk)); };
     box.querySelectorAll("[data-cr]").forEach(b => b.onclick = () => { const on = reason !== b.dataset.cr; reason = on ? b.dataset.cr : null;
       box.querySelectorAll("[data-cr]").forEach(o => { const sel = o.dataset.cr === reason; o.style.background = sel ? "#B91C1C" : "#fff"; o.style.color = sel ? "#fff" : "#B91C1C"; });
-      $("cutl").classList.toggle("hide", !reason); $("cutn").textContent = reason ? REASON[reason] + " cut" : "Cut"; if (reason) $("cuta").focus(); upd(); });
+      if (reason) $("cuta").focus(); upd(); });
     $("cuta").oninput = upd; $("upi").oninput = upd; upd();
     const record = async (kind, amt, c) => { const ids = [];
-      if (c > 0) { const { data, error } = await db.from("pay_entries").insert({ staff_id: id, week_start: D.from, kind: "deduct", reason, amount: c }).select("id").single(); if (error) return alert(errText(error)); ids.push(data.id); }
+      if (c > 0) { const { data, error } = await db.from("pay_entries").insert({ staff_id: id, week_start: D.from, kind: "deduct", reason: reason || "other", amount: c, note: $("cutnote") ? $("cutnote").value.trim() || null : null }).select("id").single(); if (error) return alert(errText(error)); ids.push(data.id); }
       if (amt > 0) { const { data, error } = await db.from("pay_entries").insert({ staff_id: id, week_start: D.from, kind, amount: amt }).select("id").single(); if (error) return alert(errText(error)); ids.push(data.id); }
       const c2 = c; x.cut += c2; x.due -= c2; x.paid += amt; x.balance = x.due - x.paid; if (c2) x.entries.push({ kind: "deduct", reason, amount: c2 }); x.entries.push({ kind, amount: amt });
       box.innerHTML = `<div style="background:#ECFDF5;border:1px solid #86EFAC;border-radius:14px;padding:12px;display:flex;flex-direction:column;gap:8px;margin-top:6px">
         <b style="color:#166534">✓ ${rs(amt)} saved as paid${c2 ? " · " + REASON[reason] + " cut " + rs(c2) : ""}</b>
         <button class="pri" id="slip_${id}" style="background:#16A34A">💬 Send pay slip on WhatsApp</button>
         <div class="grid2"><button id="done_${id}" style="border-radius:12px;font-weight:700;background:#F1F5F9;padding:10px">Done</button><button id="undo_${id}" style="border-radius:12px;font-weight:700;background:#FEE2E2;color:#B91C1C;padding:10px">Payment failed · undo</button></div></div>`;
-      $("slip").onclick = () => { sendSlip(x); panePay(); }; $("done").onclick = () => panePay();
+      $("slip").onclick = () => sendSlip(x); $("done").onclick = () => panePay();
       $("undo").onclick = async () => { if (!confirm("Remove this payment" + (c2 ? " and the cut" : "") + "?")) return; const { error } = await db.from("pay_entries").delete().in("id", ids); if (error) return alert(errText(error)); panePay(); }; };
     document.querySelectorAll("#ul_" + id + " a").forEach(l => l.onclick = ev => { const u = $("upi").value.trim(), m = $("pmsg");
       if (!/^[\w.\-]+@[\w.\-]+$/.test(u)) { ev.preventDefault(); return msg(m, "Type the UPI ID first (like 9876543210@ybl)", "err"); }
       if (!(fin() > 0)) { ev.preventDefault(); return msg(m, "Nothing to pay", "err"); }
       if (reason && !(cut() > 0)) { ev.preventDefault(); return msg(m, "Type the cut amount, or tap the reason again to remove it", "err"); }
+      if (!reason && cut() > 0) { ev.preventDefault(); return msg(m, "Tap a reason for the cut", "err"); }
       if (u !== (x.s.upi || "")) { x.s.upi = u; db.rpc("staff_set", { p_staff: id, p_upi: u }); }
       const amt = fin(), c = cut(); setTimeout(() => record("paid_gpay", amt, c), 200); });
-    $("cash").onclick = () => { if (reason && !(cut() > 0)) return msg($("pmsg"), "Type the cut amount", "err"); if (confirm("Gave " + rs(fin()) + " in cash to " + x.s.name + "?")) record("paid_cash", fin(), cut()); };
+    $("cash").onclick = () => { if (reason && !(cut() > 0)) return msg($("pmsg"), "Type the cut amount", "err"); if (!reason && cut() > 0) return msg($("pmsg"), "Tap a reason for the cut", "err"); if (confirm("Gave " + rs(fin()) + " in cash to " + x.s.name + "?")) record("paid_cash", fin(), cut()); };
   };
   document.querySelectorAll("[data-upi]").forEach(bt => bt.onclick = ev => { ev.preventDefault(); payPanel(D.P[bt.dataset.upi]); });
   document.querySelectorAll("[data-upigo]").forEach(a => a.onclick = () => { const x = D.P[a.dataset.upigo], amt = Math.round(Math.max(x.balance, 0) * 100) / 100, id = x.s.id;
@@ -1338,11 +1380,30 @@ function bindPay(D, wk, panePay){
         <b style="color:#166534">✓ ${rs(amt)} saved as paid by UPI</b><button class="pri" id="slip_${id}" style="background:#16A34A">💬 Send pay slip on WhatsApp</button>
         <div class="grid2"><button id="done_${id}" style="border-radius:12px;font-weight:700;background:#F1F5F9;padding:10px">Done</button><button id="undo_${id}" style="border-radius:12px;font-weight:700;background:#FEE2E2;color:#B91C1C;padding:10px">Payment failed · undo</button></div></div>`;
       box.scrollIntoView({ block: "center" });
-      document.getElementById("slip_" + id).onclick = () => { sendSlip(x); panePay(); }; document.getElementById("done_" + id).onclick = () => panePay();
+      document.getElementById("slip_" + id).onclick = () => sendSlip(x); document.getElementById("done_" + id).onclick = () => panePay();
       document.getElementById("undo_" + id).onclick = async () => { if (!confirm("Remove this payment?")) return; const { error } = await db.from("pay_entries").delete().eq("id", data.id); if (error) return alert(errText(error)); panePay(); }; }, 300); });
   document.querySelectorAll("#pane [data-who]").forEach(el => el.onclick = () => { const b = document.getElementById("who_" + el.dataset.who); if (b) b.classList.toggle("hide"); });
   document.querySelectorAll("#pane [data-hist]").forEach(el => el.onclick = ev => { ev.preventDefault(); HIST = { id: el.dataset.hist }; TAB = "history"; bossView(); window.scrollTo(0, 0); });
   document.querySelectorAll("[data-cash]").forEach(bt => bt.onclick = () => { const x = D.P[bt.dataset.cash]; afterPay(x, "paid_cash", Math.max(x.balance, 0)); });
+  document.querySelectorAll("[data-cutbox]").forEach(bt => bt.onclick = () => { const id = bt.dataset.cutbox, x = D.P[id], box = document.getElementById("cutbox_" + id);
+    if (box.innerHTML) { box.innerHTML = ""; return; }
+    const R = [["esi", "🏥", "ESI / PF"], ["canteen", "🍱", "Canteen"], ["room", "🏠", "Room rent"], ["other", "📝", "Other"]];
+    box.innerHTML = `<div style="background:#FFF7F7;border:1px solid #FECACA;border-radius:16px;padding:12px;display:flex;flex-direction:column;gap:10px">
+      <div style="display:flex;justify-content:space-between;align-items:center"><b>✂️ Cut from this week</b><span class="mut" style="font-size:12px">this week only</span></div>
+      <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:6px">${R.map(([k, ic, l]) => `<button data-ck="${k}" style="border-radius:12px;padding:8px 2px;border:2px solid #FECACA;background:#fff;color:#B91C1C;display:flex;flex-direction:column;align-items:center;gap:2px;font-size:11px;font-weight:700"><span style="font-size:20px;line-height:1">${ic}</span>${l}</button>`).join("")}</div>
+      <div style="display:grid;grid-template-columns:1fr 1.4fr;gap:8px"><label style="margin:0">Amount ₹<input id="ca_${id}" inputmode="decimal" placeholder="0"></label><label style="margin:0">Note<input id="cn_${id}" placeholder="optional"></label></div>
+      <div style="display:flex;justify-content:space-between;background:#fff;border-radius:12px;padding:8px 12px"><span class="mut">Balance after cut</span><b id="cb_${id}">${rs(Math.max(x.balance, 0))}</b></div>
+      <div class="grid2"><button class="pri" id="cs_${id}" style="background:#B91C1C">Save cut</button><button id="cx_${id}" style="border-radius:12px;font-weight:700;background:#F1F5F9">Cancel</button></div>
+      <div id="cm_${id}"></div></div>`;
+    let k = null; const ca = document.getElementById("ca_" + id), cb = document.getElementById("cb_" + id);
+    const upd = () => cb.textContent = rs(Math.max(x.balance - (parseFloat(ca.value) || 0), 0));
+    ca.oninput = upd;
+    box.querySelectorAll("[data-ck]").forEach(b => b.onclick = () => { k = b.dataset.ck; box.querySelectorAll("[data-ck]").forEach(o => { const on = o === b; o.style.background = on ? "#B91C1C" : "#fff"; o.style.color = on ? "#fff" : "#B91C1C"; }); ca.focus(); });
+    document.getElementById("cx_" + id).onclick = () => box.innerHTML = "";
+    document.getElementById("cs_" + id).onclick = async () => { const m = document.getElementById("cm_" + id), a = parseFloat(ca.value);
+      if (!k) return msg(m, "Tap a reason first", "err"); if (!(a > 0)) return msg(m, "Type the amount", "err");
+      const { error } = await addEntry(id, "deduct", Math.round(a * 100) / 100, k, document.getElementById("cn_" + id).value.trim() || null); if (error) return msg(m, errText(error), "err");
+      localStorage.setItem("sg_payopen", id); panePay(); }; });
   document.querySelectorAll("[data-pe]").forEach(bt => bt.onclick = async () => {
     const kind = bt.dataset.pe, reason = bt.dataset.r || null, label = kind === "deduct" ? REASON[reason] + " cut" : { advance: "Advance given", bonus: "Bonus" }[kind];
     const v = prompt(label + " — amount ₹", ""); if (v === null) return;
@@ -1404,7 +1465,8 @@ async function panePay(){
           <div id="more_${x.s.id}" class="hide" style="display:flex;flex-direction:column;gap:10px;border-top:1px dashed #CBD5E1;padding-top:10px">
             <div class="grid2" style="gap:8px">
               <button data-upiset="${x.s.id}" style="border-radius:14px;padding:10px;font-weight:700;background:${x.s.upi ? "#DCFCE7" : "#FEF3C7"};color:${x.s.upi ? "#166534" : "#92400E"}">🏦 UPI ${x.s.upi ? "✓" : "· add"}${x.s.upi ? `<div style="font-size:11px;font-weight:500;opacity:.8;overflow:hidden;text-overflow:ellipsis">${esc(x.s.upi)}</div>` : ""}</button>
-              <button data-pe="deduct" data-r="other" data-s="${x.s.id}" style="border-radius:14px;padding:10px;font-weight:700;background:#FEE2E2;color:#B91C1C">✂️ Cut</button></div>
+              <button data-cutbox="${x.s.id}" style="border-radius:14px;padding:10px;font-weight:700;background:#FEE2E2;color:#B91C1C">✂️ Cut</button></div>
+            <div id="cutbox_${x.s.id}"></div>
             ${stmt(x, true)}</div></div>` : ""}`}
       </div>`; }).join("") || `<div class="card mut">Nobody to pay yet</div>`}`);
   const so = document.getElementById("showown"); if (so) so.onclick = () => { localStorage.setItem("sg_showpay", "1"); panePay(); };
