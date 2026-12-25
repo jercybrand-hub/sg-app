@@ -285,7 +285,7 @@ window.addEventListener("online", flushQueue);
 
 /* ---------- tailor ---------- */
 /* ---------- helper (view only, shifts come in a later version) ---------- */
-const APPV = "10.3 · 25 Dec";
+const APPV = "10.4 · 25 Dec";
 let WTAB = "home";
 /* ---------- phone Back button: go to the previous page inside the app ---------- */
 let NAV_POP = false;
@@ -1158,8 +1158,9 @@ async function paneDash(){
 }
 const n0 = v => Number(v || 0).toLocaleString("en-IN");
 function personCard(x){
-  return `<div class="card" style="border:1px solid #BFDBFE;border-radius:20px;gap:10px">
-    <div class="row"><div><strong style="font-size:17px">${esc(x.s.name)}</strong><div class="mut">${x.s.role}${x.s.active ? "" : " · off"} · ${esc(x.s.phone)}</div></div><a href="tel:${esc(x.s.phone)}" class="callbtn">Call</a></div>
+  return `<div class="card" style="border:1px solid #BFDBFE;border-radius:20px;gap:10px;margin-top:8px">
+    <div class="row"><div data-who="${x.s.id}" style="cursor:pointer"><strong style="font-size:17px">${esc(x.s.name)} <span style="font-size:12px;color:#94A3B8">▾</span></strong><div class="mut">${x.s.role}${x.s.active ? "" : " · off"} · ${esc(x.s.phone)}</div></div><a href="tel:${esc(x.s.phone)}" class="callbtn">Call</a></div>
+    ${whoBox(x)}
     ${x.s.role === "tailor" ? `<div class="grid2"><div class="tile" style="background:#EFF6FF"><span class="mut">Today</span><b>${rs(x.todayPay || 0)} · ${x.todayPcs || 0} pcs</b></div><div class="tile" style="background:#EFF6FF"><span class="mut">Today's work</span><b style="font-size:13px">${esc(x.todayOps || "—")}</b></div></div>` : ""}
     <div class="grid3"><div class="tile"><span class="mut">${x.s.role === "tailor" ? "Pieces this week" : "Shifts"}</span><b>${x.s.role === "tailor" ? x.pcs : x.shifts}</b></div><div class="tile"><span class="mut">This week</span><b>${rs(x.due)}</b></div><div class="tile"><span class="mut">Cuts${x.adv ? " · adv" : ""}</span><b style="color:#B91C1C">${x.cut || x.adv ? "−" + rs(x.cut + (x.adv || 0)) : "—"}</b></div></div>
     ${can("sup_pay") && x.s.role !== "supervisor" ? `<div style="display:flex;flex-direction:column;gap:6px"><span class="cap" style="margin:0">WEEKLY CUTS</span><div style="display:flex;gap:6px;flex-wrap:wrap">${AUTOCUT.map(([k, l, ic, kind]) => Number(x.s[k]) > 0
@@ -1180,7 +1181,7 @@ async function panePeople(role){
   const hideOwn = x => x.s.id === ME.id && localStorage.getItem("sg_showpay") !== "1";
   pane(weekBar(() => panePeople(role)) + `<div class="card dark"><span style="color:#CBD5E1;font-size:13px">${{ tailor: "Tailors", helper: "Helpers", supervisor: "Supervisors" }[role]} · ${L.filter(x => x.s.active).length} working</span>
       <div class="num">${rs(L.filter(x => !hideOwn(x)).reduce((s, x) => s + x.earned + x.bonus, 0))}</div><span style="color:#CBD5E1;font-size:12px">${role === "tailor" ? n0(L.reduce((s, x) => s + x.pcs, 0)) + " pcs this week" : L.reduce((s, x) => s + x.shifts, 0) + " shifts this week"}</span></div>
-    ${L.map(x => hideOwn(x) ? `<div class="card"><div class="row"><b>${esc(x.s.name)} (you)</b><button class="sm" id="showown">Show</button></div></div>` : personCard(x) + (role === "tailor" ? `<a href="#" class="card" data-t="assign" data-asgt="${x.s.id}" style="margin-top:-8px;padding:10px 14px;text-decoration:none;color:inherit"><div class="row"><span class="mut">Work: ${(x.s.assigned_ops || []).map(id => OPS.find(o => o.id === id)).filter(Boolean).map(o => "Line " + o.line + " · " + esc(o.name)).join(", ") || "not set"}</span><b style="color:var(--blue)">Set ›</b></div></a>` : "")).join("") || `<div class="card mut">Nobody added yet</div>`}`);
+    ${L.map(x => hideOwn(x) ? `<div class="card"><div class="row"><b>${esc(x.s.name)} (you)</b><button class="sm" id="showown">Show</button></div></div>` : personCard(x) + (role === "tailor" ? `<a href="#" class="card" data-t="assign" data-asgt="${x.s.id}" style="margin-top:-4px;margin-bottom:16px;padding:10px 14px;text-decoration:none;color:inherit"><div class="row"><span class="mut">Work: ${(x.s.assigned_ops || []).map(id => OPS.find(o => o.id === id)).filter(Boolean).map(o => "Line " + o.line + " · " + esc(o.name)).join(", ") || "not set"}</span><b style="color:var(--blue)">Set ›</b></div></a>` : "")).join("") || `<div class="card mut">Nobody added yet</div>`}`);
   document.querySelectorAll("[data-asgt]").forEach(a => a.addEventListener("click", () => localStorage.setItem("sg_asg", JSON.stringify({ tailor: a.dataset.asgt })), true));
   const so = document.getElementById("showown"); if (so) so.onclick = () => { localStorage.setItem("sg_showpay", "1"); panePeople(role); };
   if (can("sup_pay")) bindPay(D, `${dmy(a)} – ${dmy(b)}`, () => panePeople(role));
@@ -1242,6 +1243,9 @@ const stmt = (x, canDel) => `<div><div class="cap" style="margin:0 0 2px">THIS W
   ${x.entries.map(e => { const plus = e.kind === "bonus", out = e.kind.startsWith("paid") || e.kind === "advance";
     return stmtRow(entryIcon(e), plus ? "#DCFCE7" : out ? "#E0F2FE" : "#FEE2E2", entryLabel(e), [e.note ? esc(e.note) : "", e.created_at ? dmy(e.created_at) : ""].filter(Boolean).join(" · "), (plus ? "+" : out ? "" : "−") + rs(e.amount), plus ? "#166534" : out ? "#0369A1" : "#B91C1C", canDel && e.id); }).join("")}
   <div style="display:flex;justify-content:space-between;padding-top:8px"><b>${x.balance > 0.005 ? "Balance to pay" : "Settled"}</b><b style="color:${x.balance > 0.005 ? "#B91C1C" : "#16A34A"}">${x.balance > 0.005 ? rs(x.balance) : "✓"}</b></div></div>`;
+const whoBox = x => `<div id="who_${x.s.id}" class="hide" style="background:#F0FDF4;border:1px solid #BBF7D0;border-radius:14px;padding:10px 12px;display:flex;align-items:center;justify-content:space-between;gap:8px">
+  <div style="min-width:0"><div style="font-size:11px;font-weight:700;color:#166534;letter-spacing:.5px">🏦 UPI ID</div><div style="font-weight:700;font-size:15px;word-break:break-all">${x.s.upi ? esc(x.s.upi) : '<span class="mut">not added</span>'}</div><div class="mut" style="font-size:12px">📞 ${esc(x.s.phone || "")}</div></div>
+  ${can("sup_pay") ? `<button class="sm" data-upiset="${x.s.id}">${x.s.upi ? "Change" : "Add"}</button>` : ""}</div>`;
 const chip = (attr, ic, l, fg, bg) => `<a href="#" ${attr} style="flex:1;display:flex;flex-direction:column;align-items:center;gap:2px;text-decoration:none;background:${bg};color:${fg};border-radius:12px;padding:8px 4px;font-size:12px;font-weight:700"><span style="font-size:18px;line-height:1">${ic}</span>${l}</a>`;
 const cutKeys = st => ["esi", ...(st.cut_canteen ? ["canteen"] : []), ...(st.cut_room ? ["room"] : []), "other"];
 const entryIcon = e => e.kind === "deduct" ? (CUTIC[e.reason] || "✂️") : { advance: "💸", bonus: "🎁", paid_gpay: "📲", paid_cash: "💵" }[e.kind] || "•";
@@ -1336,6 +1340,7 @@ function bindPay(D, wk, panePay){
       box.scrollIntoView({ block: "center" });
       document.getElementById("slip_" + id).onclick = () => { sendSlip(x); panePay(); }; document.getElementById("done_" + id).onclick = () => panePay();
       document.getElementById("undo_" + id).onclick = async () => { if (!confirm("Remove this payment?")) return; const { error } = await db.from("pay_entries").delete().eq("id", data.id); if (error) return alert(errText(error)); panePay(); }; }, 300); });
+  document.querySelectorAll("#pane [data-who]").forEach(el => el.onclick = () => { const b = document.getElementById("who_" + el.dataset.who); if (b) b.classList.toggle("hide"); });
   document.querySelectorAll("#pane [data-hist]").forEach(el => el.onclick = ev => { ev.preventDefault(); HIST = { id: el.dataset.hist }; TAB = "history"; bossView(); window.scrollTo(0, 0); });
   document.querySelectorAll("[data-cash]").forEach(bt => bt.onclick = () => { const x = D.P[bt.dataset.cash]; afterPay(x, "paid_cash", Math.max(x.balance, 0)); });
   document.querySelectorAll("[data-pe]").forEach(bt => bt.onclick = async () => {
@@ -1382,11 +1387,12 @@ async function panePay(){
       return `<button data-pf="${r}" style="border-radius:14px;padding:11px 4px;font-weight:700;border:2px solid #0F766E;background:${f === r ? "#0F766E" : "#fff"};color:${f === r ? "#fff" : "#0F766E"}">${l}${n ? ` <span style="background:#DC2626;color:#fff;border-radius:999px;padding:1px 7px;font-size:12px">${n}</span>` : ""}</button>`; }).join("")}</div>
     ${people.map(x => { const [fg, bg] = ROLEC[x.s.role] || ROLEC.tailor, bal = Math.max(x.balance, 0), due = bal > 0.005, hid = hideRow(x);
       const line = (l, v, c) => `<div style="display:flex;justify-content:space-between;font-size:14px"><span class="mut">${l}</span><b style="color:${c || "inherit"}">${v}</b></div>`;
-      return `<div class="card" style="gap:10px;border-left:6px solid ${due ? "#DC2626" : "#16A34A"}">
+      return `<div class="card" style="gap:10px;border-left:6px solid ${due ? "#DC2626" : "#16A34A"};margin-bottom:16px">
         <div style="display:grid;grid-template-columns:auto 1fr auto;gap:12px;align-items:center">
           <span style="width:44px;height:44px;border-radius:14px;background:${bg};color:${fg};display:flex;align-items:center;justify-content:center;font-weight:800">${esc(initials(x.s.name))}</span>
-          <div style="min-width:0" ${hid ? "" : `data-hist="${x.s.id}"`}><b style="font-size:16px">${esc(x.s.name)}${x.s.id === ME.id ? " (you)" : ""}</b><div class="mut" style="font-size:13px">${x.s.role === "tailor" ? n0(x.pcs) + " pcs" + (x.pending ? " · " + x.pending + " no rate" : "") : x.shifts + " shifts" + (x.unconf ? " · " + x.unconf + " not OK" : "")}</div></div>
+          <div style="min-width:0;cursor:pointer" ${hid ? "" : `data-who="${x.s.id}"`}><b style="font-size:16px">${esc(x.s.name)}${x.s.id === ME.id ? " (you)" : ""} <span style="font-size:12px;color:#94A3B8">▾</span></b><div class="mut" style="font-size:13px">${x.s.role === "tailor" ? n0(x.pcs) + " pcs" + (x.pending ? " · " + x.pending + " no rate" : "") : x.shifts + " shifts" + (x.unconf ? " · " + x.unconf + " not OK" : "")}</div></div>
           <div style="text-align:right">${hid ? `<button class="sm" id="showown">Show</button>` : due ? `<div style="font-size:11px;color:#B91C1C;font-weight:700">TO PAY</div><div style="font-size:20px;font-weight:800;color:#B91C1C">${rs(bal)}</div>` : `<div style="font-size:15px;font-weight:800;color:#16A34A">✓ Paid</div>`}</div></div>
+        ${hid ? "" : whoBox(x)}
         ${hid ? "" : `<div style="background:#F8FAFC;border-radius:12px;padding:8px 10px;display:flex;flex-direction:column;gap:3px">
           ${line("Work pay", rs(x.earned))}${x.bonus ? line("Bonus", "+" + rs(x.bonus), "#166534") : ""}${x.autos.map(c => line(c.ic + " " + c.l, "−" + rs(c.amount), "#B91C1C")).join("")}${x.cut - x.autos.reduce((a, c) => a + c.amount, 0) > 0.005 ? line("📝 Other cuts", "−" + rs(x.cut - x.autos.reduce((a, c) => a + c.amount, 0)), "#B91C1C") : ""}
           ${line("Total due", rs(x.due))}${x.adv ? line("💸 Advance given", rs(x.adv), "#1D4ED8") : ""}${x.paid - (x.adv || 0) > 0.005 ? line("Paid", rs(x.paid - (x.adv || 0)), "#166534") : ""}</div>
@@ -1639,7 +1645,7 @@ async function historyHtml(staff, year){
     ${keys.map((w, i) => { const W = weeks[w], days = {};
       W.rows.forEach(r => (days[r.day] = days[r.day] || []).push(r));
       const dk = Object.keys(days).sort().reverse();
-      return `<div class="card" style="gap:10px;border-left:6px solid ${W.bal > 0.005 ? "#DC2626" : "#16A34A"}">
+      return `<div class="card" style="gap:10px;border-left:6px solid ${W.bal > 0.005 ? "#DC2626" : "#16A34A"};margin-bottom:16px">
         <div style="display:flex;justify-content:space-between;align-items:center"><div><b style="font-size:16px">${dmy(w)} – ${dmy(addDays(w, 6))}</b>${i === 0 && ymd(weekStart()) === w ? ' <span class="pill" style="background:#DBEAFE;color:#1D4ED8">this week</span>' : ""}</div>
           <span class="pill" style="background:${W.bal > 0.005 ? "#FEE2E2" : "#DCFCE7"};color:${W.bal > 0.005 ? "#B91C1C" : "#166534"}">${W.bal > 0.005 ? "To pay " + rs(W.bal) : "✓ Paid"}</span></div>
         <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:6px">${cell(unit === "pcs" ? "PIECES" : "SHIFTS", n0(W.pcs))}${cell("EARNED", rs(W.amt))}${cell("CUTS", W.cut ? "−" + rs(W.cut) : "—", W.cut ? "#B91C1C" : "")}${cell("PAID", W.paid ? rs(W.paid) : "—", W.paid ? "#0369A1" : "")}</div>
