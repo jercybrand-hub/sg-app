@@ -285,7 +285,7 @@ window.addEventListener("online", flushQueue);
 
 /* ---------- tailor ---------- */
 /* ---------- helper (view only, shifts come in a later version) ---------- */
-const APPV = "9.5 · 25 Dec";
+const APPV = "9.6 · 25 Dec";
 let WTAB = "home";
 /* ---------- phone Back button: go to the previous page inside the app ---------- */
 let NAV_POP = false;
@@ -499,7 +499,7 @@ function bossView(){
   const owner = ME.role === "owner";
   const SEC = [
     ["Work", [...(owner ? [["dash","Dashboard","🏠"]] : []), ["book","Styles · job cards","🧾"], ["scanin","Input","📥"], ["lines","Lines","🏭"], ["stock","Stock · bundles","📦"], ["live","Live bundles","⏱️"]]],
-    ["People", [["assign","Set tailor work","🧵"], ["shifts","Shifts","🕗"], ["tailors","Tailors","✂️"], ["helpers","Helpers","🤝"], ...(owner ? [["supers","Supervisors","🧑‍💼"]] : []), ["today","Today's work","📋"], ["history","Work history","🕘"]]],
+    ["People", [...(can("sup_hire") ? [["hire","Hire staff","➕"]] : []), ["assign","Set tailor work","🧵"], ["shifts","Shifts","🕗"], ["tailors","Tailors","✂️"], ["helpers","Helpers","🤝"], ...(owner ? [["supers","Supervisors","🧑‍💼"]] : []), ["today","Today's work","📋"], ["history","Work history","🕘"]]],
     ["Money", [...(can("sup_pay") ? [["pay","Weekly pay","💵"]] : []), ["bill","Company bill & DC","🧮"]]],
     ["Setup", [["ratecards","Rate cards","🏷️"], ["ops","Operations","⚙️"], ...(owner ? [["staff","Staff & access","🔐"]] : [])]],
   ];
@@ -538,9 +538,9 @@ function bossView(){
     const { error } = await db.from("settings").upsert({ key: "logo", value: url }); if (error) return alert(errText(error));
     SETTINGS.logo = url; bossView();
   };
-  const gate = { pay: "sup_pay", styles: "sup_styles", rates: "sup_rates" };
+  const gate = { pay: "sup_pay", styles: "sup_styles", rates: "sup_rates", hire: "sup_hire" };
   if (gate[TAB] && !can(gate[TAB])) return pane(`<div class="card warn">The owner has turned this off for you.</div>`);
-  ({ dash: paneDash, shome: paneSupHome, scanin: paneScanIn, today: paneToday, shifts: paneShifts, pay: panePay, bill: paneBill, staff: paneStaff, styles: paneStyles, rates: paneRates, ops: paneOps,
+  ({ dash: paneDash, shome: paneSupHome, scanin: paneScanIn, today: paneToday, shifts: paneShifts, pay: panePay, hire: paneHire, bill: paneBill, staff: paneStaff, styles: paneStyles, rates: paneRates, ops: paneOps,
      live: paneLive, history: paneHistory, alerts: paneAlerts, assign: paneAssign, book: paneBook, lines: paneLines, ratecards: paneRateCards, stock: paneStock,
      myadv: () => { pane(`<div id="advbox"></div>`); advanceBox(); }, myacct: paneMyAcct, tailors: () => panePeople("tailor"), helpers: () => panePeople("helper"), supers: () => panePeople("supervisor") }[TAB] || paneToday)();
 }
@@ -982,7 +982,7 @@ async function paneOps(){
 async function weekData(a, b){
   const from = ymd(a), to = ymd(b), endTs = addDays(b, 1);
   const [{ data: staff }, { data: work }, { data: sh }, { data: pe }, { data: outs }] = await Promise.all([
-    db.from("staff").select("id,name,phone,role,shift_rate,active,assigned_op,assigned_ops").order("name"),
+    db.from("staff").select("id,name,phone,role,shift_rate,active,assigned_op,assigned_ops,upi").order("name"),
     db.from("work").select("staff_id,operation_id,qty,rate,deduct_pct,done_at").gte("done_at", a.toISOString()).lt("done_at", endTs.toISOString()).limit(20000),
     db.from("shifts").select("id,staff_id,day,shifts,confirmed").gte("day", from).lte("day", to),
     db.from("pay_entries").select("id,staff_id,kind,reason,amount,note,created_at").eq("week_start", from),
@@ -1208,31 +1208,61 @@ async function paneShifts(){
 }
 
 /* ---------- weekly pay ---------- */
+const CUTIC = { esi: "🏥", pf: "🏦", canteen: "🍱", room: "🏠", other: "📝" };
+const entryIcon = e => e.kind === "deduct" ? (CUTIC[e.reason] || "✂️") : { advance: "💸", bonus: "🎁", paid_gpay: "📲", paid_cash: "💵" }[e.kind] || "•";
+const tileBtn = (attr, ic, l, sub, fg, bg) => `<button ${attr} style="border:none;border-radius:14px;padding:10px 6px;background:${bg};color:${fg};display:flex;flex-direction:column;align-items:center;gap:3px;min-height:74px;justify-content:center"><span style="font-size:22px;line-height:1">${ic}</span><b style="font-size:13px">${l}</b>${sub ? `<span style="font-size:11px;opacity:.85">${sub}</span>` : ""}</button>`;
 async function panePay(){
   pane(weekBar(panePay) + `<div class="card mut">Loading…</div>`);
   const [a, b] = wkRange();
   const D = await weekData(a, b);
   const { data: reqs } = await db.from("advance_requests").select("id,staff_id,amount,note,created_at,staff(name)").eq("status", "pending").order("created_at");
   const showOwn = localStorage.getItem("sg_showpay") === "1";
-  const people = Object.values(D.P).filter(x => x.s.active || x.earned || x.paid).sort((x, y) => (x.s.role + x.s.name).localeCompare(y.s.role + y.s.name));
+  const all = Object.values(D.P).filter(x => x.s.active || x.earned || x.paid).sort((x, y) => (y.balance > 0.005) - (x.balance > 0.005) || x.s.name.localeCompare(y.s.name));
   const hideRow = x => x.s.id === ME.id && !showOwn;
   const money = (x, v) => hideRow(x) ? "₹ • • •" : rs(v);
-  const tot = people.reduce((s, x) => s + x.due, 0);
+  const F = localStorage.getItem("sg_payf") || "tailor";
+  const tabs = [["tailor", "✂️ Tailors"], ["helper", "🤝 Helpers"], ["supervisor", "🧑‍💼 Supers"]].filter(([r]) => all.some(x => x.s.role === r));
+  const f = tabs.some(t => t[0] === F) ? F : (tabs[0] || ["tailor"])[0];
+  const people = all.filter(x => x.s.role === f), vis = all.filter(x => !hideRow(x));
+  const T = k => vis.reduce((s, x) => s + Math.max(x[k], 0), 0);
+  const wk = `${dmy(a)} – ${dmy(b)}`, canEdit = x => !(x.s.id === ME.id && ME.role !== "owner");
+  const big = (l, v, c) => `<div style="background:rgba(255,255,255,.14);border-radius:12px;padding:8px"><div style="font-size:11px;color:#CCFBF1">${l}</div><div style="font-size:18px;font-weight:800;color:${c || "#fff"}">${v}</div></div>`;
   pane(weekBar(panePay) + `
-    ${(reqs || []).length ? `<div class="card" style="background:#FEF3C7"><h2>Advance requests</h2>${reqs.map(r => `<div class="item"><div><b>${esc(r.staff?.name)}</b> asks ${rs(r.amount)}<div class="mut">${dmy(r.created_at)}${r.note ? " · " + esc(r.note) : ""}</div></div>
+    <div class="card" style="background:linear-gradient(135deg,#0F766E,#0EA5E9);color:#fff;border-radius:20px">
+      <span class="cap" style="color:#CCFBF1">💵 WEEKLY PAY · ${wk}</span>
+      <div style="font-size:30px;font-weight:800">${rs(T("balance"))}<span style="font-size:14px;font-weight:600;color:#CCFBF1"> still to pay</span></div>
+      <div class="grid3" style="margin-top:6px">${big("TOTAL DUE", rs(T("due")))}${big("PAID", rs(T("paid")))}${big("SETTLED", vis.filter(x => x.balance <= 0.005).length + " / " + vis.length)}</div></div>
+    ${(reqs || []).length ? `<div class="card" style="background:#FEF3C7;gap:8px"><h2>🙋 Advance requests</h2>${reqs.map(r => `<div class="item"><div><b>${esc(r.staff?.name)}</b> asks ${rs(r.amount)}<div class="mut">${dmy(r.created_at)}${r.note ? " · " + esc(r.note) : ""}</div></div>
       <div class="row"><button class="sm pri" data-ok="${r.id}">Approve</button><button class="sm danger" data-no="${r.id}">Reject</button></div></div>`).join("")}<div class="mut">Approved advance is cut from this week's pay.</div></div>` : ""}
-    <div class="card dark"><span style="color:#CBD5E1;font-size:13px">Total to pay this week</span><div class="num">${people.some(hideRow) ? rs(tot - people.filter(hideRow).reduce((s, x) => s + x.due, 0)) + " + you" : rs(tot)}</div></div>
-    ${people.map(x => `<div class="card" style="gap:6px">
-      <div class="row"><div><b>${esc(x.s.name)}</b> <span class="pill">${x.s.role}</span></div>${hideRow(x) ? `<button class="sm" id="showown">Show</button>` : ""}</div>
-      <div class="mut">${x.s.role === "tailor" ? x.pcs + " pcs" + (x.pending ? " · " + x.pending + " waiting for rate" : "") : x.shifts + " shifts" + (x.unconf ? " · " + x.unconf + " waiting for OK" : "")} · work ${money(x, x.earned)}${x.bonus ? " · bonus +" + money(x, x.bonus) : ""}${x.cut ? " · advance/cut −" + money(x, x.cut) : ""}</div>
-      <div class="row"><div><b>Due ${money(x, x.due)}</b> · paid ${money(x, x.paid)}</div><b style="color:${x.balance > 0.005 ? "#B91C1C" : "#166534"}">${x.balance > 0.005 ? "Balance " + money(x, x.balance) : "Settled"}</b></div>
-      ${x.entries.length && !hideRow(x) ? `<div class="mut">${x.entries.map(e => `${entryLabel(e)} ${rs(e.amount)}${e.note ? " (" + esc(e.note) + ")" : ""} <a href="#" data-del="${e.id}" style="color:#B91C1C">✕</a>`).join(" · ")}</div>` : ""}
-      ${x.s.id === ME.id && ME.role !== "owner" ? "" : `<div class="row" style="justify-content:flex-start;gap:6px">
-        <button class="sm" data-pe="advance" data-s="${x.s.id}">− Advance</button>${Object.entries(REASON).map(([k, l]) => `<button class="sm" data-pe="deduct" data-r="${k}" data-s="${x.s.id}">− ${l}</button>`).join("")}<button class="sm" data-pe="bonus" data-s="${x.s.id}">+ Bonus</button>
-        <button class="sm pri" data-pe="paid_gpay" data-s="${x.s.id}" data-bal="${Math.max(x.balance, 0).toFixed(2)}">Paid GPay</button><button class="sm pri" data-pe="paid_cash" data-s="${x.s.id}" data-bal="${Math.max(x.balance, 0).toFixed(2)}">Paid cash</button>
-        <button class="sm" data-wa="${x.s.id}">WhatsApp slip</button></div>`}
-    </div>`).join("") || `<div class="card mut">Nobody to pay yet</div>`}`);
+    <div style="display:grid;grid-template-columns:repeat(${Math.max(tabs.length, 1)},1fr);gap:8px;margin-bottom:12px">${tabs.map(([r, l]) => { const n = all.filter(x => x.s.role === r && !hideRow(x) && x.balance > 0.005).length;
+      return `<button data-pf="${r}" style="border-radius:14px;padding:11px 4px;font-weight:700;border:2px solid #0F766E;background:${f === r ? "#0F766E" : "#fff"};color:${f === r ? "#fff" : "#0F766E"}">${l}${n ? ` <span style="background:#DC2626;color:#fff;border-radius:999px;padding:1px 7px;font-size:12px">${n}</span>` : ""}</button>`; }).join("")}</div>
+    ${people.map(x => { const [fg, bg] = ROLEC[x.s.role] || ROLEC.tailor, bal = Math.max(x.balance, 0), due = bal > 0.005, hid = hideRow(x);
+      const line = (l, v, c) => `<div style="display:flex;justify-content:space-between;font-size:14px"><span class="mut">${l}</span><b style="color:${c || "inherit"}">${v}</b></div>`;
+      return `<div class="card" style="gap:10px;border-left:6px solid ${due ? "#DC2626" : "#16A34A"}">
+        <div style="display:grid;grid-template-columns:auto 1fr auto;gap:12px;align-items:center">
+          <span style="width:44px;height:44px;border-radius:14px;background:${bg};color:${fg};display:flex;align-items:center;justify-content:center;font-weight:800">${esc(initials(x.s.name))}</span>
+          <div style="min-width:0"><b style="font-size:16px">${esc(x.s.name)}${x.s.id === ME.id ? " (you)" : ""}</b><div class="mut" style="font-size:13px">${x.s.role === "tailor" ? n0(x.pcs) + " pcs" + (x.pending ? " · " + x.pending + " no rate" : "") : x.shifts + " shifts" + (x.unconf ? " · " + x.unconf + " not OK" : "")}</div></div>
+          <div style="text-align:right">${hid ? `<button class="sm" id="showown">Show</button>` : due ? `<div style="font-size:11px;color:#B91C1C;font-weight:700">TO PAY</div><div style="font-size:20px;font-weight:800;color:#B91C1C">${rs(bal)}</div>` : `<div style="font-size:15px;font-weight:800;color:#16A34A">✓ Paid</div>`}</div></div>
+        ${hid ? "" : `<div style="background:#F8FAFC;border-radius:12px;padding:8px 10px;display:flex;flex-direction:column;gap:3px">
+          ${line("Work pay", rs(x.earned))}${x.bonus ? line("Bonus", "+" + rs(x.bonus), "#166534") : ""}${x.cut ? line("Advance / cuts", "−" + rs(x.cut), "#B91C1C") : ""}
+          ${line("Total due", rs(x.due))}${x.paid ? line("Paid", rs(x.paid), "#166534") : ""}</div>
+        ${canEdit(x) ? `<div style="display:grid;grid-template-columns:${due ? "1fr 1fr 1fr" : "1fr 1fr"};gap:6px">
+          ${due ? `<button class="pri" data-upi="${x.s.id}" style="padding:10px 4px">💸 UPI</button><button data-cash="${x.s.id}" style="padding:10px 4px;border-radius:12px;font-weight:700;background:#F1F5F9">💵 Cash</button>` : ""}
+          <button data-wa="${x.s.id}" style="padding:10px 4px;border-radius:12px;font-weight:700;background:#DCFCE7;color:#166534">💬 WhatsApp</button>${due ? "" : `<button data-more="${x.s.id}" style="padding:10px 4px;border-radius:12px;font-weight:700;background:#F1F5F9">⋯ More</button>`}</div>
+          ${due ? `<a href="#" data-more="${x.s.id}" class="mut" style="font-size:13px;text-align:center">⋯ Advance, cut, bonus, entries</a>` : ""}
+          <div id="pb_${x.s.id}"></div>
+          <div id="more_${x.s.id}" class="hide" style="display:flex;flex-direction:column;gap:6px">
+            <div class="cap" style="margin:2px 2px 0">GIVE</div>
+            <div class="grid2" style="gap:8px">${tileBtn(`data-pe="advance" data-s="${x.s.id}"`, "💸", "Advance", "pay now by UPI", "#1D4ED8", "#DBEAFE")}${tileBtn(`data-pe="bonus" data-s="${x.s.id}"`, "🎁", "Bonus", "added to pay", "#166534", "#DCFCE7")}</div>
+            <div class="cap" style="margin:2px 2px 0">CUT FROM PAY</div>
+            <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px">${Object.entries(REASON).map(([k, l]) => tileBtn(`data-pe="deduct" data-r="${k}" data-s="${x.s.id}"`, CUTIC[k] || "✂️", l, (x.entries.filter(e => e.kind === "deduct" && e.reason === k).reduce((a, e) => a + Number(e.amount), 0) || "") && "−" + rs(x.entries.filter(e => e.kind === "deduct" && e.reason === k).reduce((a, e) => a + Number(e.amount), 0)), "#B91C1C", "#FEE2E2")).join("")}</div>
+            <button class="sm" data-upiset="${x.s.id}" style="align-self:flex-start">🏦 UPI ID: ${x.s.upi ? esc(x.s.upi) : "not added"}</button>
+            ${x.entries.length ? `<div class="cap" style="margin:2px 2px 0">THIS WEEK</div>` : ""}
+            ${x.entries.map(e => `<div style="display:flex;justify-content:space-between;align-items:center;font-size:14px;background:#F8FAFC;border-radius:10px;padding:8px 10px"><span>${entryIcon(e)} ${entryLabel(e)}${e.note ? " · " + esc(e.note) : ""}</span><span><b style="color:${e.kind === "bonus" ? "#166534" : e.kind.startsWith("paid") ? "#0F172A" : "#B91C1C"}">${e.kind === "bonus" ? "+" : e.kind.startsWith("paid") ? "" : "−"}${rs(e.amount)}</b> <a href="#" data-del="${e.id}" style="color:#B91C1C;margin-left:8px">✕</a></span></div>`).join("")}</div>` : ""}`}
+      </div>`; }).join("") || `<div class="card mut">Nobody to pay yet</div>`}`);
   const so = document.getElementById("showown"); if (so) so.onclick = () => { localStorage.setItem("sg_showpay", "1"); panePay(); };
+  document.querySelectorAll("[data-pf]").forEach(bt => bt.onclick = () => { localStorage.setItem("sg_payf", bt.dataset.pf); panePay(); });
+  document.querySelectorAll("[data-more]").forEach(bt => bt.onclick = ev => { ev.preventDefault(); const el = document.getElementById("more_" + bt.dataset.more); el.classList.toggle("hide"); });
   document.querySelectorAll("[data-ok],[data-no]").forEach(bt => bt.onclick = async () => {
     const ok = !!bt.dataset.ok; if (!confirm(ok ? "Approve this advance? It will be cut from this week's pay." : "Reject this request?")) return;
     const id = bt.dataset.ok || bt.dataset.no;
@@ -1240,23 +1270,108 @@ async function panePay(){
     const { data: rr } = await db.from("advance_requests").select("id,amount,staff(name,phone,upi)").eq("id", id).single();
     if (ok && rr) payAdvanceBox(rr, panePay); else { if (rr) notifyWA(rr, false); panePay(); }
   });
+  const addEntry = (sid, kind, amount, reason, note) => db.from("pay_entries").insert({ staff_id: sid, week_start: D.from, kind, reason: reason || null, amount, note: note || null });
+  const slip = x => [`*Saravana Garments* — pay slip`, `${x.s.name}`, `Week ${wk}`, ``,
+      x.s.role === "tailor" ? `Pieces: ${x.pcs}` : `Shifts: ${x.shifts}`, `Work pay: ${rs(x.earned)}`,
+      ...x.entries.filter(e => !e.kind.startsWith("paid")).map(e => `${entryLabel(e)}: ${e.kind === "bonus" ? "+" : "−"}${rs(e.amount)}${e.note ? " (" + e.note + ")" : ""}`), `*Total: ${rs(x.due)}*`,
+      x.paid ? `Paid: ${rs(x.paid)}` : "", x.balance > 0.005 ? `Balance: ${rs(x.balance)}` : "Fully paid ✓"].filter(Boolean).join("\n");
+  const sendSlip = x => window.open("https://wa.me/91" + x.s.phone + "?text=" + encodeURIComponent(slip(x)), "_blank");
+  document.querySelectorAll("[data-wa]").forEach(bt => bt.onclick = () => sendSlip(D.P[bt.dataset.wa]));
+  const askUpi = async x => { const v = prompt("UPI ID of " + x.s.name + " (like name@okaxis or phone@ybl)", x.s.upi || ""); if (v === null) return null;
+    const u = v.trim(); if (u && !/^[\w.\-]+@[\w.\-]+$/.test(u)) { alert("This does not look like a UPI ID"); return null; }
+    const { error } = await db.rpc("staff_set", { p_staff: x.s.id, p_upi: u }); if (error) { alert(errText(error)); return null; } x.s.upi = u || null; return u || null; };
+  document.querySelectorAll("[data-upiset]").forEach(bt => bt.onclick = async () => { if (await askUpi(D.P[bt.dataset.upiset]) !== null) panePay(); });
+  // after paying: one tap marks it paid, then the slip goes on WhatsApp
+  const afterPay = (x, kind, amt) => { const box = document.getElementById("pb_" + x.s.id);
+    box.innerHTML = `<div style="background:#ECFDF5;border:1px solid #86EFAC;border-radius:14px;padding:10px;display:flex;flex-direction:column;gap:8px">
+      <b>${kind === "paid_gpay" ? "Did " + rs(amt) + " go by UPI?" : "Give " + rs(amt) + " in cash?"}</b>
+      <label style="margin:0">Amount ₹<input id="pa_${x.s.id}" inputmode="decimal" value="${amt.toFixed(2)}"></label>
+      <div class="grid2"><button class="pri" id="py_${x.s.id}" style="background:#16A34A">✓ Yes, mark paid</button><button id="pn_${x.s.id}" style="border-radius:12px;font-weight:700;background:#F1F5F9">Not paid</button></div></div>`;
+    document.getElementById("pn_" + x.s.id).onclick = () => box.innerHTML = "";
+    document.getElementById("py_" + x.s.id).onclick = async () => {
+      const v = parseFloat(document.getElementById("pa_" + x.s.id).value); if (!(v > 0)) return alert("Type an amount");
+      const { error } = await addEntry(x.s.id, kind, v); if (error) return alert(errText(error));
+      x.paid += v; x.balance -= v; x.entries.push({ kind, amount: v });
+      box.innerHTML = `<div style="background:#ECFDF5;border-radius:14px;padding:10px;display:flex;flex-direction:column;gap:8px"><b style="color:#166534">✓ ${rs(v)} marked paid</b>
+        <button class="pri" id="ps_${x.s.id}" style="background:#16A34A">💬 Send pay slip on WhatsApp</button><a href="#" id="pd_${x.s.id}" class="mut" style="text-align:center">Done</a></div>`;
+      document.getElementById("ps_" + x.s.id).onclick = () => { sendSlip(x); panePay(); };
+      document.getElementById("pd_" + x.s.id).onclick = ev => { ev.preventDefault(); panePay(); };
+    }; };
+  document.querySelectorAll("[data-upi]").forEach(bt => bt.onclick = async () => {
+    const x = D.P[bt.dataset.upi], amt = Math.max(x.balance, 0);
+    let upi = x.s.upi; if (!upi) { upi = await askUpi(x); if (!upi) return; }
+    location.href = `upi://pay?pa=${encodeURIComponent(upi)}&pn=${encodeURIComponent(x.s.name)}&am=${amt.toFixed(2)}&cu=INR&tn=${encodeURIComponent("Pay " + wk)}`;
+    afterPay(x, "paid_gpay", amt);
+  });
+  document.querySelectorAll("[data-cash]").forEach(bt => bt.onclick = () => { const x = D.P[bt.dataset.cash]; afterPay(x, "paid_cash", Math.max(x.balance, 0)); });
   document.querySelectorAll("[data-pe]").forEach(bt => bt.onclick = async () => {
-    const kind = bt.dataset.pe, reason = bt.dataset.r || null, label = kind === "deduct" ? REASON[reason] + " cut" : { advance: "Advance given", bonus: "Bonus", paid_gpay: "Paid by GPay", paid_cash: "Paid in cash" }[kind];
-    const v = prompt(label + " — amount ₹", bt.dataset.bal && Number(bt.dataset.bal) > 0 ? bt.dataset.bal : ""); if (v === null) return;
+    const kind = bt.dataset.pe, reason = bt.dataset.r || null, label = kind === "deduct" ? REASON[reason] + " cut" : { advance: "Advance given", bonus: "Bonus" }[kind];
+    const v = prompt(label + " — amount ₹", ""); if (v === null) return;
     const amount = parseFloat(v); if (!(amount > 0)) return alert("Type an amount");
-    const note = kind === "paid_gpay" || kind === "paid_cash" || (kind === "deduct" && reason !== "other") ? null : (prompt("Note (optional)", "") || null);
-    const { error } = await db.from("pay_entries").insert({ staff_id: bt.dataset.s, week_start: D.from, kind, reason, amount, note }); if (error) alert(errText(error)); else panePay();
+    const note = kind === "deduct" && reason !== "other" ? null : (prompt("Note (optional)", "") || null);
+    const { error } = await addEntry(bt.dataset.s, kind, amount, reason, note); if (error) return alert(errText(error));
+    if (kind !== "advance") return panePay();
+    const x = D.P[bt.dataset.s], box = document.getElementById("pb_" + x.s.id);
+    document.getElementById("more_" + x.s.id).classList.add("hide");
+    box.innerHTML = `<div style="background:#EFF6FF;border:1px solid #93C5FD;border-radius:14px;padding:10px;display:flex;flex-direction:column;gap:8px">
+      <b>💸 Advance ${rs(amount)} added · it will be cut from this week's pay</b><div class="mut">Now give the money:</div>
+      <div class="grid2"><button class="pri" id="au_${x.s.id}">📲 Pay by UPI</button><button id="ac_${x.s.id}" style="border-radius:12px;font-weight:700;background:#F1F5F9">💵 Gave cash</button></div></div>`;
+    document.getElementById("ac_" + x.s.id).onclick = () => panePay();
+    document.getElementById("au_" + x.s.id).onclick = async () => { let upi = x.s.upi; if (!upi) { upi = await askUpi(x); if (!upi) return; }
+      location.href = `upi://pay?pa=${encodeURIComponent(upi)}&pn=${encodeURIComponent(x.s.name)}&am=${amount.toFixed(2)}&cu=INR&tn=${encodeURIComponent("Advance")}`;
+      setTimeout(panePay, 1500); };
   });
   document.querySelectorAll("[data-del]").forEach(l => l.onclick = async ev => { ev.preventDefault(); if (!confirm("Remove this entry?")) return;
     const { error } = await db.from("pay_entries").delete().eq("id", l.dataset.del); if (error) alert(errText(error)); else panePay(); });
-  document.querySelectorAll("[data-wa]").forEach(bt => bt.onclick = () => {
-    const x = D.P[bt.dataset.wa];
-    const lines = [`*Saravana Garments* — pay slip`, `${x.s.name}`, `Week ${dmy(a)} – ${dmy(b)}`, ``,
-      x.s.role === "tailor" ? `Pieces: ${x.pcs}` : `Shifts: ${x.shifts}`, `Work pay: ${rs(x.earned)}`,
-      ...x.entries.filter(e => !e.kind.startsWith("paid")).map(e => `${entryLabel(e)}: ${e.kind === "bonus" ? "+" : "−"}${rs(e.amount)}${e.note ? " (" + e.note + ")" : ""}`), `*Total: ${rs(x.due)}*`,
-      x.paid ? `Paid: ${rs(x.paid)}` : "", x.balance > 0.005 ? `Balance: ${rs(x.balance)}` : "Fully paid"].filter(Boolean).join("\n");
-    window.open("https://wa.me/91" + x.s.phone + "?text=" + encodeURIComponent(lines), "_blank");
-  });
+}
+
+/* ---------- hire staff (supervisor + owner) ---------- */
+const appLinkText = (n, ph) => `Hello ${n}, Saravana Garments work app:\nhttps://jercybrand-hub.github.io/sg-app/\n\n1. Open the link in Chrome\n2. Tap "First time? Make password"\n3. Type your number ${ph} and make your own password\n4. Tap the three dots at the top → "Install" to get the app icon on your phone\n\nDo not share your password with anyone.`;
+const initials = n => String(n || "?").trim().split(/\s+/).map(w => w[0]).slice(0, 2).join("").toUpperCase();
+const ROLEC = { tailor: ["#1D4ED8", "#DBEAFE", "✂️"], helper: ["#047857", "#D1FAE5", "🤝"], supervisor: ["#6D28D9", "#EDE9FE", "🧑‍💼"] };
+let HIRE_ROLE = "tailor";
+async function paneHire(){
+  const owner = ME.role === "owner";
+  const { data } = await db.from("staff").select("id,name,phone,role,shift_rate,active,user_id,created_at").in("role", owner ? ["tailor", "helper", "supervisor"] : ["tailor", "helper"]).order("created_at", { ascending: false });
+  const L = data || [], roles = owner ? ["tailor", "helper", "supervisor"] : ["tailor", "helper"];
+  pane(`<div class="card" style="background:linear-gradient(135deg,#047857,#10B981);color:#fff;border-radius:20px">
+      <div style="display:flex;align-items:center;gap:12px"><span style="font-size:32px">➕</span><div><div style="font-size:22px;font-weight:800">Hire staff</div>
+      <div style="color:#D1FAE5;font-size:13px">${L.filter(s => s.active && s.role === "tailor").length} tailors · ${L.filter(s => s.active && s.role === "helper").length} helpers working</div></div></div></div>
+    <div class="card" style="gap:10px">
+      <div style="display:grid;grid-template-columns:repeat(${roles.length},1fr);gap:8px">${roles.map(r => { const [fg, bg, ic] = ROLEC[r], on = HIRE_ROLE === r;
+        return `<button data-hr="${r}" style="border-radius:14px;padding:12px 6px;font-weight:700;border:2px solid ${fg};background:${on ? fg : bg};color:${on ? "#fff" : fg}">${ic} ${r[0].toUpperCase() + r.slice(1)}</button>`; }).join("")}</div>
+      <label>Name<input id="hn" autocomplete="off"></label>
+      <label>Phone (WhatsApp)<input id="hp" inputmode="tel" placeholder="10 digits"></label>
+      ${HIRE_ROLE !== "tailor" ? `<label>Pay for one shift ₹<input id="hs" inputmode="decimal"></label>` : `<div class="mut">Tailors get piece rate from the rate card.</div>`}
+      <button class="pri" id="hadd">Add ${HIRE_ROLE}</button><div id="hm" class="hide"></div></div>
+    <div class="cap" style="margin:4px 4px 0">PEOPLE · ${L.length}</div>
+    ${L.map(s => { const [fg, bg] = ROLEC[s.role] || ROLEC.tailor;
+      return `<div class="card" style="gap:8px;opacity:${s.active ? 1 : .55}">
+        <div style="display:grid;grid-template-columns:auto 1fr auto;gap:12px;align-items:center">
+          <span style="width:44px;height:44px;border-radius:14px;background:${bg};color:${fg};display:flex;align-items:center;justify-content:center;font-weight:800">${esc(initials(s.name))}</span>
+          <div style="min-width:0"><b style="font-size:16px">${esc(s.name)}</b><div class="mut" style="font-size:13px">${s.role} · ${esc(s.phone)}${s.role !== "tailor" ? " · " + (s.shift_rate != null ? rs(s.shift_rate) + "/shift" : "no shift rate") : ""}</div></div>
+          <span class="pill" style="background:${s.user_id ? "#DCFCE7" : "#FEF3C7"};color:${s.user_id ? "#166534" : "#92400E"}">${!s.active ? "off" : s.user_id ? "✓ joined" : "not joined"}</span></div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap"><button class="sm" data-hl="${s.id}">💬 Send app link</button>${s.role !== "tailor" ? `<button class="sm" data-hsr="${s.id}" data-v="${s.shift_rate ?? ""}">₹ / shift</button>` : ""}<button class="sm" data-ha="${s.id}" data-v="${s.active ? 0 : 1}">${s.active ? "Turn off" : "Turn on"}</button></div></div>`; }).join("") || `<div class="card mut">Nobody added yet</div>`}`);
+  document.querySelectorAll("[data-hr]").forEach(b => b.onclick = () => { HIRE_ROLE = b.dataset.hr; paneHire(); });
+  const sendLink = s => window.open("https://wa.me/91" + s.phone + "?text=" + encodeURIComponent(appLinkText(s.name, s.phone)), "_blank");
+  document.getElementById("hadd").onclick = async () => {
+    const m = document.getElementById("hm"), name = document.getElementById("hn").value.trim(), phone = phoneKey(document.getElementById("hp").value);
+    const hs = document.getElementById("hs"), rate = hs && hs.value.trim() ? parseFloat(hs.value) : null;
+    if (!name || phone.length !== 10) return msg(m, "Type the name and a 10-digit phone number", "err");
+    const { error } = await db.rpc("hire_staff", { p_name: name, p_phone: phone, p_role: HIRE_ROLE, p_shift_rate: rate });
+    if (error) return msg(m, errText(error), "err");
+    await paneHire();
+    const box = document.getElementById("hm"); msg(box, name + " added. Send the app link so they can make a password.", "ok");
+    box.insertAdjacentHTML("afterend", `<button class="pri" id="hsend" style="background:#16A34A">💬 Send app link to ${esc(name)}</button>`);
+    document.getElementById("hsend").onclick = () => sendLink({ name, phone });
+  };
+  document.querySelectorAll("[data-hl]").forEach(b => b.onclick = () => sendLink(L.find(s => s.id === b.dataset.hl)));
+  document.querySelectorAll("[data-ha]").forEach(b => b.onclick = async () => {
+    if (b.dataset.v === "0" && !confirm("Turn off this person? They cannot log in, old work stays.")) return;
+    const { error } = await db.rpc("staff_set", { p_staff: b.dataset.ha, p_active: b.dataset.v === "1" }); if (error) alert(errText(error)); else paneHire(); });
+  document.querySelectorAll("[data-hsr]").forEach(b => b.onclick = async () => {
+    const v = prompt("Pay for one full shift (₹)", b.dataset.v); if (v === null) return; const n = parseFloat(v); if (!(n >= 0)) return alert("Type a number");
+    const { error } = await db.rpc("staff_set", { p_staff: b.dataset.hsr, p_shift_rate: n }); if (error) alert(errText(error)); else paneHire(); });
 }
 
 /* ---------- company bill + output DC ---------- */
@@ -1352,7 +1467,7 @@ async function paneBill(){
 }
 
 /* ---------- access control ---------- */
-const ACCESS = [["sup_rates","Change rates & rate groups"],["sup_styles","Add styles, sizes & orders"],["sup_bill","Company bill payments & photos"],["sup_pay","Weekly pay, advances & cuts"]];
+const ACCESS = [["sup_rates","Change rates & rate groups"],["sup_styles","Add styles, sizes & orders"],["sup_bill","Company bill payments & photos"],["sup_pay","Weekly pay, advances & cuts"],["sup_hire","Hire tailors & helpers"]];
 const can = k => ME.role === "owner" || (ME.role === "supervisor" && ((SETTINGS || {})[k] ?? "on") === "on");
 function accessCard(){
   return `<div class="card"><h2>Supervisor access</h2><div class="mut">Turn off what the supervisor should not do. He never sees your dashboard or profit.</div>
@@ -1673,8 +1788,8 @@ async function paneSupHome(){
       <a href="#" data-t="shifts" class="action" style="background:linear-gradient(135deg,#6D28D9,#A855F7);color:#fff;min-height:104px;align-items:flex-start;justify-content:space-between;gap:8px"><span style="font-size:30px;line-height:1">🕗</span><b style="font-size:19px">Shifts</b></a>
       <a href="#" data-t="tailors" class="action" style="background:linear-gradient(135deg,#C2410C,#F59E0B);color:#fff;min-height:104px;align-items:flex-start;justify-content:space-between;gap:8px"><span style="font-size:30px;line-height:1">✂️</span><b style="font-size:19px">Tailors</b></a>
     </div>
-    <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-top:4px">
-      ${[["assign", "Tailor work", "🧵", "#1D4ED8", "#DBEAFE"], ["today", "Today's work", "📋", "#B45309", "#FEF3C7"], ["live", "Live bundles", "⏱️", "#0369A1", "#E0F2FE"]]
+    <div style="display:grid;grid-template-columns:repeat(2,1fr);gap:12px;margin-top:4px">
+      ${[...(can("sup_hire") ? [["hire", "Hire staff", "➕", "#047857", "#D1FAE5"]] : []), ["assign", "Tailor work", "🧵", "#1D4ED8", "#DBEAFE"], ["today", "Today's work", "📋", "#B45309", "#FEF3C7"], ["live", "Live bundles", "⏱️", "#0369A1", "#E0F2FE"]]
         .map(([t, l, ic, fg, bg]) => `<a href="#" data-t="${t}" style="text-decoration:none;background:${bg};color:${fg};border-radius:16px;padding:12px 6px;display:flex;flex-direction:column;align-items:center;gap:6px;text-align:center;min-height:86px;justify-content:center"><span style="font-size:26px;line-height:1">${ic}</span><b style="font-size:13px">${l}</b></a>`).join("")}
     </div>`);
 
