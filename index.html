@@ -62,6 +62,11 @@ h1.display{font-size:30px;margin:0;white-space:nowrap;overflow:hidden;text-overf
 nav.bottom{position:fixed;left:0;right:0;bottom:0;z-index:20;background:#fff;border-top:1px solid var(--line);display:grid;grid-template-columns:repeat(4,minmax(0,1fr));padding-bottom:env(safe-area-inset-bottom)}
 nav.bottom a{display:flex;flex-direction:column;align-items:center;gap:4px;padding:10px 0;text-decoration:none;color:#64748B;font-size:12px;font-weight:500}
 nav.bottom a.on{color:#1D4ED8;font-weight:800}
+.holddel{position:relative;overflow:hidden;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;touch-action:manipulation}
+.holddel::after{content:"";position:absolute;left:0;top:0;bottom:0;width:0;background:rgba(220,38,38,.35);pointer-events:none}
+.holddel.holding::after{width:100%;transition:width .9s linear}
+#holdtip{position:fixed;left:50%;bottom:90px;transform:translateX(-50%) translateY(20px);background:#0F172A;color:#fff;padding:10px 16px;border-radius:999px;font-size:14px;font-weight:700;opacity:0;pointer-events:none;transition:all .2s;z-index:99}
+#holdtip.show{opacity:1;transform:translateX(-50%) translateY(0)}
 nav.bottom a .ni{width:44px;height:30px;border-radius:999px;display:flex;align-items:center;justify-content:center;font-size:19px;line-height:1;transition:background .2s,transform .2s;filter:grayscale(.35);opacity:.8}
 nav.bottom a.on .ni{background:#DBEAFE;filter:none;opacity:1;transform:translateY(-1px)}
 nav.bottom{box-shadow:0 -6px 20px rgba(15,23,42,.06);border-top:none}
@@ -289,7 +294,7 @@ window.addEventListener("online", flushQueue);
 
 /* ---------- tailor ---------- */
 /* ---------- helper (view only, shifts come in a later version) ---------- */
-const APPV = "11.3 · 25 Dec";
+const APPV = "11.4 · 25 Dec";
 let WTAB = "home";
 /* ---------- phone Back button: go to the previous page inside the app ---------- */
 let NAV_POP = false;
@@ -599,6 +604,19 @@ function bossView(){
      myadv: () => { pane(`<div id="advbox"></div>`); advanceBox(); }, myacct: paneMyAcct, tailors: () => panePeople("tailor"), helpers: () => panePeople("helper"), supers: () => panePeople("supervisor") }[TAB] || paneToday)();
 }
 const pane = html => document.getElementById("pane").innerHTML = html;
+/* press-and-hold for every delete / remove button, so nothing is deleted by a stray tap */
+const HOLD_SEL = '[data-u],[data-del],[data-rjdel],[data-cd],[data-od],[data-bx],[data-dd],[data-ar],[data-dz],[data-d],#bdel,#rcdel,[id^="undo"]';
+let holdTip;
+const showHoldTip = el => { clearTimeout(holdTip); let t = document.getElementById("holdtip"); if (!t) { t = document.createElement("div"); t.id = "holdtip"; document.body.appendChild(t); }
+  t.textContent = "🗑️ Press and hold to delete"; t.className = "show"; holdTip = setTimeout(() => t.className = "", 1600); };
+const armHold = root => (root.matches && root.matches(HOLD_SEL) ? [root] : []).concat([...(root.querySelectorAll ? root.querySelectorAll(HOLD_SEL) : [])]).forEach(el => {
+  if (el._hold) return; el._hold = true; el.classList.add("holddel"); let t = null, ok = false;
+  el.addEventListener("click", e => { if (ok) { ok = false; return; } e.preventDefault(); e.stopImmediatePropagation(); showHoldTip(el); }, true);
+  el.addEventListener("contextmenu", e => e.preventDefault());
+  const stop = () => { clearTimeout(t); el.classList.remove("holding"); };
+  el.addEventListener("pointerdown", () => { el.classList.add("holding"); t = setTimeout(() => { el.classList.remove("holding"); if (navigator.vibrate) navigator.vibrate(40); ok = true; el.click(); }, 900); });
+  ["pointerup", "pointerleave", "pointercancel"].forEach(ev => el.addEventListener(ev, stop)); });
+new MutationObserver(ms => ms.forEach(m => m.addedNodes.forEach(n => { if (n.nodeType === 1) armHold(n); }))).observe(document.documentElement, { childList: true, subtree: true });
 document.addEventListener("click", ev => { const a = ev.target.closest && ev.target.closest("#pane [data-t]"); if (!a || a.onclick) return; ev.preventDefault(); TAB = a.dataset.t; bossView(); window.scrollTo(0, 0); });
 
 /* scan bundles in */
