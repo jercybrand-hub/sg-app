@@ -285,7 +285,7 @@ window.addEventListener("online", flushQueue);
 
 /* ---------- tailor ---------- */
 /* ---------- helper (view only, shifts come in a later version) ---------- */
-const APPV = "10.5 · 25 Dec";
+const APPV = "10.6 · 25 Dec";
 let WTAB = "home";
 /* ---------- phone Back button: go to the previous page inside the app ---------- */
 let NAV_POP = false;
@@ -305,21 +305,46 @@ window.addEventListener("popstate", ev => {
 });
 function workerShell(inner, role){
   navPush();
-  const tabs = [["home", role === "tailor" ? "Today" : "My shifts", "M3 12l9-8 9 8v8a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"], ["pay", "Weekly pay", "M2 7h20v12H2zM2 11h20"], ["history", "History", "M12 6v6l4 2M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20z"], ["profile", "Profile", "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zm-8 9a8 8 0 0 1 16 0"]];
-  h(`<div class="topbar"><div><div class="mut">${role === "tailor" ? "Tailor" : "Helper"}${role === "helper" && ME.shift_rate != null ? " · " + rs(ME.shift_rate) + " per shift" : ""}</div><h1 class="display">Hi ${esc(ME.name)}</h1></div></div>
+  const tabs = [["home", "Today", "M3 12l9-8 9 8v8a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"], ["pay", "This week", "M3 5h18v16H3zM3 9h18M8 3v4M16 3v4"], ["__menu", "Account", "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zm-8 9a8 8 0 0 1 16 0"]];
+  const items = [["pay", "💵", "This week's pay"], ["adv", "🙋", "Ask for advance"], ["history", "🕘", "Work history"], ["profile", "🏦", "UPI & bank"]];
+  const title = { home: "Hi " + esc(ME.name), pay: "This week", adv: "Advance", history: "Work history", profile: "UPI & bank" }[WTAB] || "Hi " + esc(ME.name);
+  h(`<div class="topbar"><div><div class="mut">${role === "tailor" ? "✂️ Tailor" : "🤝 Helper"}${role === "helper" && ME.shift_rate != null ? " · " + rs(ME.shift_rate) + " per shift" : ""}</div><h1 class="display">${title}</h1></div></div>
     ${inner}
-    <nav class="bottom">${tabs.map(([k, l, d]) => `<a href="#" data-w="${k}" class="${WTAB === k ? "on" : ""}"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="${d}"/></svg>${l}</a>`).join("")}</nav>`);
-  app.querySelectorAll("[data-w]").forEach(b => b.onclick = ev => { ev.preventDefault(); WTAB = b.dataset.w; (ME.role === "tailor" ? tailorView : helperView)(); window.scrollTo(0, 0); });
+    <div id="drawerbg" class="hide"></div>
+    <aside id="drawer" class="hide"><div class="brand"><div class="logobox">${SETTINGS && SETTINGS.logo ? `<img src="${esc(SETTINGS.logo)}">` : "SG"}</div><div style="display:flex;flex-direction:column"><strong style="color:#fff;font-size:15px">Saravana Garments</strong><span style="font-size:12px;color:#94A3B8">${esc(ME.name)} · ${role}</span></div></div>
+      <a href="#" data-w="profile" style="display:flex;align-items:center;gap:12px;background:linear-gradient(135deg,#047857,#0D9488);color:#fff;border-radius:14px;padding:12px;margin:6px 0 4px"><span style="width:34px;height:34px;border-radius:10px;background:rgba(255,255,255,.2);display:flex;align-items:center;justify-content:center;font-size:18px">👤</span><div style="flex:1"><b>My account</b><div style="font-size:12px;opacity:.9">${esc(ME.phone || "")}${ME.upi ? " · UPI ✓" : " · add UPI"}</div></div><span>›</span></a>
+      ${items.map(([k, ic, l]) => `<a href="#" data-w="${k}" class="${WTAB === k ? "on" : ""}" style="display:flex;align-items:center;gap:12px"><span style="width:30px;height:30px;border-radius:9px;background:rgba(255,255,255,.08);display:flex;align-items:center;justify-content:center;font-size:16px;flex:none">${ic}</span>${l}</a>`).join("")}
+      <a href="#" id="wlo" style="margin-top:12px;color:#FCA5A5">Log out</a><span style="font-size:11px;color:#64748B;padding:8px 12px">App version ${APPV}</span></aside>
+    <nav class="bottom">${tabs.map(([k, l, d]) => `<a href="#" data-w="${k}" class="${WTAB === k || (k === "__menu" && ["adv", "history", "profile"].includes(WTAB)) ? "on" : ""}"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="${d}"/></svg>${l}</a>`).join("")}</nav>`);
+  const dr = document.getElementById("drawer"), bg = document.getElementById("drawerbg"), toggle = () => { dr.classList.toggle("hide"); bg.classList.toggle("hide"); };
+  bg.onclick = toggle; document.getElementById("wlo").onclick = ev => { ev.preventDefault(); logout(); };
+  app.querySelectorAll("[data-w]").forEach(b => b.onclick = ev => { ev.preventDefault(); if (b.dataset.w === "__menu") return toggle(); WTAB = b.dataset.w; (ME.role === "tailor" ? tailorView : helperView)(); window.scrollTo(0, 0); });
+}
+const dayLabel = d => new Date(d + "T00:00:00").toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short" });
+async function weekPageHtml(role){
+  const a = weekStart(), H = v => localStorage.getItem("sg_hide") === "1" ? "•••" : rs(v);
+  let days = {};
+  if (role === "tailor") {
+    const { data } = await db.from("work").select("qty,rate,deduct_pct,done_at,operations(name),bundles(bundle_no,barcode,size,styles(style_no,colour))").eq("staff_id", ME.id).gte("done_at", a.toISOString()).order("done_at", { ascending: false });
+    (data || []).forEach(r => { const d = ymd(r.done_at); (days[d] = days[d] || []).push({ t: esc(r.operations?.name || ""), sub: `${esc(r.bundles?.styles?.style_no || "")} ${esc(r.bundles?.styles?.colour || "")} · ${esc(r.bundles?.size || "")} · B.no ${esc(r.bundles?.bundle_no || r.bundles?.barcode || "")}`, q: r.qty + " pcs", pcs: Number(r.qty), amt: payOf(r), pend: r.rate == null }); });
+  } else {
+    const { data } = await db.from("shifts").select("day,shifts,confirmed").eq("staff_id", ME.id).gte("day", ymd(a)).order("day", { ascending: false });
+    (data || []).forEach(r => (days[r.day] = days[r.day] || []).push({ t: "Shift", sub: r.confirmed ? "" : "waiting for OK", q: Number(r.shifts) + " shift", pcs: Number(r.shifts), amt: r.confirmed ? Number(r.shifts) * Number(ME.shift_rate || 0) : 0 }));
+  }
+  const dk = Object.keys(days).sort().reverse();
+  return `<div class="cap" style="margin:6px 4px 8px">📅 ${dmy(a)} – ${dmy(addDays(a, 6))} · DAY BY DAY</div>
+    ${dk.map(d => { const R = days[d], dp = R.reduce((s, r) => s + r.pcs, 0), da = R.reduce((s, r) => s + r.amt, 0);
+      return `<div class="card" style="gap:6px;margin-bottom:12px"><div style="display:flex;justify-content:space-between;align-items:center"><b style="font-size:16px">${dayLabel(d)}</b><span class="pill" style="background:#DBEAFE;color:#1D4ED8">${n0(dp)} ${role === "tailor" ? "pcs" : "shift"} · ${H(da)}</span></div>
+        ${R.map(r => `<div style="display:grid;grid-template-columns:1fr auto;gap:8px;padding:8px 0;border-top:1px solid #F1F5F9"><div><b>${r.t}</b>${r.sub ? `<div class="mut" style="font-size:12px">${r.sub}</div>` : ""}</div><div style="text-align:right"><div class="mut" style="font-size:13px">${r.q}</div><b>${r.pend ? "rate pending" : H(r.amt)}</b></div></div>`).join("")}</div>`; }).join("") || `<div class="card mut">No work yet this week</div>`}`;
 }
 async function workerCommon(role){
   if (WTAB === "pay") {
-    if (role === "tailor") {
-      const { data } = await db.from("work").select("qty,rate,deduct_pct").eq("staff_id", ME.id).gte("done_at", weekStart().toISOString());
-      workerShell(`<div id="sumbox"></div><div id="advbox"></div>`, role);
-      mySummary((data || []).reduce((a, r) => a + payOf(r), 0), localStorage.getItem("sg_hide") === "1");
-    } else { workerShell(`<div id="hpay"></div><div id="advbox"></div>`, role); helperPay(); }
-    advanceBox(); return true;
+    workerShell(`<div id="${role === "tailor" ? "sumbox" : "hpay"}"><div class="card mut">Loading…</div></div><div id="wkdays"></div>`, role);
+    if (role === "tailor") { const { data } = await db.from("work").select("qty,rate,deduct_pct").eq("staff_id", ME.id).gte("done_at", weekStart().toISOString());
+      mySummary((data || []).reduce((a, r) => a + payOf(r), 0), localStorage.getItem("sg_hide") === "1"); } else helperPay();
+    document.getElementById("wkdays").innerHTML = await weekPageHtml(role); return true;
   }
+  if (WTAB === "adv") { workerShell(`<div id="advbox"></div>`, role); advanceBox(); return true; }
   if (WTAB === "history") {
     const year = (HIST && HIST.year) || today().getFullYear();
     workerShell(`<div class="card" style="padding:10px 12px"><label>Year<select id="hy">${[0, 1, 2, 3, 4].map(i => today().getFullYear() - i).map(y => `<option ${y === year ? "selected" : ""}>${y}</option>`).join("")}</select></label></div><div id="hbody"><div class="card mut">Loading…</div></div>`, role);
@@ -327,15 +352,14 @@ async function workerCommon(role){
     document.getElementById("hbody").innerHTML = await historyHtml(ME, year); return true;
   }
   if (WTAB === "profile") {
-    workerShell(`<div class="card"><h2>My profile</h2>
+    workerShell(`<div class="card"><h2>👤 My account</h2>
       <div class="item"><div class="mut">Name</div><b>${esc(ME.name)}</b></div><div class="item"><div class="mut">Phone (login)</div><b>${esc(ME.phone)}</b></div>
       <label>UPI ID (for GPay)<input id="pu" value="${esc(ME.upi || "")}" placeholder="98xxxxxx@ybl"></label>
       <label>Bank name<input id="pb" value="${esc(ME.bank_name || "")}" placeholder="State Bank of India"></label>
       <div class="grid2"><label>Account number<input id="pa" inputmode="numeric" value="${esc(ME.bank_acc || "")}"></label><label>IFSC<input id="pi" value="${esc(ME.bank_ifsc || "")}" placeholder="SBIN0001234"></label></div>
       <button class="pri" id="psave">Save</button><div id="pm" class="hide"></div>
       <div class="mut">Only the owner and supervisor see this, to pay you.</div></div>
-      <button class="danger" id="plo">Log out</button><div class="mut" style="text-align:center">App version ${APPV}</div>`, role);
-    document.getElementById("plo").onclick = logout;
+      `, role);
     document.getElementById("psave").onclick = async () => {
       const v = id => document.getElementById(id).value.trim(), m = document.getElementById("pm");
       const { error } = await db.rpc("set_my_profile", { p_upi: v("pu"), p_bank_name: v("pb"), p_bank_acc: v("pa"), p_bank_ifsc: v("pi") });
@@ -371,13 +395,8 @@ async function tailorView(){
   if (!myOps.some(o => o.id === localStorage.getItem("sg_op"))) localStorage.removeItem("sg_op");
   workerShell(`
     ${q.length ? `<div class="msg warn">No net right now · ${q.length} scan(s) saved on the phone · they send by themselves when net comes</div>` : ""}
-    <div class="bigbox" style="background:var(--blue);min-height:0">
-      <div><div class="row"><span class="cap" style="color:#DBEAFE">Today's earnings</span><button class="sm" id="hide" style="background:#DBEAFE;border:none;color:#1E40AF">${hidden ? "Show" : "Hide"}</button></div>
-      <div class="display amt">${H(sum(todays))}</div>
-      <div class="sub" style="color:#DBEAFE">${n0(todays.reduce((x, r) => x + Number(r.qty || 0), 0))} pcs today${pending ? " · " + pending + " waiting for rate" : ""}</div>
-      <div class="sub" style="color:#BFDBFE;font-size:12px">This week so far ${H(sum(all))} · details in Weekly pay</div></div></div>
     <div class="sec">
-      ${asg ? `<div class="row" style="background:#F8FAFC;border-radius:14px;padding:10px 12px"><div><span class="cap">My work · set by supervisor</span><div style="font-size:18px;font-weight:700">Line ${asg.line} · ${esc(asg.name)}</div></div><span style="font-size:20px">🔒</span></div>
+      ${asg ? `<div style="background:linear-gradient(135deg,#1D4ED8,#0EA5E9);color:#fff;border-radius:16px;padding:14px;display:flex;justify-content:space-between;align-items:center"><div><span class="cap" style="color:#DBEAFE">🧵 MY WORK TODAY · set by supervisor</span><div style="font-size:22px;font-weight:800">${esc(asg.name)}</div><div style="color:#DBEAFE;font-size:14px">Line ${asg.line}</div></div><span style="font-size:26px">🔒</span></div>
         ${myOpsSet.length > 1 ? `<span class="cap">Doing now (tap to switch)</span><div class="opchips">${myOpsSet.map(o => `<button class="chip ${o.id === asg.id ? "on" : ""}" data-myop="${o.id}">${esc(o.name)}<span>${(o.covers || []).length ? "set" : o.seq}</span></button>`).join("")}</div>` : ""}`
         : `<div class="msg warn">Your work is not set yet. Ask the supervisor to set your line and operation.</div>`}
       <button class="pri big" id="scan">Scan bundle · done</button>
@@ -386,11 +405,18 @@ async function tailorView(){
       <div id="tbox"></div>
       <div id="m" class="hide"></div>
     </div>
-    <div class="sec"><h2>Today's work</h2>
-      ${todays.length ? todays.map(r => `<div class="item"><div><div><b>${esc(r.operations?.name)}</b> · ${esc(r.bundles?.bundle_no || r.bundles?.barcode)}</div><div class="mut">${esc(r.bundles?.styles?.style_no)} ${esc(r.bundles?.styles?.colour || "")} ${esc(r.bundles?.size || "")} · ${r.qty} × ${r.rate == null ? "rate pending" : rs(r.rate)}${Number(r.deduct_pct) ? " − " + Number(r.deduct_pct) + "%" : ""}</div></div><div style="display:flex;gap:8px;align-items:center"><strong>${hidden ? "•••" : (r.rate == null ? "—" : rs(payOf(r)))}</strong><button class="sm danger" data-myundo="${r.id}" title="Remove wrong entry">✕</button></div></div>`).join("")
-        + `<div class="item"><b>${todays.reduce((a, r) => a + r.qty, 0)} pcs today</b><b>${H(sum(todays))}</b></div>` : `<div class="mut">Nothing yet today</div>`}
+    <div class="bigbox" style="background:linear-gradient(135deg,#047857,#0D9488);min-height:0">
+      <div><div class="row"><span class="cap" style="color:#D1FAE5">Today's earnings</span><button class="sm" id="hide" style="background:#D1FAE5;border:none;color:#065F46">${hidden ? "Show" : "Hide"}</button></div>
+      <div class="display amt">${H(sum(todays))}</div>
+      <div class="sub" style="color:#D1FAE5">${n0(todays.reduce((x, r) => x + Number(r.qty || 0), 0))} pcs today${pending ? " · " + pending + " waiting for rate" : ""}</div>
+      <div class="sub" style="color:#A7F3D0;font-size:12px">This week so far ${H(sum(all))} · see This week</div></div></div>
+    <div class="sec"><div style="display:flex;justify-content:space-between;align-items:center"><h2>✅ Done today</h2><span class="pill" style="background:#DCFCE7;color:#166534">${todays.reduce((a, r) => a + r.qty, 0)} pcs · ${H(sum(todays))}</span></div>
+      ${todays.length ? todays.map(r => `<div style="display:grid;grid-template-columns:auto 1fr auto;gap:10px;align-items:center;padding:8px 0;border-top:1px solid #F1F5F9">
+        <span style="width:40px;text-align:center;font-size:12px;color:#64748B">${new Date(r.done_at).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" })}</span>
+        <div style="min-width:0"><b>${esc(r.operations?.name)}</b> <span class="mut">· B.no ${esc(r.bundles?.bundle_no || r.bundles?.barcode)}</span><div class="mut" style="font-size:12px">${esc(r.bundles?.styles?.style_no)} ${esc(r.bundles?.styles?.colour || "")} · ${esc(r.bundles?.size || "")} · ${r.qty} × ${r.rate == null ? "rate pending" : rs(r.rate)}${Number(r.deduct_pct) ? " − " + Number(r.deduct_pct) + "%" : ""}</div></div>
+        <div style="display:flex;gap:6px;align-items:center"><strong>${hidden ? "•••" : (r.rate == null ? "—" : rs(payOf(r)))}</strong><button class="sm" data-myundo="${r.id}" title="Remove wrong entry" style="color:#94A3B8;border:none;background:none;padding:4px">✕</button></div></div>`).join("") : `<div class="mut">Nothing yet today. Scan your first bundle above.</div>`}
     </div>
-    <a href="#" data-w="history" class="banner" style="background:#fff;color:var(--ink);text-decoration:none"><div><div style="font-weight:600">My work history</div><div class="mut">every style, operation &amp; pay</div></div><b>Open ›</b></a>`, "tailor");
+    `, "tailor");
   const m = document.getElementById("m");
   document.querySelectorAll("[data-ln]").forEach(b => b.onclick = () => { localStorage.setItem("sg_line", b.dataset.ln); localStorage.removeItem("sg_op"); localStorage.setItem("sg_pick", "1"); tailorView(); });
   document.querySelectorAll("[data-op]").forEach(b => b.onclick = () => { const was = localStorage.getItem("sg_op_logged"); localStorage.setItem("sg_op", b.dataset.op); localStorage.removeItem("sg_pick");
@@ -448,7 +474,7 @@ async function helperView(){
     const paid = (pe || []).filter(e => e.week_start === f && e.kind.startsWith("paid"));
     return { f, t, c, paid: paid.length ? (paid.some(e => e.kind === "paid_gpay") ? "paid GPay" : "paid cash") : "" }; }).filter(x => x.c);
   workerShell(`
-    <div class="bigbox" style="background:var(--blue);min-height:0"><div><div class="row"><span class="cap" style="color:#DBEAFE">Today · ${dmy(tIso)}</span><button class="sm" id="hide" style="background:#DBEAFE;border:none;color:#1E40AF">${hidden ? "Show" : "Hide"}</button></div>
+    <div class="bigbox" style="background:linear-gradient(135deg,#047857,#0D9488);min-height:0"><div><div class="row"><span class="cap" style="color:#D1FAE5">🕗 Today's shift · ${dmy(tIso)}</span><button class="sm" id="hide" style="background:#DBEAFE;border:none;color:#1E40AF">${hidden ? "Show" : "Hide"}</button></div>
       <div class="display amt">${H(todayN * rate)}</div><div class="sub" style="color:#DBEAFE">${todayN || "–"} shift today${wk.some(x => x.day === tIso && !x.confirmed) ? " · waiting for OK" : ""}</div>
       <div class="sub" style="color:#BFDBFE;font-size:12px">This week so far ${H(n * rate)} · ${n} shifts</div></div></div>
     <div class="sec"><h2>Shifts this week, day by day</h2>
@@ -776,6 +802,7 @@ async function paneStaff(){
       <div class="mut">They open the app link, tap "First time? Make password" and make their own password.</div>
     </div>
     ${accessCard()}
+    <div class="card" id="bonuscard"><div class="mut">Loading bonus…</div></div>
     <div class="card"><h2>People</h2>
       ${(data||[]).map(s => `<div class="item"><div><div>${esc(s.name)} <span class="pill">${s.role}</span>${s.active ? "" : ' <span class="pill" style="color:#B91C1C">off</span>'}</div><div class="mut">${esc(s.phone)} · ${s.user_id ? "has password" : "no password yet"}${s.role === "helper" || s.role === "supervisor" ? " · " + (s.shift_rate != null ? rs(s.shift_rate) + "/shift" : "shift rate not set") : ""}</div></div>
       ${s.role !== "owner" ? `<div class="row">${s.role === "helper" || s.role === "supervisor" ? `<button class="sm" data-sr="${s.id}" data-v="${s.shift_rate ?? ""}">₹/shift</button>` : ""}<button class="sm" data-wl="${esc(s.phone)}" data-n="${esc(s.name)}">Send app link</button><button class="sm" data-r="${s.id}">Reset login</button><button class="sm" data-a="${s.id}" data-v="${s.active ? 0 : 1}">${s.active ? "Turn off" : "Turn on"}</button></div>` : ""}</div>`).join("")}
@@ -796,6 +823,18 @@ async function paneStaff(){
     const { error } = await db.from("staff").update({ active: b.dataset.v === "1" }).eq("id", b.dataset.a); if (error) alert(errText(error)); else paneStaff();
   });
   bindAccess(paneStaff);
+  (async () => { const { data: bc } = await db.from("bonus_config").select("role,pct"); const B = {}; (bc || []).forEach(r => B[r.role] = r.pct);
+    const on = ((SETTINGS || {}).bonus_show || "off") === "on", el = document.getElementById("bonuscard"); if (!el) return;
+    el.innerHTML = `<div style="display:flex;justify-content:space-between;align-items:center"><h2>🎁 Weekly bonus %</h2>
+        <button class="sm ${on ? "pri" : ""}" id="bshow" style="min-width:110px">${on ? "Live for all" : "Only me"}</button></div>
+      <div class="mut">Bonus = this % of each person's weekly work pay. While "Only me", it shows only to you and is not added to pay. Tap to make it live: it is added to everyone's pay and they can see it.</div>
+      <div class="grid3">${[["tailor", "✂️ Tailor"], ["helper", "🤝 Helper"], ["supervisor", "🧑‍💼 Supervisor"]].map(([r, l]) => `<label>${l} %<input data-bp="${r}" inputmode="decimal" value="${B[r] ?? ""}" placeholder="0"></label>`).join("")}</div>
+      <button class="pri" id="bsave">Save bonus %</button><div id="bm" class="hide"></div>`;
+    document.getElementById("bsave").onclick = async () => { const rows = [...el.querySelectorAll("[data-bp]")].map(i => ({ role: i.dataset.bp, pct: parseFloat(i.value) || 0 }));
+      const { error } = await db.from("bonus_config").upsert(rows); msg(document.getElementById("bm"), error ? errText(error) : "Saved", error ? "err" : "ok"); };
+    document.getElementById("bshow").onclick = async () => { const v = on ? "off" : "on";
+      if (v === "on" && !confirm("Make the bonus live? It will be added to everyone's pay and they can see it.")) return;
+      const { error } = await db.from("settings").upsert({ key: "bonus_show", value: v }); if (error) return alert(errText(error)); SETTINGS.bonus_show = v; paneStaff(); }; })();
   document.querySelectorAll("[data-wl]").forEach(x => x.onclick = () => {
     const t = `Hello ${x.dataset.n}, Saravana Garments work app:\nhttps://jercybrand-hub.github.io/sg-app/\n\n1. Open the link in Chrome\n2. Tap "First time? Make password"\n3. Type your number ${x.dataset.wl} and make your own password\n4. Tap the three dots at the top → "Install" to get the app icon on your phone\n\nDo not share your password with anyone.`;
     window.open("https://wa.me/91" + x.dataset.wl + "?text=" + encodeURIComponent(t), "_blank"); });
@@ -987,7 +1026,7 @@ async function paneOps(){
 async function weekData(a, b){
   const from = ymd(a), to = ymd(b), endTs = addDays(b, 1);
   const [{ data: staff }, { data: work }, { data: sh }, { data: pe }, { data: outs }] = await Promise.all([
-    db.from("staff").select("id,name,phone,role,shift_rate,active,assigned_op,assigned_ops,upi,auto_esipf,auto_canteen,auto_room").order("name"),
+    db.from("staff").select("id,name,phone,role,shift_rate,active,assigned_op,assigned_ops,upi,auto_esipf,auto_canteen,auto_room,pay_type,weekly_salary").order("name"),
     db.from("work").select("staff_id,operation_id,qty,rate,deduct_pct,done_at").gte("done_at", a.toISOString()).lt("done_at", endTs.toISOString()).limit(20000),
     db.from("shifts").select("id,staff_id,day,shifts,confirmed").gte("day", from).lte("day", to),
     db.from("pay_entries").select("id,staff_id,kind,reason,amount,note,created_at").eq("week_start", from),
@@ -1001,6 +1040,11 @@ async function weekData(a, b){
     if (r.kind === "bonus") x.bonus += v; else if (r.kind === "deduct") x.cut += v; else { x.paid += v; if (r.kind === "advance") x.adv = (x.adv || 0) + v; } });
   Object.values(P).forEach(x => { x.autos = x.piece + x.shiftPay > 0 ? AUTOCUT.filter(([k]) => Number(x.s[k]) > 0).map(([k, l, ic]) => ({ k, l, ic, amount: Number(x.s[k]) })) : [];
     x.cut += x.autos.reduce((a, c) => a + c.amount, 0); });
+  const { data: bc } = await db.from("bonus_config").select("role,pct"); const BP = {}; (bc || []).forEach(r => BP[r.role] = Number(r.pct) || 0);
+  const bonusOn = ((SETTINGS || {}).bonus_show || "off") === "on";
+  Object.values(P).forEach(x => { if (x.s.role === "supervisor" && x.s.pay_type === "weekly" && x.s.active) { x.weekly = true; x.shiftPay = Number(x.s.weekly_salary || 0); }
+    const base = x.piece + x.shiftPay, pct = BP[x.s.role] || 0; x.bonusPct = pct; x.autoBonus = Math.round(base * pct) / 100;
+    if (bonusOn && x.autoBonus > 0) x.bonus += x.autoBonus; else x.hiddenBonus = x.autoBonus; });
   Object.values(P).forEach(x => { x.earned = x.piece + x.shiftPay; x.due = x.earned + x.bonus - x.cut; x.balance = x.due - x.paid; });
   return { P, staff: staff || [], work: work || [], shifts: sh || [], outs: outs || [], from, to, a, endTs };
 }
@@ -1255,20 +1299,23 @@ function bindPay(D, wk, panePay){
   const workLines = async x => { if (x.s.role !== "tailor") return [];
     const { data } = await db.from("work").select("qty,rate,deduct_pct,operations(name,seq),bundles(styles(style_no,colour))").eq("staff_id", x.s.id).gte("done_at", new Date(D.a).toISOString()).lt("done_at", new Date(D.endTs).toISOString()).limit(5000);
     const m = {}; (data || []).forEach(r => { const st = r.bundles?.styles || {}, k = [st.style_no, st.colour, r.operations?.name].join("|");
-      const e = m[k] = m[k] || { style: st.style_no || "", colour: st.colour || "", op: r.operations?.name || "", seq: r.operations?.seq || 0, pcs: 0, amt: 0, rate: r.rate };
-      e.pcs += Number(r.qty); e.amt += payOf(r); });
+      const e = m[k] = m[k] || { style: st.style_no || "", colour: st.colour || "", op: r.operations?.name || "", seq: r.operations?.seq || 0, pcs: 0, amt: 0, gross: 0, rate: r.rate, dp: Number(r.deduct_pct) || 0 };
+      e.pcs += Number(r.qty); e.amt += payOf(r); e.gross += Number(r.qty) * Number(r.rate || 0); });
     return Object.values(m).sort((a, b) => (a.style + a.colour).localeCompare(b.style + b.colour) || a.seq - b.seq); };
   const slipRows = x => { const R = [[x.s.role === "tailor" ? "Pieces" : "Shifts", x.s.role === "tailor" ? n0(x.pcs) + " pcs" : String(x.shifts), ""], ["Earned", rs(x.earned), ""]];
+    if (!x.hiddenBonus && x.autoBonus > 0) R.push(["Bonus " + x.bonusPct + "%", "+ " + rs(x.autoBonus), "plus"]);
     x.autos.forEach(c => R.push([c.l, "− " + rs(c.amount), "cut"]));
     x.entries.filter(e => e.kind === "bonus" || e.kind === "deduct").forEach(e => R.push([entryLabel(e) + (e.note ? " (" + e.note + ")" : ""), (e.kind === "bonus" ? "+ " : "− ") + rs(e.amount), e.kind === "bonus" ? "plus" : "cut"]));
     const P = x.entries.filter(e => e.kind.startsWith("paid") || e.kind === "advance").map(e => [e.kind === "advance" ? "Advance given" : e.kind === "paid_gpay" ? "Paid by UPI" : "Paid in cash", rs(e.amount), e.created_at ? dmy(e.created_at) : ""]);
     return { R, P }; };
   const slip = (x, WL) => { const { R, P } = slipRows(x), W = 30, pad = (a, b) => { a = String(a); b = String(b); const n = Math.max(1, W - a.length - b.length); return a + " ".repeat(n) + b; };
     const wl = (WL || []).flatMap(w => [`${w.style} · ${w.colour}`, pad("  " + w.op + " " + n0(w.pcs) + "×" + (w.rate ?? "?"), rs(w.amt))]);
-    const body = [pad("Name", x.s.name), pad("Week", wk), ...(wl.length ? ["", "WORK DONE", ...wl, "-".repeat(W)] : [""]), ...R.map(r => pad(r[0], r[1])), "-".repeat(W), pad("NET PAY", rs(x.due)), ...P.map(p => pad(p[0], p[1])), "-".repeat(W),
+    const g = (WL || []).reduce((a, w) => a + w.gross, 0), n = (WL || []).reduce((a, w) => a + w.amt, 0), dps = [...new Set((WL || []).filter(w => w.dp).map(w => w.dp))];
+    const cutl = g - n > 0.005 ? [pad("Full rate", rs(g)), pad("Rate card cut " + dps.join("/") + "%", "− " + rs(g - n))] : [];
+    const body = [pad("Name", x.s.name), pad("Week", wk), ...(wl.length ? ["", "WORK DONE", ...wl, ...cutl, "-".repeat(W)] : [""]), ...R.map(r => pad(r[0], r[1])), "-".repeat(W), pad("NET PAY", rs(x.due)), ...P.map(p => pad(p[0], p[1])), "-".repeat(W),
       x.balance > 0.005 ? pad("BALANCE", rs(x.balance)) : pad("STATUS", "FULLY PAID")];
     return `*SARAVANA GARMENTS*\n_Pay slip · ${wk}_\n\n\`\`\`\n${body.join("\n")}\n\`\`\`\n${x.balance > 0.005 ? "Balance to get: *" + rs(x.balance) + "*" : "✅ Fully paid. Thank you!"}`; };
-  const slipImage = (x, WL) => { WL = WL || []; const { R, P } = slipRows(x), c = document.createElement("canvas"), Wd = 1240, groups = [...new Set(WL.map(w => w.style + "|" + w.colour))].length, rows = R.length + P.length, Ht = 900 + rows * 64 + (WL.length ? 150 + WL.length * 54 + groups * 56 : 0);
+  const slipImage = (x, WL) => { WL = WL || []; const { R, P } = slipRows(x), c = document.createElement("canvas"), Wd = 1240, groups = [...new Set(WL.map(w => w.style + "|" + w.colour))].length, rows = R.length + P.length, Ht = 950 + rows * 64 + (WL.length ? 200 + WL.length * 54 + groups * 56 : 0);
     c.width = Wd; c.height = Ht; const g = c.getContext("2d"), F = (w, z) => g.font = `${w} ${z}px Inter, system-ui, sans-serif`;
     g.fillStyle = "#fff"; g.fillRect(0, 0, Wd, Ht);
     g.fillStyle = "#0F766E"; g.fillRect(0, 0, Wd, 200); g.fillStyle = "#fff"; F(800, 54); g.fillText("SARAVANA GARMENTS", 70, 100); F(500, 30); g.fillText("Pay slip  ·  " + wk, 70, 152);
@@ -1282,6 +1329,8 @@ function bindPay(D, wk, panePay){
         if (k !== last) { last = k; F(800, 28); g.fillStyle = "#0F766E"; g.fillText(w.style + "  ·  " + w.colour, 90, y + 6); y += 56; }
         F(500, 30); g.fillStyle = "#0F172A"; g.fillText(w.op, 120, y); g.textAlign = "right"; g.fillText(n0(w.pcs), 760, y); g.fillStyle = "#64748B"; g.fillText(w.rate != null ? "₹" + w.rate : "—", 940, y); g.fillStyle = "#0F172A"; F(700, 30); g.fillText(rs(w.amt), Wd - 100, y); g.textAlign = "left";
         g.fillStyle = "#F1F5F9"; g.fillRect(100, y + 18, Wd - 200, 2); y += 54; });
+      const gr = WL.reduce((a, w) => a + w.gross, 0), nt = WL.reduce((a, w) => a + w.amt, 0), dps = [...new Set(WL.filter(w => w.dp).map(w => w.dp))];
+      if (gr - nt > 0.005) { F(500, 26); g.fillStyle = "#64748B"; g.fillText("Full rate " + rs(gr) + "   ·   rate card cut " + dps.join("/") + "%  − " + rs(gr - nt) + "   =   " + rs(nt), 100, y + 4); y += 44; }
       y += 30; g.fillStyle = "#E2E8F0"; g.fillRect(70, y - 20, Wd - 140, 3); y += 50; }
     const row = (l, v, col, bold) => { F(bold ? 800 : 500, 34); g.fillStyle = "#334155"; g.fillText(l, 90, y); g.textAlign = "right"; g.fillStyle = col || "#0F172A"; F(bold ? 800 : 700, 34); g.fillText(v, Wd - 90, y); g.textAlign = "left"; y += 64; };
     R.forEach(r => row(r[0], r[1], r[2] === "cut" ? "#B91C1C" : r[2] === "plus" ? "#166534" : null));
@@ -1455,7 +1504,7 @@ async function panePay(){
           <div style="text-align:right">${hid ? `<button class="sm" id="showown">Show</button>` : due ? `<div style="font-size:11px;color:#B91C1C;font-weight:700">TO PAY</div><div style="font-size:20px;font-weight:800;color:#B91C1C">${rs(bal)}</div>` : `<div style="font-size:15px;font-weight:800;color:#16A34A">✓ Paid</div>`}</div></div>
         ${hid ? "" : whoBox(x)}
         ${hid ? "" : `<div style="background:#F8FAFC;border-radius:12px;padding:8px 10px;display:flex;flex-direction:column;gap:3px">
-          ${line("Work pay", rs(x.earned))}${x.bonus ? line("Bonus", "+" + rs(x.bonus), "#166534") : ""}${x.autos.map(c => line(c.ic + " " + c.l, "−" + rs(c.amount), "#B91C1C")).join("")}${x.cut - x.autos.reduce((a, c) => a + c.amount, 0) > 0.005 ? line("📝 Other cuts", "−" + rs(x.cut - x.autos.reduce((a, c) => a + c.amount, 0)), "#B91C1C") : ""}
+          ${line(x.weekly ? "Weekly salary" : "Work pay", rs(x.earned))}${x.autoBonus > 0 ? line("🎁 Bonus " + x.bonusPct + "%" + (x.hiddenBonus ? " · only you see" : ""), (x.hiddenBonus ? "(" : "+") + rs(x.autoBonus) + (x.hiddenBonus ? ")" : ""), x.hiddenBonus ? "#94A3B8" : "#166534") : ""}${x.bonus ? line("Bonus", "+" + rs(x.bonus), "#166534") : ""}${x.autos.map(c => line(c.ic + " " + c.l, "−" + rs(c.amount), "#B91C1C")).join("")}${x.cut - x.autos.reduce((a, c) => a + c.amount, 0) > 0.005 ? line("📝 Other cuts", "−" + rs(x.cut - x.autos.reduce((a, c) => a + c.amount, 0)), "#B91C1C") : ""}
           ${line("Total due", rs(x.due))}${x.adv ? line("💸 Advance given", rs(x.adv), "#1D4ED8") : ""}${x.paid - (x.adv || 0) > 0.005 ? line("Paid", rs(x.paid - (x.adv || 0)), "#166534") : ""}</div>
         ${canEdit(x) ? `<div style="display:grid;grid-template-columns:${due ? "2fr 1fr" : "1fr 1fr"};gap:6px">
           ${due ? payBtn(x, bal) : ""}
@@ -1489,10 +1538,10 @@ async function panePay(){
 const appLinkText = (n, ph) => `Hello ${n}, Saravana Garments work app:\nhttps://jercybrand-hub.github.io/sg-app/\n\n1. Open the link in Chrome\n2. Tap "First time? Make password"\n3. Type your number ${ph} and make your own password\n4. Tap the three dots at the top → "Install" to get the app icon on your phone\n\nDo not share your password with anyone.`;
 const initials = n => String(n || "?").trim().split(/\s+/).map(w => w[0]).slice(0, 2).join("").toUpperCase();
 const ROLEC = { tailor: ["#1D4ED8", "#DBEAFE", "✂️"], helper: ["#047857", "#D1FAE5", "🤝"], supervisor: ["#6D28D9", "#EDE9FE", "🧑‍💼"] };
-let HIRE_ROLE = "tailor";
+let HIRE_ROLE = "tailor", HIRE_PT = "shift";
 async function paneHire(){
   const owner = ME.role === "owner";
-  const { data } = await db.from("staff").select("id,name,phone,role,shift_rate,active,user_id,created_at").in("role", owner ? ["tailor", "helper", "supervisor"] : ["tailor", "helper"]).order("created_at", { ascending: false });
+  const { data } = await db.from("staff").select("id,name,phone,role,shift_rate,active,user_id,created_at,pay_type,weekly_salary").in("role", owner ? ["tailor", "helper", "supervisor"] : ["tailor", "helper"]).order("created_at", { ascending: false });
   const L = data || [], roles = owner ? ["tailor", "helper", "supervisor"] : ["tailor", "helper"];
   pane(`<div class="card" style="background:linear-gradient(135deg,#047857,#10B981);color:#fff;border-radius:20px">
       <div style="display:flex;align-items:center;gap:12px"><span style="font-size:32px">➕</span><div><div style="font-size:22px;font-weight:800">Hire staff</div>
@@ -1502,23 +1551,26 @@ async function paneHire(){
         return `<button data-hr="${r}" style="border-radius:14px;padding:12px 6px;font-weight:700;border:2px solid ${fg};background:${on ? fg : bg};color:${on ? "#fff" : fg}">${ic} ${r[0].toUpperCase() + r.slice(1)}</button>`; }).join("")}</div>
       <label>Name<input id="hn" autocomplete="off"></label>
       <label>Phone (WhatsApp)<input id="hp" inputmode="tel" placeholder="10 digits"></label>
-      ${HIRE_ROLE !== "tailor" ? `<label>Pay for one shift ₹<input id="hs" inputmode="decimal"></label>` : `<div class="mut">Tailors get piece rate from the rate card.</div>`}
+      ${HIRE_ROLE === "supervisor" ? `<div class="grid2" style="gap:8px">${[["shift", "🕗 Per shift"], ["weekly", "📅 Weekly salary"]].map(([k, l]) => `<button data-hpt="${k}" style="border-radius:12px;padding:10px;font-weight:700;border:2px solid #6D28D9;background:${HIRE_PT === k ? "#6D28D9" : "#fff"};color:${HIRE_PT === k ? "#fff" : "#6D28D9"}">${l}</button>`).join("")}</div>` : ""}
+      ${HIRE_ROLE !== "tailor" ? `<label>${HIRE_ROLE === "supervisor" && HIRE_PT === "weekly" ? "Salary for one week ₹" : "Pay for one shift ₹"}<input id="hs" inputmode="decimal"></label>` : `<div class="mut">Tailors get piece rate from the rate card.</div>`}
       <button class="pri" id="hadd">Add ${HIRE_ROLE}</button><div id="hm" class="hide"></div></div>
     <div class="cap" style="margin:4px 4px 0">PEOPLE · ${L.length}</div>
     ${L.map(s => { const [fg, bg] = ROLEC[s.role] || ROLEC.tailor;
       return `<div class="card" style="gap:8px;opacity:${s.active ? 1 : .55}">
         <div style="display:grid;grid-template-columns:auto 1fr auto;gap:12px;align-items:center">
           <span style="width:44px;height:44px;border-radius:14px;background:${bg};color:${fg};display:flex;align-items:center;justify-content:center;font-weight:800">${esc(initials(s.name))}</span>
-          <div style="min-width:0"><b style="font-size:16px">${esc(s.name)}</b><div class="mut" style="font-size:13px">${s.role} · ${esc(s.phone)}${s.role !== "tailor" ? " · " + (s.shift_rate != null ? rs(s.shift_rate) + "/shift" : "no shift rate") : ""}</div></div>
+          <div style="min-width:0"><b style="font-size:16px">${esc(s.name)}</b><div class="mut" style="font-size:13px">${s.role} · ${esc(s.phone)}${s.role !== "tailor" ? " · " + (s.pay_type === "weekly" ? (s.weekly_salary != null ? rs(s.weekly_salary) + "/week" : "no salary") : s.shift_rate != null ? rs(s.shift_rate) + "/shift" : "no shift rate") : ""}</div></div>
           <span class="pill" style="background:${s.user_id ? "#DCFCE7" : "#FEF3C7"};color:${s.user_id ? "#166534" : "#92400E"}">${!s.active ? "off" : s.user_id ? "✓ joined" : "not joined"}</span></div>
-        <div style="display:flex;gap:6px;flex-wrap:wrap"><button class="sm" data-hl="${s.id}">💬 Send app link</button>${s.role !== "tailor" ? `<button class="sm" data-hsr="${s.id}" data-v="${s.shift_rate ?? ""}">₹ / shift</button>` : ""}<button class="sm" data-ha="${s.id}" data-v="${s.active ? 0 : 1}">${s.active ? "Turn off" : "Turn on"}</button></div></div>`; }).join("") || `<div class="card mut">Nobody added yet</div>`}`);
+        <div style="display:flex;gap:6px;flex-wrap:wrap"><button class="sm" data-hl="${s.id}">💬 Send app link</button>${s.role !== "tailor" ? `<button class="sm" data-hsr="${s.id}" data-v="${s.shift_rate ?? ""}" data-r="${s.role}" data-pt="${s.pay_type || "shift"}" data-w="${s.weekly_salary ?? ""}">₹ ${s.role === "supervisor" ? "Pay" : "/ shift"}</button>` : ""}<button class="sm" data-ha="${s.id}" data-v="${s.active ? 0 : 1}">${s.active ? "Turn off" : "Turn on"}</button></div></div>`; }).join("") || `<div class="card mut">Nobody added yet</div>`}`);
   document.querySelectorAll("[data-hr]").forEach(b => b.onclick = () => { HIRE_ROLE = b.dataset.hr; paneHire(); });
+  document.querySelectorAll("[data-hpt]").forEach(b => b.onclick = () => { HIRE_PT = b.dataset.hpt; paneHire(); });
   const sendLink = s => window.open("https://wa.me/91" + s.phone + "?text=" + encodeURIComponent(appLinkText(s.name, s.phone)), "_blank");
   document.getElementById("hadd").onclick = async () => {
     const m = document.getElementById("hm"), name = document.getElementById("hn").value.trim(), phone = phoneKey(document.getElementById("hp").value);
     const hs = document.getElementById("hs"), rate = hs && hs.value.trim() ? parseFloat(hs.value) : null;
     if (!name || phone.length !== 10) return msg(m, "Type the name and a 10-digit phone number", "err");
-    const { error } = await db.rpc("hire_staff", { p_name: name, p_phone: phone, p_role: HIRE_ROLE, p_shift_rate: rate });
+    const wk = HIRE_ROLE === "supervisor" && HIRE_PT === "weekly";
+    const { error } = await db.rpc("hire_staff", { p_name: name, p_phone: phone, p_role: HIRE_ROLE, p_shift_rate: wk ? null : rate, p_pay_type: wk ? "weekly" : "shift", p_weekly: wk ? rate : null });
     if (error) return msg(m, errText(error), "err");
     await paneHire();
     const box = document.getElementById("hm"); msg(box, name + " added. Send the app link so they can make a password.", "ok");
@@ -1530,8 +1582,10 @@ async function paneHire(){
     if (b.dataset.v === "0" && !confirm("Turn off this person? They cannot log in, old work stays.")) return;
     const { error } = await db.rpc("staff_set", { p_staff: b.dataset.ha, p_active: b.dataset.v === "1" }); if (error) alert(errText(error)); else paneHire(); });
   document.querySelectorAll("[data-hsr]").forEach(b => b.onclick = async () => {
-    const v = prompt("Pay for one full shift (₹)", b.dataset.v); if (v === null) return; const n = parseFloat(v); if (!(n >= 0)) return alert("Type a number");
-    const { error } = await db.rpc("staff_set", { p_staff: b.dataset.hsr, p_shift_rate: n }); if (error) alert(errText(error)); else paneHire(); });
+    let pt = "shift";
+    if (b.dataset.r === "supervisor") { const c = prompt("Type 1 for per-shift pay, 2 for weekly salary", b.dataset.pt === "weekly" ? "2" : "1"); if (c === null) return; pt = c.trim() === "2" ? "weekly" : "shift"; }
+    const v = prompt(pt === "weekly" ? "Salary for one week (₹)" : "Pay for one full shift (₹)", pt === "weekly" ? b.dataset.w : b.dataset.v); if (v === null) return; const n = parseFloat(v); if (!(n >= 0)) return alert("Type a number");
+    const { error } = await db.rpc("set_staff_pay", { p_staff: b.dataset.hsr, p_pay_type: pt, p_amount: n }); if (error) alert(errText(error)); else paneHire(); });
 }
 
 /* ---------- company bill + output DC ---------- */
