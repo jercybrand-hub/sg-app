@@ -285,7 +285,7 @@ window.addEventListener("online", flushQueue);
 
 /* ---------- tailor ---------- */
 /* ---------- helper (view only, shifts come in a later version) ---------- */
-const APPV = "10.2 · 25 Dec";
+const APPV = "10.3 · 25 Dec";
 let WTAB = "home";
 /* ---------- phone Back button: go to the previous page inside the app ---------- */
 let NAV_POP = false;
@@ -1167,7 +1167,7 @@ function personCard(x){
       : `<button class="sm" data-acut="${kind}" data-s="${x.s.id}" data-v="" style="color:#64748B">+ ${ic} ${l}</button>`).join("")}</div></div>` : ""}
     ${x.bonus ? `<div style="display:flex;justify-content:space-between;background:#DCFCE7;color:#166534;border-radius:12px;padding:8px 12px;font-weight:700"><span>🎁 Bonus this week</span><span>+${rs(x.bonus)}</span></div>` : ""}
     <div class="row"><span class="mut">Paid ${rs(x.paid)} · ${x.balance > 0.005 ? `<b style="color:#B91C1C">to pay ${rs(x.balance)}</b>` : `<b style="color:#16A34A">✓ paid</b>`}</span><span style="display:flex;gap:6px">${can("sup_pay") && !(x.s.id === ME.id && ME.role !== "owner") ? `<button class="sm" data-pe="bonus" data-s="${x.s.id}">🎁 Bonus</button>` : ""}<button class="sm" data-hist="${x.s.id}">Work history</button></span></div>
-    ${can("sup_pay") && !(x.s.id === ME.id && ME.role !== "owner") ? `<div style="display:grid;grid-template-columns:${x.balance > 0.005 ? "2fr 1fr" : "1fr"};gap:6px">${x.balance > 0.005 ? payBtn(x, x.balance) : ""}<button data-wa="${x.s.id}" style="padding:10px 4px;border-radius:12px;font-weight:700;background:#DCFCE7;color:#166534">💬 WhatsApp</button></div>${x.balance > 0.005 ? `<a href="#" data-upi="${x.s.id}" class="mut" style="font-size:13px;text-align:center">✂️ Cut something first · 💵 cash · change UPI ID</a>` : ""}<div id="pb_${x.s.id}"></div>` : ""}</div>`;
+    ${can("sup_pay") && !(x.s.id === ME.id && ME.role !== "owner") ? `<div style="display:grid;grid-template-columns:${x.balance > 0.005 ? "2fr 1fr" : "1fr"};gap:6px">${x.balance > 0.005 ? payBtn(x, x.balance) : ""}<button data-wa="${x.s.id}" style="padding:10px 4px;border-radius:12px;font-weight:700;background:#DCFCE7;color:#166534">💬 WhatsApp</button></div>${x.balance > 0.005 ? `<div style="display:flex;gap:6px">${chip(`data-upi="${x.s.id}"`, "✂️", "Cut / cash", "#B91C1C", "#FEE2E2")}${chip(`data-upi="${x.s.id}"`, "🏦", x.s.upi ? "UPI ✓" : "Add UPI", x.s.upi ? "#166534" : "#92400E", x.s.upi ? "#DCFCE7" : "#FEF3C7")}</div>` : ""}<div id="pb_${x.s.id}"></div>` : ""}</div>`;
 }
 async function panePeople(role){
   pane(weekBar(() => panePeople(role)) + `<div class="card mut">Loading…</div>`);
@@ -1242,6 +1242,7 @@ const stmt = (x, canDel) => `<div><div class="cap" style="margin:0 0 2px">THIS W
   ${x.entries.map(e => { const plus = e.kind === "bonus", out = e.kind.startsWith("paid") || e.kind === "advance";
     return stmtRow(entryIcon(e), plus ? "#DCFCE7" : out ? "#E0F2FE" : "#FEE2E2", entryLabel(e), [e.note ? esc(e.note) : "", e.created_at ? dmy(e.created_at) : ""].filter(Boolean).join(" · "), (plus ? "+" : out ? "" : "−") + rs(e.amount), plus ? "#166534" : out ? "#0369A1" : "#B91C1C", canDel && e.id); }).join("")}
   <div style="display:flex;justify-content:space-between;padding-top:8px"><b>${x.balance > 0.005 ? "Balance to pay" : "Settled"}</b><b style="color:${x.balance > 0.005 ? "#B91C1C" : "#16A34A"}">${x.balance > 0.005 ? rs(x.balance) : "✓"}</b></div></div>`;
+const chip = (attr, ic, l, fg, bg) => `<a href="#" ${attr} style="flex:1;display:flex;flex-direction:column;align-items:center;gap:2px;text-decoration:none;background:${bg};color:${fg};border-radius:12px;padding:8px 4px;font-size:12px;font-weight:700"><span style="font-size:18px;line-height:1">${ic}</span>${l}</a>`;
 const cutKeys = st => ["esi", ...(st.cut_canteen ? ["canteen"] : []), ...(st.cut_room ? ["room"] : []), "other"];
 const entryIcon = e => e.kind === "deduct" ? (CUTIC[e.reason] || "✂️") : { advance: "💸", bonus: "🎁", paid_gpay: "📲", paid_cash: "💵" }[e.kind] || "•";
 const tileBtn = (attr, ic, l, sub, fg, bg) => `<button ${attr} style="border:none;border-radius:14px;padding:10px 6px;background:${bg};color:${fg};display:flex;flex-direction:column;align-items:center;gap:3px;min-height:74px;justify-content:center"><span style="font-size:22px;line-height:1">${ic}</span><b style="font-size:13px">${l}</b>${sub ? `<span style="font-size:11px;opacity:.85">${sub}</span>` : ""}</button>`;
@@ -1391,12 +1392,12 @@ async function panePay(){
           ${line("Total due", rs(x.due))}${x.adv ? line("💸 Advance given", rs(x.adv), "#1D4ED8") : ""}${x.paid - (x.adv || 0) > 0.005 ? line("Paid", rs(x.paid - (x.adv || 0)), "#166534") : ""}</div>
         ${canEdit(x) ? `<div style="display:grid;grid-template-columns:${due ? "2fr 1fr" : "1fr 1fr"};gap:6px">
           ${due ? payBtn(x, bal) : ""}
-          <button data-wa="${x.s.id}" style="padding:10px 4px;border-radius:12px;font-weight:700;background:#DCFCE7;color:#166534">💬 WhatsApp</button>${due ? "" : `<button data-more="${x.s.id}" style="padding:10px 4px;border-radius:12px;font-weight:700;background:#F1F5F9">⋯ More</button>`}</div>
-          ${due ? `<div style="display:flex;justify-content:space-around;font-size:13px"><a href="#" data-upi="${x.s.id}" class="mut">✂️ Cut first · 💵 cash</a><a href="#" data-more="${x.s.id}" class="mut">⋯ This week</a><a href="#" data-hist="${x.s.id}" class="mut">🕘 History</a></div>` : `<a href="#" data-hist="${x.s.id}" class="mut" style="font-size:13px;text-align:center">🕘 Work & pay history</a>`}
+          <button data-wa="${x.s.id}" style="padding:10px 4px;border-radius:12px;font-weight:700;background:#DCFCE7;color:#166534;${due ? "" : "grid-column:1/-1"}">💬 WhatsApp</button></div>
+          <div style="display:flex;gap:6px">${due ? chip(`data-upi="${x.s.id}"`, "✂️", "Cut / cash", "#B91C1C", "#FEE2E2") : ""}${chip(`data-more="${x.s.id}"`, "🧾", "This week", "#0369A1", "#E0F2FE")}${chip(`data-hist="${x.s.id}"`, "🕘", "History", "#6D28D9", "#EDE9FE")}</div>
           <div id="pb_${x.s.id}"></div>
           <div id="more_${x.s.id}" class="hide" style="display:flex;flex-direction:column;gap:10px;border-top:1px dashed #CBD5E1;padding-top:10px">
             <div class="grid2" style="gap:8px">
-              <button data-upiset="${x.s.id}" style="border-radius:14px;padding:10px;font-weight:700;background:${x.s.upi ? "#DCFCE7" : "#FEF3C7"};color:${x.s.upi ? "#166534" : "#92400E"}">🏦 UPI ${x.s.upi ? "✓" : "· add"}</button>
+              <button data-upiset="${x.s.id}" style="border-radius:14px;padding:10px;font-weight:700;background:${x.s.upi ? "#DCFCE7" : "#FEF3C7"};color:${x.s.upi ? "#166534" : "#92400E"}">🏦 UPI ${x.s.upi ? "✓" : "· add"}${x.s.upi ? `<div style="font-size:11px;font-weight:500;opacity:.8;overflow:hidden;text-overflow:ellipsis">${esc(x.s.upi)}</div>` : ""}</button>
               <button data-pe="deduct" data-r="other" data-s="${x.s.id}" style="border-radius:14px;padding:10px;font-weight:700;background:#FEE2E2;color:#B91C1C">✂️ Cut</button></div>
             ${stmt(x, true)}</div></div>` : ""}`}
       </div>`; }).join("") || `<div class="card mut">Nobody to pay yet</div>`}`);
