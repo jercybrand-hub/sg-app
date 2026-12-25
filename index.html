@@ -285,7 +285,7 @@ window.addEventListener("online", flushQueue);
 
 /* ---------- tailor ---------- */
 /* ---------- helper (view only, shifts come in a later version) ---------- */
-const APPV = "10.6 · 25 Dec";
+const APPV = "10.7 · 25 Dec";
 let WTAB = "home";
 /* ---------- phone Back button: go to the previous page inside the app ---------- */
 let NAV_POP = false;
@@ -395,6 +395,11 @@ async function tailorView(){
   if (!myOps.some(o => o.id === localStorage.getItem("sg_op"))) localStorage.removeItem("sg_op");
   workerShell(`
     ${q.length ? `<div class="msg warn">No net right now · ${q.length} scan(s) saved on the phone · they send by themselves when net comes</div>` : ""}
+    <div class="bigbox" style="background:linear-gradient(135deg,#047857,#0D9488);min-height:0">
+      <div><div class="row"><span class="cap" style="color:#D1FAE5">Today's earnings</span><button class="sm" id="hide" style="background:#D1FAE5;border:none;color:#065F46">${hidden ? "Show" : "Hide"}</button></div>
+      <div class="display amt">${H(sum(todays))}</div>
+      <div class="sub" style="color:#D1FAE5">${n0(todays.reduce((x, r) => x + Number(r.qty || 0), 0))} pcs today${pending ? " · " + pending + " waiting for rate" : ""}</div>
+      </div></div>
     <div class="sec">
       ${asg ? `<div style="background:linear-gradient(135deg,#1D4ED8,#0EA5E9);color:#fff;border-radius:16px;padding:14px;display:flex;justify-content:space-between;align-items:center"><div><span class="cap" style="color:#DBEAFE">🧵 MY WORK TODAY · set by supervisor</span><div style="font-size:22px;font-weight:800">${esc(asg.name)}</div><div style="color:#DBEAFE;font-size:14px">Line ${asg.line}</div></div><span style="font-size:26px">🔒</span></div>
         ${myOpsSet.length > 1 ? `<span class="cap">Doing now (tap to switch)</span><div class="opchips">${myOpsSet.map(o => `<button class="chip ${o.id === asg.id ? "on" : ""}" data-myop="${o.id}">${esc(o.name)}<span>${(o.covers || []).length ? "set" : o.seq}</span></button>`).join("")}</div>` : ""}`
@@ -405,16 +410,11 @@ async function tailorView(){
       <div id="tbox"></div>
       <div id="m" class="hide"></div>
     </div>
-    <div class="bigbox" style="background:linear-gradient(135deg,#047857,#0D9488);min-height:0">
-      <div><div class="row"><span class="cap" style="color:#D1FAE5">Today's earnings</span><button class="sm" id="hide" style="background:#D1FAE5;border:none;color:#065F46">${hidden ? "Show" : "Hide"}</button></div>
-      <div class="display amt">${H(sum(todays))}</div>
-      <div class="sub" style="color:#D1FAE5">${n0(todays.reduce((x, r) => x + Number(r.qty || 0), 0))} pcs today${pending ? " · " + pending + " waiting for rate" : ""}</div>
-      <div class="sub" style="color:#A7F3D0;font-size:12px">This week so far ${H(sum(all))} · see This week</div></div></div>
     <div class="sec"><div style="display:flex;justify-content:space-between;align-items:center"><h2>✅ Done today</h2><span class="pill" style="background:#DCFCE7;color:#166534">${todays.reduce((a, r) => a + r.qty, 0)} pcs · ${H(sum(todays))}</span></div>
-      ${todays.length ? todays.map(r => `<div style="display:grid;grid-template-columns:auto 1fr auto;gap:10px;align-items:center;padding:8px 0;border-top:1px solid #F1F5F9">
+      ${todays.length ? todays.map(r => `<div data-hold="${r.id}" style="display:grid;grid-template-columns:auto 1fr auto;gap:10px;align-items:center;padding:8px 0;border-top:1px solid #F1F5F9;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;border-radius:10px;transition:background .2s">
         <span style="width:40px;text-align:center;font-size:12px;color:#64748B">${new Date(r.done_at).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" })}</span>
         <div style="min-width:0"><b>${esc(r.operations?.name)}</b> <span class="mut">· B.no ${esc(r.bundles?.bundle_no || r.bundles?.barcode)}</span><div class="mut" style="font-size:12px">${esc(r.bundles?.styles?.style_no)} ${esc(r.bundles?.styles?.colour || "")} · ${esc(r.bundles?.size || "")} · ${r.qty} × ${r.rate == null ? "rate pending" : rs(r.rate)}${Number(r.deduct_pct) ? " − " + Number(r.deduct_pct) + "%" : ""}</div></div>
-        <div style="display:flex;gap:6px;align-items:center"><strong>${hidden ? "•••" : (r.rate == null ? "—" : rs(payOf(r)))}</strong><button class="sm" data-myundo="${r.id}" title="Remove wrong entry" style="color:#94A3B8;border:none;background:none;padding:4px">✕</button></div></div>`).join("") : `<div class="mut">Nothing yet today. Scan your first bundle above.</div>`}
+        <strong>${hidden ? "•••" : (r.rate == null ? "—" : rs(payOf(r)))}</strong></div>`).join("") + `<div class="mut" style="font-size:12px;text-align:center;padding-top:6px">Wrong entry? Press and hold it for 1 second to remove.</div>` : `<div class="mut">Nothing yet today. Scan your first bundle above.</div>`}
     </div>
     `, "tailor");
   const m = document.getElementById("m");
@@ -422,8 +422,13 @@ async function tailorView(){
   document.querySelectorAll("[data-op]").forEach(b => b.onclick = () => { const was = localStorage.getItem("sg_op_logged"); localStorage.setItem("sg_op", b.dataset.op); localStorage.removeItem("sg_pick");
     if (was !== b.dataset.op) { localStorage.setItem("sg_op_logged", b.dataset.op); db.rpc("log_op_change", { p_op: b.dataset.op }).then(() => {}); } tailorView(); });
   document.querySelectorAll("[data-myop]").forEach(b => b.onclick = () => { localStorage.setItem("sg_op", b.dataset.myop); tailorView(); });
-  document.querySelectorAll("[data-myundo]").forEach(b => b.onclick = async () => { if (!confirm("Remove this entry? Do this only if you entered it by mistake.")) return;
-    const { error } = await db.rpc("undo_my_work", { p_work: b.dataset.myundo }); if (error) return alert(errText(error)); tailorView(); });
+  document.querySelectorAll("[data-hold]").forEach(el => { let t = null;
+    const stop = () => { clearTimeout(t); t = null; el.style.background = ""; };
+    el.addEventListener("contextmenu", e => e.preventDefault());
+    el.addEventListener("pointerdown", () => { el.style.background = "#FEE2E2"; t = setTimeout(async () => { stop(); if (navigator.vibrate) navigator.vibrate(40);
+      if (!confirm("Remove this entry? Do this only if you entered it by mistake.")) return;
+      const { error } = await db.rpc("undo_my_work", { p_work: el.dataset.hold }); if (error) return alert(errText(error)); tailorView(); }, 1000); });
+    ["pointerup", "pointerleave", "pointercancel", "pointermove"].forEach(ev => el.addEventListener(ev, e => { if (ev === "pointermove" && Math.abs(e.movementY) < 4) return; stop(); })); });
   const chg = document.getElementById("chg"); if (chg) chg.onclick = () => { localStorage.setItem("sg_pick", "1"); tailorView(); };
   document.getElementById("hide").onclick = () => { localStorage.setItem("sg_hide", hidden ? "0" : "1"); tailorView(); };
   const submit = async (code, how) => {
@@ -476,7 +481,7 @@ async function helperView(){
   workerShell(`
     <div class="bigbox" style="background:linear-gradient(135deg,#047857,#0D9488);min-height:0"><div><div class="row"><span class="cap" style="color:#D1FAE5">🕗 Today's shift · ${dmy(tIso)}</span><button class="sm" id="hide" style="background:#DBEAFE;border:none;color:#1E40AF">${hidden ? "Show" : "Hide"}</button></div>
       <div class="display amt">${H(todayN * rate)}</div><div class="sub" style="color:#DBEAFE">${todayN || "–"} shift today${wk.some(x => x.day === tIso && !x.confirmed) ? " · waiting for OK" : ""}</div>
-      <div class="sub" style="color:#BFDBFE;font-size:12px">This week so far ${H(n * rate)} · ${n} shifts</div></div></div>
+      </div></div>
     <div class="sec"><h2>Shifts this week, day by day</h2>
       <div class="bars" style="height:auto;border:none;align-items:stretch">${days.map(d => { const x = wk.find(r => r.day === d);
         return `<div class="tile" style="align-items:center;${d === tIso ? "border:2px solid var(--blue)" : ""}"><span class="mut" style="font-size:11px">${new Date(d).toLocaleDateString("en-IN", { weekday: "short" })}</span><b>${x ? Number(x.shifts) : "–"}</b>${x && !x.confirmed ? '<span class="mut" style="font-size:10px">wait</span>' : ""}</div>`; }).join("")}</div>
