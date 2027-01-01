@@ -344,7 +344,7 @@ setInterval(() => flushQueue(), 30000);
 
 /* ---------- tailor ---------- */
 /* ---------- helper (view only, shifts come in a later version) ---------- */
-const APPV = "12.0 · 1 Jan";
+const APPV = "12.1 · 1 Jan";
 let WTAB = "home";
 /* ---------- phone Back button: go to the previous page inside the app ---------- */
 let NAV_POP = false;
@@ -453,7 +453,7 @@ async function tailorView(){
   const lastStart = addDays(weekStart(), -7);
   const CK = "sg_tv_" + ME.id; let cached = null; try { cached = JSON.parse(localStorage.getItem(CK) || "null"); } catch (e) {}
   const fetchIt = () => Promise.all([db.from("work")
-    .select("id,qty,rate,deduct_pct,done_at,how,bundles(id,bundle_no,barcode,size,created_by,created_at,styles(style_no,colour)),operations(name)")
+    .select("id,qty,rate,deduct_pct,done_at,how,bundles(id,bundle_no,barcode,size,created_by,created_at,edited_at,styles(style_no,colour)),operations(name)")
     .eq("staff_id", ME.id).gte("done_at", lastStart.toISOString()).order("done_at", { ascending: false }),
     db.rpc("me").then(r => r, () => ({})),
     db.from("rejections").select("id,pcs,note,cut_amount,created_at,operations(name),bundles(bundle_no,barcode,size,styles(style_no,colour))").eq("staff_id", ME.id).eq("status", "open").order("created_at")])
@@ -511,7 +511,7 @@ async function tailorView(){
     <div class="sec"><div style="display:flex;justify-content:space-between;align-items:center"><h2>✅ Done today</h2><span class="pill" style="background:#DCFCE7;color:#166534">${todays.reduce((a, r) => a + r.qty, 0)} pcs · ${H(sum(todays))}</span></div>
       ${todays.length ? todays.map(r => `<div data-hold="${r.id}" style="display:grid;grid-template-columns:auto 1fr auto;gap:10px;align-items:center;padding:8px 0;border-top:1px solid #F1F5F9;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;border-radius:10px;transition:background .2s">
         <span style="width:40px;text-align:center;font-size:12px;color:#64748B">${new Date(r.done_at).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" })}</span>
-        <div style="min-width:0"><b><span style="color:${opColor(OPS.find(o => o.name === r.operations?.name && o.line === (asg ? asg.line : o.line)))}">●</span> ${esc(r.operations?.name)}</b> <span class="mut">· B.no ${esc(r.bundles?.bundle_no || r.bundles?.barcode)}</span><div class="mut" style="font-size:12px">${esc(r.bundles?.styles?.style_no)} ${esc(r.bundles?.styles?.colour || "")} · ${esc(r.bundles?.size || "")} · ${r.qty} × ${r.rate == null ? "rate pending" : rs(r.rate)}${Number(r.deduct_pct) ? " − " + Number(r.deduct_pct) + "%" : ""}</div></div>
+        <div style="min-width:0"><b><span style="color:${opColor(OPS.find(o => o.name === r.operations?.name && o.line === (asg ? asg.line : o.line)))}">●</span> ${esc(r.operations?.name)}</b> <span class="mut">· B.no ${esc(r.bundles?.bundle_no || r.bundles?.barcode)}</span>${r.bundles?.edited_at ? ` <span style="font-size:11px;font-weight:700;color:#92400E;background:#FEF3C7;border-radius:6px;padding:1px 6px">✏️ Edited ${new Date(r.bundles.edited_at).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" })}</span>` : ""}<div class="mut" style="font-size:12px">${esc(r.bundles?.styles?.style_no)} ${esc(r.bundles?.styles?.colour || "")} · ${esc(r.bundles?.size || "")} · ${r.qty} × ${r.rate == null ? "rate pending" : rs(r.rate)}${Number(r.deduct_pct) ? " − " + Number(r.deduct_pct) + "%" : ""}</div></div>
         <strong>${hidden ? "•••" : (r.rate == null ? "—" : rs(payOf(r)))}</strong></div>
         ${canFix(r) ? `<div style="display:flex;justify-content:flex-end;margin-top:-4px"><button class="sm" data-tfix="${r.bundles.id}" data-bn="${esc(r.bundles.bundle_no || "")}" data-q="${r.qty}" data-sz="${esc(r.bundles.size || "")}" style="background:#FEF3C7;color:#92400E;border-color:#FCD34D">✏️ Fix bundle no. / pieces · ${Math.max(1, Math.ceil((300000 - (Date.now() - new Date(r.bundles.created_at).getTime())) / 60000))} min left</button></div><div id="tfx_${r.bundles.id}"></div>` : ""}`).join("") + `<div class="mut" style="font-size:12px;text-align:center;padding-top:6px">Wrong entry? Press and hold it for 1 second to remove.</div>` : `<div class="mut">Nothing yet today. Scan your first bundle above.</div>`}
     </div>
