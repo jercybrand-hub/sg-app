@@ -123,8 +123,13 @@ nav.bottom{grid-template-columns:repeat(auto-fit,minmax(0,1fr))!important}
 
 <div id="scanbox">
   <div id="reader"></div>
-  <div class="mut" style="color:#CBD5E1">Point the camera at the barcode</div>
-  <button id="scanclose" style="width:200px">Close</button>
+  <div id="scanmsg" style="color:#CBD5E1;font-size:14px;text-align:center">Hold the barcode inside the box, 15–20 cm away</div>
+  <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;width:100%;max-width:340px">
+    <button id="scanphoto" style="background:#1E293B;color:#fff;border:1px solid #334155">📷 Take photo</button>
+    <button id="scantype" style="background:#1E293B;color:#fff;border:1px solid #334155">⌨️ Type number</button>
+    <button id="scantorch" class="hide" style="grid-column:1/-1;background:#1E293B;color:#fff;border:1px solid #334155">🔦 Light</button>
+    <button id="scanclose" style="grid-column:1/-1;background:#fff;color:#0F172A">Close</button>
+  </div>
 </div>
 <input id="photoin" type="file" accept="image/*" capture="environment" class="hide">
 
@@ -247,22 +252,48 @@ function header(sub){
 }
 
 /* ---------- scanner (camera + photo) ---------- */
-let scanner = null;
+let scanner = null, scanCb = null, scanTimer = null, torchOn = false;
 function openScanner(onCode){
+  scanCb = onCode; torchOn = false;
   const box = document.getElementById("scanbox"); box.style.display = "flex";
+  const sm = document.getElementById("scanmsg"); sm.textContent = "Hold the barcode inside the box, 15–20 cm away";
+  document.getElementById("scantorch").classList.add("hide");
+  if (!window.isSecureContext || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { sm.textContent = "This browser can't open the camera. Use Take photo or Type number."; return; }
+  if (typeof Html5Qrcode === "undefined") { sm.textContent = "Scanner did not load (check internet). Use Take photo or Type number."; return; }
   const F = window.Html5QrcodeSupportedFormats || {};
   const formats = ["CODE_128","CODE_39","CODE_93","EAN_13","EAN_8","ITF","UPC_A","UPC_E","CODABAR","QR_CODE","DATA_MATRIX"].map(k => F[k]).filter(v => v !== undefined);
   scanner = new Html5Qrcode("reader", { formatsToSupport: formats, experimentalFeatures: { useBarCodeDetectorIfSupported: true }, verbose: false });
   let done = false;
-  scanner.start({ facingMode: "environment" }, { fps: 15, qrbox: (w, h) => ({ width: Math.floor(w * 0.9), height: Math.floor(Math.min(h, w) * 0.45) }), aspectRatio: 1.333 },
-    async text => { if (done) return; done = true; await closeScanner(); onCode(text.trim()); },
-    () => {}
-  ).catch(e => { closeScanner(); alert("Camera did not open: " + errText(e)); });
+  const ok = async text => { if (done) return; done = true; if (navigator.vibrate) navigator.vibrate(60); await closeScanner(); onCode(text.trim()); };
+  const cfg = { fps: 12, qrbox: (w, h) => ({ width: Math.floor(w * 0.88), height: Math.floor(Math.min(h, w) * 0.42) }), aspectRatio: 1.333, disableFlip: true };
+  const hd = { facingMode: { ideal: "environment" }, width: { ideal: 1280 }, height: { ideal: 720 } };
+  const afterStart = () => { clearTimeout(scanTimer);
+    scanTimer = setTimeout(() => { if (!done && scanner) sm.textContent = "Not reading? Move a little back, keep it steady, or tap Take photo."; }, 9000);
+    try { const caps = scanner.getRunningTrackCapabilities ? scanner.getRunningTrackCapabilities() : {}; if (caps && caps.torch) document.getElementById("scantorch").classList.remove("hide");
+      if (caps && caps.focusMode && caps.focusMode.includes("continuous")) scanner.applyVideoConstraints({ advanced: [{ focusMode: "continuous" }] }).catch(() => {}); } catch (e) {} };
+  const fail = e => { const t = String((e && (e.name || e.message)) || e);
+    sm.textContent = /NotAllowed|Permission/i.test(t) ? "Camera permission is blocked. Tap the 🔒 lock near the address bar → Camera → Allow, then try again. Or use Take photo."
+      : /NotReadable|TrackStart|in use/i.test(t) ? "Camera is busy with another app. Close it and try again, or use Take photo." : "Camera did not open on this phone. Use Take photo or Type number."; };
+  scanner.start({ facingMode: "environment" }, { ...cfg, videoConstraints: hd }, ok, () => {}).then(afterStart)
+    .catch(() => scanner.start({ facingMode: "environment" }, cfg, ok, () => {}).then(afterStart)
+      .catch(async e1 => { try { const cams = await Html5Qrcode.getCameras(); if (!cams || !cams.length) throw e1;
+          const back = cams.find(c => /back|rear|environment|wide/i.test(c.label)) || cams[cams.length - 1];
+          await scanner.start(back.id, cfg, ok, () => {}); afterStart(); } catch (e2) { fail(e2); } }));
 }
 async function closeScanner(){
+  clearTimeout(scanTimer);
   document.getElementById("scanbox").style.display = "none";
   if (scanner){ try { await scanner.stop(); } catch(e){} try { scanner.clear(); } catch(e){} scanner = null; }
 }
+document.getElementById("scanphoto").onclick = async () => { const cb = scanCb; await closeScanner();
+  const inp = document.getElementById("photoin"); inp.value = "";
+  inp.onchange = async () => { const f = inp.files[0]; if (!f) return; const t = await readBarcodeFile(f);
+    if (t) return cb && cb(t.trim());
+    try { const d = await ocrDigits(f); if (d && confirm("Number on sticker: " + d + "\nIs this right?")) return cb && cb(d); } catch (e) {}
+    alert("Could not read the barcode. Take the photo closer and straight, or type the number."); };
+  inp.click(); };
+document.getElementById("scantype").onclick = async () => { const cb = scanCb; await closeScanner(); const v = prompt("Type the bundle no. or barcode number"); if (v && v.trim() && cb) cb(v.trim()); };
+document.getElementById("scantorch").onclick = () => { if (!scanner) return; torchOn = !torchOn; scanner.applyVideoConstraints({ advanced: [{ torch: torchOn }] }).catch(() => {}); };
 document.getElementById("scanclose").onclick = closeScanner;
 
 function readPhoto(onCode, onFail){
@@ -294,7 +325,7 @@ window.addEventListener("online", flushQueue);
 
 /* ---------- tailor ---------- */
 /* ---------- helper (view only, shifts come in a later version) ---------- */
-const APPV = "11.6 · 26 Dec";
+const APPV = "11.7 · 1 Jan";
 let WTAB = "home";
 /* ---------- phone Back button: go to the previous page inside the app ---------- */
 let NAV_POP = false;
@@ -2075,8 +2106,10 @@ async function pickBundle(box, code, opId, onPick){
 /* ---------- new bundle at the first operation (supervisor missed it) ---------- */
 async function intakeForm(box, code, opId, how, staffId, done){
   const op = OPS.find(o => o.id === opId) || {};
-  const [{ data: styles }, { data: sizes }, { data: inputs }] = await Promise.all([db.from("styles").select("id,style_no,colour").order("style_no"), db.from("style_sizes").select("style_id,size"),
-    db.from("line_inputs").select("id,style_id").eq("closed", false).eq("line", op.line).order("created_at", { ascending: false })]);
+  const [{ data: styles }, { data: sz0 }, { data: inputs }, { data: bsz }] = await Promise.all([db.from("styles").select("id,style_no,colour").order("style_no"), db.from("style_sizes").select("style_id,size"),
+    db.from("line_inputs").select("id,style_id").eq("closed", false).eq("line", op.line).order("created_at", { ascending: false }),
+    db.from("bundles").select("style_id,size").eq("line", op.line).order("created_at", { ascending: false }).limit(500)]);
+  const sizes = [...(sz0 || []), ...(bsz || [])].filter(z => z.size);
   const last = JSON.parse(localStorage.getItem("sg_tin") || "{}");
   const RUN = inputs || [], lastIn = RUN.find(r => r.id === last.input) || RUN[0];
   const running = lastIn || null; let inputId = running ? running.id : null;
@@ -2086,24 +2119,43 @@ async function intakeForm(box, code, opId, how, staffId, done){
     <b>New bundle</b><div class="mut">${barcodeLess ? "Bundle no. " + esc(code || "") : "Barcode " + esc(code)} · type bundle no. and pieces${running ? "" : " · it goes to the supervisor to check"}</div>
     ${RUN.length > 1 ? `<div style="font-size:12px;font-weight:700;color:#1D4ED8;margin-top:6px">TAP THE STYLE · COLOUR</div><div style="display:grid;grid-template-columns:1fr 1fr;gap:6px">${RUN.map(r => `<button type="button" data-tin="${r.id}" data-ts="${r.style_id}" style="text-align:left;border-radius:14px;padding:12px;border:3px solid ${r.id === inputId ? "#1D4ED8" : "#E2E8F0"};background:${r.id === inputId ? "#DBEAFE" : "#fff"}">${SN(r.style_id)}</button>`).join("")}</div><select id="tis" class="hide"><option value="${running.style_id}" selected></option></select>`
       : running ? `<select id="tis" class="hide"><option value="${running.style_id}" selected></option></select>`
-      : `<label>Style<select id="tis">${(styles || []).map(s => `<option value="${s.id}" ${s.id === last.style ? "selected" : ""}>${esc(s.style_no)} ${esc(s.colour || "")}</option>`).join("")}</select></label>`}
-    <div id="tisz" class="row" style="justify-content:flex-start;gap:6px"></div>
-    <div class="grid2"><label>Qty<input id="tiq" inputmode="numeric" value="${esc(last.qty || "")}"></label><label>Bundle no.<input id="tib" value="${esc(barcodeLess ? code || "" : "")}"></label></div>
+      : `<select id="tis" class="hide"><option value="" selected></option></select>`}
+    ${running ? `<a href="#" id="tinew" style="font-size:13px;font-weight:600;color:#1D4ED8;text-decoration:none">+ Different style / colour</a>` : ""}
+    <div id="tinewbox" class="${running ? "hide" : ""}" style="background:#fff;border:1px solid #BFDBFE;border-radius:12px;padding:10px;display:flex;flex-direction:column;gap:8px">
+      ${running ? "" : `<div style="font-size:13px;color:#1D4ED8;font-weight:600">No style running on line ${op.line}. Type the style no. and colour to start.</div>`}
+      <div class="grid2"><label style="margin:0">Style no.<input id="tisn" list="tisnl" autocomplete="off"></label><label style="margin:0">Colour<input id="ticl" list="ticll" autocomplete="off"></label></div>
+      <datalist id="tisnl">${[...new Set((styles || []).map(x => x.style_no))].map(v => `<option value="${esc(v)}">`).join("")}</datalist>
+      <datalist id="ticll">${[...new Set((styles || []).map(x => x.colour).filter(Boolean))].map(v => `<option value="${esc(v)}">`).join("")}</datalist></div>
+    <div style="font-size:13px;font-weight:700;color:#334155">Size</div>
+    <div id="tisz" style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px"></div>
+    <input id="tisize" autocomplete="off" aria-label="Size">
+    <div class="grid2"><label>Pieces in bundle<input id="tiq" inputmode="numeric"></label><label>Bundle no.<input id="tib" inputmode="numeric" value="${esc(barcodeLess ? code || "" : "")}"></label></div>
     <button class="pri big" id="tigo">Save bundle · mark done</button><div id="tim" class="hide"></div></div>`;
-  let size = last.size || "";
-  const drawSizes = () => { const sid = document.getElementById("tis").value; const L = [...new Set((sizes || []).filter(z => z.style_id === sid).map(z => z.size))];
+  let size = "", newMode = !running;
+  const drawSizes = () => { const sid = newMode ? "" : document.getElementById("tis").value; const L = [...new Set((sizes || []).filter(z => z.style_id === sid).map(z => z.size))];
     const el = document.getElementById("tisz");
-    el.innerHTML = (L.length ? L : ["S","M","L","XL","XXL"]).map(z => `<button class="sm ${z === size ? "pri" : ""}" data-sz="${esc(z)}" style="min-width:52px">${esc(z)}</button>`).join("");
+    el.style.display = L.length ? "grid" : "none";
+    el.innerHTML = L.map(z => `<button type="button" class="${z === size ? "pri" : ""}" data-sz="${esc(z)}" style="padding:12px 2px;font-size:16px;font-weight:800;border-radius:12px">${esc(z)}</button>`).join("");
+    document.getElementById("tisize").value = size;
     el.querySelectorAll("[data-sz]").forEach(x => x.onclick = () => { size = x.dataset.sz; drawSizes(); }); };
+  document.getElementById("tisize").oninput = e => { size = e.target.value.trim().toUpperCase(); document.querySelectorAll("#tisz [data-sz]").forEach(x => x.classList.toggle("pri", x.dataset.sz === size)); };
+  const nw = document.getElementById("tinew"); if (nw) nw.onclick = ev => { ev.preventDefault(); newMode = !newMode; document.getElementById("tinewbox").classList.toggle("hide", !newMode); nw.textContent = newMode ? "← Use the running style" : "+ Different style / colour"; drawSizes(); };
   document.getElementById("tis").onchange = drawSizes; drawSizes();
   box.querySelectorAll("[data-tin]").forEach(b => b.onclick = () => { inputId = b.dataset.tin; const sel = document.getElementById("tis"); sel.innerHTML = `<option value="${b.dataset.ts}" selected></option>`;
     box.querySelectorAll("[data-tin]").forEach(x => { const on = x === b; x.style.borderColor = on ? "#1D4ED8" : "#E2E8F0"; x.style.background = on ? "#DBEAFE" : "#fff"; }); drawSizes(); });
   document.getElementById("tigo").onclick = async () => {
-    const m = document.getElementById("tim"), qty = parseInt(document.getElementById("tiq").value, 10), bno = document.getElementById("tib").value.trim(), sid = document.getElementById("tis").value;
-    if (!sid) return msg(m, "Pick the style", "err"); if (!size) return msg(m, "Tap the size", "err"); if (!(qty > 0)) return msg(m, "Type the pieces", "err");
+    const m = document.getElementById("tim"), qty = parseInt(document.getElementById("tiq").value, 10), bno = document.getElementById("tib").value.trim();
+    let sid = document.getElementById("tis").value;
+    if (!size) return msg(m, "Tap or type the size", "err"); if (!(qty > 0)) return msg(m, "Type the pieces", "err");
+    let sn = "", cl = "";
+    if (newMode) { sn = document.getElementById("tisn").value.trim(); cl = document.getElementById("ticl").value.trim();
+      if (!sn) return msg(m, "Type the style no.", "err"); if (!cl) return msg(m, "Type the colour", "err");
+      const r = await db.rpc("tailor_new_input", { p_operation: opId, p_style_no: sn, p_colour: cl }); if (r.error) return msg(m, errText(r.error), "err");
+      sid = r.data.style_id; inputId = r.data.input_id; }
+    if (!sid) return msg(m, "Pick the style", "err");
     const { data, error } = await db.rpc("tailor_intake", { p_barcode: barcodeLess ? null : code, p_style: sid, p_size: size, p_qty: qty, p_bundle_no: bno || null, p_operation: opId, p_how: how, p_staff: staffId || null, p_input: inputId });
     if (error) return msg(m, errText(error), "err");
-    localStorage.setItem("sg_tin", JSON.stringify({ style: sid, size, qty, input: inputId }));
+    localStorage.setItem("sg_tin", JSON.stringify({ style: sid, size, qty, input: inputId, sn, cl }));
     box.innerHTML = ""; done(data);
   };
 }
