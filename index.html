@@ -346,7 +346,7 @@ setInterval(() => flushQueue(), 30000);
 
 /* ---------- tailor ---------- */
 /* ---------- helper (view only, shifts come in a later version) ---------- */
-const APPV = "12.6 · 1 Jan";
+const APPV = "12.7 · 1 Jan";
 let WTAB = "home";
 /* ---------- phone Back button: go to the previous page inside the app ---------- */
 let NAV_POP = false;
@@ -439,14 +439,16 @@ const isBoss = () => ME && (ME.role === "owner" || ME.role === "supervisor");
 let flashT = null;
 function flash(kind, title, sub){
   let f = document.getElementById("flash");
-  if (!f) { f = document.createElement("div"); f.id = "flash"; document.body.appendChild(f); f.onclick = () => { clearTimeout(flashT); f.style.display = "none"; }; }
+  if (!f || !f.isConnected) { f = document.createElement("div"); f.id = "flash"; document.body.appendChild(f); const hide = () => { clearTimeout(flashT); f.style.display = "none"; }; f.onclick = hide; f.addEventListener("touchstart", () => { if (f.dataset.k !== "busy") hide(); }, { passive: true }); }
+  f.dataset.k = kind || "";
   clearTimeout(flashT);
   if (!kind) { f.style.display = "none"; return; }
   const bg = { ok: "#16A34A", bad: "#DC2626", busy: "#1E3A8A", wait: "#D97706" }[kind];
   f.style.cssText = `position:fixed;inset:0;z-index:90;background:${bg};color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:24px;text-align:center`;
   f.innerHTML = `<div style="font-size:${kind === "busy" ? 30 : 44}px;font-weight:900;line-height:1.15">${esc(title)}</div>${sub ? `<div style="font-size:20px;font-weight:600;opacity:.95;max-width:340px">${esc(sub)}</div>` : ""}${kind === "bad" ? `<div style="margin-top:18px;background:#fff;color:#DC2626;border-radius:14px;padding:12px 28px;font-weight:800;font-size:18px">Tap to close</div>` : ""}`;
   if (navigator.vibrate) navigator.vibrate(kind === "ok" ? 80 : kind === "bad" ? [200, 100, 200] : 0);
-  if (kind === "ok" || kind === "wait") flashT = setTimeout(() => f.style.display = "none", kind === "ok" ? 1100 : 1500);
+  if (kind === "ok" || kind === "wait") flashT = setTimeout(() => { const g = document.getElementById("flash"); if (g) g.style.display = "none"; }, kind === "ok" ? 1100 : 1500);
+  if (kind === "busy") flashT = setTimeout(() => { const g = document.getElementById("flash"); if (g && g.dataset.k === "busy") g.style.display = "none"; }, 8000);
 }
 async function tailorView(){
   if (await workerCommon("tailor")) return;
@@ -545,9 +547,8 @@ async function tailorView(){
     flash("busy", "Checking…", "B.no " + code);
     const done = async data => { data = data || {}; const o0 = OPS.find(x => x.id === op);
       flash("ok", "✓ " + (data.bundle ? "B.no " + data.bundle : "Done"), [o0 ? o0.name : "", [data.style, data.size].filter(Boolean).join(" "), data.qty ? data.qty + " pcs" : ""].filter(Boolean).join(" · "));
-      await tailorView(); const o = OPS.find(x => x.id === op), c = opColor(o), el = document.getElementById("m");
-      el.className = ""; el.innerHTML = `<div style="background:${c};color:#fff;border-radius:14px;padding:12px 14px"><div style="font-size:22px;font-weight:800">✓ ${esc(o ? o.name : "")} · B.no ${esc(data.bundle || "")}</div><div style="opacity:.9">${esc(data.style || "")} ${esc(data.size || "")} · ${data.qty} pcs · ${data.amount == null ? "rate pending" : "+" + rs(data.amount)}</div></div>`;
-      if (navigator.vibrate) navigator.vibrate(60); };
+      await tailorView(); window.scrollTo(0, 0);
+      };
     const { data: chk, error: ce } = await db.rpc("mark_work", { p_barcode: code, p_operation: op, p_how: how, p_staff: null });
     if (!ce) return done(chk);
     if (/fetch|network|Failed/i.test(errText(ce))) return queue("Network slow");
