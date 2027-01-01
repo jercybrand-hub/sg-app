@@ -66,6 +66,7 @@ nav.bottom a.on{color:#1E3A8A;font-weight:700}
 .holddel::after{content:"";position:absolute;left:0;top:0;bottom:0;width:0;background:rgba(220,38,38,.35);pointer-events:none}
 .holddel.holding::after{width:100%;transition:width .9s linear}
 #holdtip{position:fixed;left:50%;bottom:90px;transform:translateX(-50%) translateY(20px);background:#0F172A;color:#fff;padding:10px 16px;border-radius:999px;font-size:14px;font-weight:700;opacity:0;pointer-events:none;transition:all .2s;z-index:99}
+.holdrow{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;transition:background .9s}.holdrow.holding{background:#FEE2E2 !important}
 #holdtip.show{opacity:1;transform:translateX(-50%) translateY(0)}
 nav.bottom a .ni{width:46px;height:28px;border-radius:999px;display:flex;align-items:center;justify-content:center;transition:background .2s;color:#64748B}
 nav.bottom a.on .ni{background:#EEF2FF;color:#1E3A8A}
@@ -125,8 +126,7 @@ nav.bottom{grid-template-columns:repeat(auto-fit,minmax(0,1fr))!important}
   <div id="reader"></div>
   <div id="scanmsg" style="color:#CBD5E1;font-size:14px;text-align:center">Hold the barcode inside the box, 15–20 cm away</div>
   <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;width:100%;max-width:340px">
-    <button id="scanphoto" style="background:#1E293B;color:#fff;border:1px solid #334155">📷 Take photo</button>
-    <button id="scantype" style="background:#1E293B;color:#fff;border:1px solid #334155">⌨️ Type number</button>
+    <button id="scantype" style="grid-column:1/-1;background:#1E293B;color:#fff;border:1px solid #334155">⌨️ Type bundle no.</button>
     <button id="scantorch" class="hide" style="grid-column:1/-1;background:#1E293B;color:#fff;border:1px solid #334155">🔦 Light</button>
     <button id="scanclose" style="grid-column:1/-1;background:#fff;color:#0F172A">Close</button>
   </div>
@@ -258,8 +258,8 @@ function openScanner(onCode){
   const box = document.getElementById("scanbox"); box.style.display = "flex";
   const sm = document.getElementById("scanmsg"); sm.textContent = "Hold the barcode inside the box, 15–20 cm away";
   document.getElementById("scantorch").classList.add("hide");
-  if (!window.isSecureContext || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { sm.textContent = "This browser can't open the camera. Use Take photo or Type number."; return; }
-  if (typeof Html5Qrcode === "undefined") { sm.textContent = "Scanner did not load (check internet). Use Take photo or Type number."; return; }
+  if (!window.isSecureContext || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { sm.textContent = "This browser can't open the camera. Tap Type bundle no."; return; }
+  if (typeof Html5Qrcode === "undefined") { sm.textContent = "Scanner did not load (check internet). Tap Type bundle no."; return; }
   const F = window.Html5QrcodeSupportedFormats || {};
   const formats = ["CODE_128","CODE_39","CODE_93","EAN_13","EAN_8","ITF","UPC_A","UPC_E","CODABAR","QR_CODE","DATA_MATRIX"].map(k => F[k]).filter(v => v !== undefined);
   scanner = new Html5Qrcode("reader", { formatsToSupport: formats, experimentalFeatures: { useBarCodeDetectorIfSupported: true }, verbose: false });
@@ -268,12 +268,12 @@ function openScanner(onCode){
   const cfg = { fps: 12, qrbox: (w, h) => ({ width: Math.floor(w * 0.88), height: Math.floor(Math.min(h, w) * 0.42) }), aspectRatio: 1.333, disableFlip: true };
   const hd = { facingMode: { ideal: "environment" }, width: { ideal: 1280 }, height: { ideal: 720 } };
   const afterStart = () => { clearTimeout(scanTimer);
-    scanTimer = setTimeout(() => { if (!done && scanner) sm.textContent = "Not reading? Move a little back, keep it steady, or tap Take photo."; }, 9000);
+    scanTimer = setTimeout(() => { if (!done && scanner) sm.textContent = "Not reading? Move a little back, keep it steady, or type the bundle no."; }, 9000);
     try { const caps = scanner.getRunningTrackCapabilities ? scanner.getRunningTrackCapabilities() : {}; if (caps && caps.torch) document.getElementById("scantorch").classList.remove("hide");
       if (caps && caps.focusMode && caps.focusMode.includes("continuous")) scanner.applyVideoConstraints({ advanced: [{ focusMode: "continuous" }] }).catch(() => {}); } catch (e) {} };
   const fail = e => { const t = String((e && (e.name || e.message)) || e);
-    sm.textContent = /NotAllowed|Permission/i.test(t) ? "Camera permission is blocked. Tap the 🔒 lock near the address bar → Camera → Allow, then try again. Or use Take photo."
-      : /NotReadable|TrackStart|in use/i.test(t) ? "Camera is busy with another app. Close it and try again, or use Take photo." : "Camera did not open on this phone. Use Take photo or Type number."; };
+    sm.textContent = /NotAllowed|Permission/i.test(t) ? "Camera permission is blocked. Tap the 🔒 lock near the address bar → Camera → Allow, then try again."
+      : /NotReadable|TrackStart|in use/i.test(t) ? "Camera is busy with another app. Close it and try again and try again, or type the bundle no." : "Camera did not open on this phone. Tap Type bundle no."; };
   scanner.start({ facingMode: "environment" }, { ...cfg, videoConstraints: hd }, ok, () => {}).then(afterStart)
     .catch(() => scanner.start({ facingMode: "environment" }, cfg, ok, () => {}).then(afterStart)
       .catch(async e1 => { try { const cams = await Html5Qrcode.getCameras(); if (!cams || !cams.length) throw e1;
@@ -285,13 +285,6 @@ async function closeScanner(){
   document.getElementById("scanbox").style.display = "none";
   if (scanner){ try { await scanner.stop(); } catch(e){} try { scanner.clear(); } catch(e){} scanner = null; }
 }
-document.getElementById("scanphoto").onclick = async () => { const cb = scanCb; await closeScanner();
-  const inp = document.getElementById("photoin"); inp.value = "";
-  inp.onchange = async () => { const f = inp.files[0]; if (!f) return; const t = await readBarcodeFile(f);
-    if (t) return cb && cb(t.trim());
-    try { const d = await ocrDigits(f); if (d && confirm("Number on sticker: " + d + "\nIs this right?")) return cb && cb(d); } catch (e) {}
-    alert("Could not read the barcode. Take the photo closer and straight, or type the number."); };
-  inp.click(); };
 document.getElementById("scantype").onclick = async () => { const cb = scanCb; await closeScanner(); const v = prompt("Type the bundle no. or barcode number"); if (v && v.trim() && cb) cb(v.trim()); };
 document.getElementById("scantorch").onclick = () => { if (!scanner) return; torchOn = !torchOn; scanner.applyVideoConstraints({ advanced: [{ torch: torchOn }] }).catch(() => {}); };
 document.getElementById("scanclose").onclick = closeScanner;
@@ -325,7 +318,7 @@ window.addEventListener("online", flushQueue);
 
 /* ---------- tailor ---------- */
 /* ---------- helper (view only, shifts come in a later version) ---------- */
-const APPV = "11.7 · 1 Jan";
+const APPV = "11.8 · 1 Jan";
 let WTAB = "home";
 /* ---------- phone Back button: go to the previous page inside the app ---------- */
 let NAV_POP = false;
@@ -412,14 +405,30 @@ async function workerCommon(role){
 
 const OPCOL = ["#2563EB", "#EA580C", "#16A34A", "#9333EA", "#DC2626", "#0891B2", "#CA8A04", "#DB2777", "#4F46E5", "#059669"];
 const opColor = o => { if (!o) return "#2563EB"; const L = OPS.filter(x => x.line === o.line).sort((a, b) => a.seq - b.seq); return OPCOL[Math.max(0, L.findIndex(x => x.id === o.id)) % OPCOL.length]; };
+/* full-screen result after a scan: green = saved, red = not saved */
+let flashT = null;
+function flash(kind, title, sub){
+  let f = document.getElementById("flash");
+  if (!f) { f = document.createElement("div"); f.id = "flash"; document.body.appendChild(f); f.onclick = () => { clearTimeout(flashT); f.style.display = "none"; }; }
+  clearTimeout(flashT);
+  if (!kind) { f.style.display = "none"; return; }
+  const bg = { ok: "#16A34A", bad: "#DC2626", busy: "#1E3A8A", wait: "#D97706" }[kind];
+  f.style.cssText = `position:fixed;inset:0;z-index:90;background:${bg};color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:24px;text-align:center`;
+  f.innerHTML = `<div style="font-size:${kind === "busy" ? 30 : 44}px;font-weight:900;line-height:1.15">${esc(title)}</div>${sub ? `<div style="font-size:20px;font-weight:600;opacity:.95;max-width:340px">${esc(sub)}</div>` : ""}${kind === "bad" ? `<div style="margin-top:18px;background:#fff;color:#DC2626;border-radius:14px;padding:12px 28px;font-weight:800;font-size:18px">Tap to close</div>` : ""}`;
+  if (navigator.vibrate) navigator.vibrate(kind === "ok" ? 80 : kind === "bad" ? [200, 100, 200] : 0);
+  if (kind === "ok" || kind === "wait") flashT = setTimeout(() => f.style.display = "none", 1500);
+}
 async function tailorView(){
   if (await workerCommon("tailor")) return;
   let opId = "";
   const hidden = localStorage.getItem("sg_hide") === "1";
   const lastStart = addDays(weekStart(), -7);
-  const { data: rows } = await db.from("work")
+  const [{ data: rows }, meR, { data: rj }] = await Promise.all([db.from("work")
     .select("id,qty,rate,deduct_pct,done_at,how,bundles(bundle_no,barcode,size,styles(style_no,colour)),operations(name)")
-    .eq("staff_id", ME.id).gte("done_at", lastStart.toISOString()).order("done_at", { ascending: false });
+    .eq("staff_id", ME.id).gte("done_at", lastStart.toISOString()).order("done_at", { ascending: false }),
+    db.rpc("me").then(r => r, () => ({})),
+    db.from("rejections").select("id,pcs,note,cut_amount,created_at,operations(name),bundles(bundle_no,barcode,size,styles(style_no,colour))").eq("staff_id", ME.id).eq("status", "open").order("created_at")]);
+  if (meR && meR.data) ME = meR.data;
   const allRows = rows || [], ws = weekStart().getTime();
   const all = allRows.filter(r => new Date(r.done_at).getTime() >= ws), last = allRows.filter(r => new Date(r.done_at).getTime() < ws);
   const t0 = today().getTime();
@@ -427,8 +436,6 @@ async function tailorView(){
   const sum = list => list.reduce((a, r) => a + payOf(r), 0);
   const pending = all.filter(r => r.rate == null).length;
   const q = getQ(), H = v => hidden ? "₹ • • •" : rs(v);
-  try { const { data: meNow } = await db.rpc("me"); if (meNow) ME = meNow; } catch (e) {}
-  const { data: rj } = await db.from("rejections").select("id,pcs,note,cut_amount,created_at,operations(name),bundles(bundle_no,barcode,size,styles(style_no,colour))").eq("staff_id", ME.id).eq("status", "open").order("created_at");
   const myOpsSet = (ME.assigned_ops && ME.assigned_ops.length ? ME.assigned_ops : (ME.assigned_op ? [ME.assigned_op] : [])).map(id => OPS.find(o => o.id === id)).filter(Boolean).sort((a, b) => a.seq - b.seq);
   if (!myOpsSet.some(o => o.id === localStorage.getItem("sg_op"))) { if (myOpsSet[0]) localStorage.setItem("sg_op", myOpsSet[0].id); else localStorage.removeItem("sg_op"); }
   const asg = myOpsSet.find(o => o.id === localStorage.getItem("sg_op"));
@@ -450,7 +457,6 @@ async function tailorView(){
         : `<div class="msg warn">Your work is not set yet. Ask the supervisor to set your line and operation.</div>`}
       <button class="pri big" id="scan" style="background:${opColor(asg)}">📷 Scan · ${asg ? esc(asg.name) : "bundle"}</button>
       <button id="typed" style="padding:14px;font-size:16px;font-weight:700;border-radius:14px">⌨️ Type bundle no.</button>
-      <a href="#" id="photo" style="align-self:center;display:flex;align-items:center;gap:8px;text-decoration:none;background:#F1F5F9;color:#475569;border-radius:12px;padding:8px 14px;font-size:13px;font-weight:700"><span style="font-size:20px">🏷️</span>Sticker torn? Photo</a>
       <div id="typebox" class="hide row" style="flex-wrap:nowrap"><input id="tcode" placeholder="Bundle no. e.g. 308" inputmode="numeric"><button class="pri" id="tgo">OK</button></div>
       <div id="tbox"></div>
       <div id="m" class="hide"></div>
@@ -486,19 +492,21 @@ async function tailorView(){
   const submit = async (code, how) => {
     const op = localStorage.getItem("sg_op");
     if (!op) return msg(m, "Your work is not set yet. Ask the supervisor.", "err");
-    if (!navigator.onLine){ const qq = getQ(); qq.push({ code, op, how }); setQ(qq); return tailorView(); }
-    const done = async data => { await tailorView(); const o = OPS.find(x => x.id === op), c = opColor(o), el = document.getElementById("m");
+    if (!navigator.onLine){ const qq = getQ(); qq.push({ code, op, how }); setQ(qq); flash("wait", "Saved on phone", "No internet · it will send by itself"); return tailorView(); }
+    flash("busy", "Checking…", "B.no " + code);
+    const done = async data => { data = data || {}; const o0 = OPS.find(x => x.id === op);
+      flash("ok", "✓ " + (data.bundle ? "B.no " + data.bundle : "Done"), [o0 ? o0.name : "", [data.style, data.size].filter(Boolean).join(" "), data.qty ? data.qty + " pcs" : ""].filter(Boolean).join(" · "));
+      await tailorView(); const o = OPS.find(x => x.id === op), c = opColor(o), el = document.getElementById("m");
       el.className = ""; el.innerHTML = `<div style="background:${c};color:#fff;border-radius:14px;padding:12px 14px"><div style="font-size:22px;font-weight:800">✓ ${esc(o ? o.name : "")} · B.no ${esc(data.bundle || "")}</div><div style="opacity:.9">${esc(data.style || "")} ${esc(data.size || "")} · ${data.qty} pcs · ${data.amount == null ? "rate pending" : "+" + rs(data.amount)}</div></div>`;
       if (navigator.vibrate) navigator.vibrate(60); };
     const { data: chk, error: ce } = await db.rpc("mark_work", { p_barcode: code, p_operation: op, p_how: how, p_staff: null });
     if (!ce) return done(chk);
-    if (/fetch|network/i.test(errText(ce))){ const qq = getQ(); qq.push({ code, op, how }); setQ(qq); return tailorView(); }
+    if (/fetch|network/i.test(errText(ce))){ const qq = getQ(); qq.push({ code, op, how }); setQ(qq); flash("wait", "Saved on phone", "Network slow · it will send by itself"); return tailorView(); }
     const t = errText(ce);
-    if (/^MANY:|not in the list/i.test(t)) return markFlow(code, how, op, null, document.getElementById("tbox"), m, done);
-    return msg(m, t, "err");
+    if (/^MANY:|not in the list/i.test(t)) { flash(); return markFlow(code, how, op, null, document.getElementById("tbox"), m, done); }
+    flash("bad", "✕ Not saved", t); return msg(m, t, "err");
   };
   document.getElementById("scan").onclick = () => openScanner(c => submit(c, "scan"));
-  document.getElementById("photo").onclick = ev => { ev.preventDefault(); photoFlow((c, hw) => submit(c, hw), m); };
   document.getElementById("typed").onclick = () => document.getElementById("typebox").classList.toggle("hide");
   document.getElementById("tgo").onclick = () => { const v = document.getElementById("tcode").value.trim(); if (v) submit(v, "typed"); };
 }
@@ -653,10 +661,18 @@ const showHoldTip = el => { clearTimeout(holdTip); let t = document.getElementBy
 const armHold = root => (root.matches && root.matches(HOLD_SEL) ? [root] : []).concat([...(root.querySelectorAll ? root.querySelectorAll(HOLD_SEL) : [])]).forEach(el => {
   if (el._hold) return; el._hold = true; el.classList.add("holddel"); let t = null, ok = false;
   el.addEventListener("click", e => { if (ok) { ok = false; return; } e.preventDefault(); e.stopImmediatePropagation(); showHoldTip(el); }, true);
-  el.addEventListener("contextmenu", e => e.preventDefault());
-  const stop = () => { clearTimeout(t); el.classList.remove("holding"); };
-  el.addEventListener("pointerdown", () => { el.classList.add("holding"); t = setTimeout(() => { el.classList.remove("holding"); if (navigator.vibrate) navigator.vibrate(40); ok = true; el.click(); }, 900); });
-  ["pointerup", "pointerleave", "pointercancel"].forEach(ev => el.addEventListener(ev, stop)); });
+  // a small ✕ on the side is hidden: the whole row is pressed and held instead, so a stray tap can't hit it
+  let tgt = el; const txt = (el.textContent || "").trim();
+  if (txt.length <= 2 && !/^undo/.test(el.id || "")) { let r = el.parentElement;
+    for (let i = 0; i < 4 && r && r.id !== "pane"; i++) { if (r.offsetWidth >= 200 || r.classList.contains("item")) break; r = r.parentElement; }
+    if (!r || r.id === "pane" || r.offsetWidth < 200) r = el.parentElement && el.parentElement.parentElement;
+    if (r && r.id !== "pane" && !r._holdrow) { r._holdrow = true; tgt = r; el.style.display = "none"; r.classList.add("holdrow"); } }
+  tgt.addEventListener("contextmenu", e => e.preventDefault());
+  let sx = 0, sy = 0;
+  const stop = () => { clearTimeout(t); tgt.classList.remove("holding"); };
+  tgt.addEventListener("pointerdown", e => { sx = e.clientX; sy = e.clientY; tgt.classList.add("holding"); t = setTimeout(() => { tgt.classList.remove("holding"); if (navigator.vibrate) navigator.vibrate(40); ok = true; el.click(); }, 900); });
+  tgt.addEventListener("pointermove", e => { if (Math.abs(e.clientX - sx) > 10 || Math.abs(e.clientY - sy) > 10) stop(); });
+  ["pointerup", "pointerleave", "pointercancel"].forEach(ev => tgt.addEventListener(ev, stop)); });
 new MutationObserver(ms => ms.forEach(m => m.addedNodes.forEach(n => { if (n.nodeType === 1) armHold(n); }))).observe(document.documentElement, { childList: true, subtree: true });
 document.addEventListener("click", ev => { const a = ev.target.closest && ev.target.closest("#pane [data-t]"); if (!a || a.onclick) return; ev.preventDefault(); TAB = a.dataset.t; bossView(); window.scrollTo(0, 0); });
 
@@ -1317,12 +1333,24 @@ async function paneDash(){
       <div style="display:flex;align-items:flex-end;gap:8px;height:96px">${dayVals.map(x => `<div style="flex:1;display:flex;flex-direction:column;align-items:center;gap:5px"><span style="font-size:10.5px;color:#64748B">${x.future ? "" : n0(x.pcs)}</span><div style="width:100%;max-width:28px;border-radius:5px;height:${x.future ? 3 : Math.max(4, Math.round(x.pcs / maxPcs * 62))}px;background:${x.future ? "#F1F5F9" : x.d === tIso ? "#1E3A8A" : "#CBD5E1"}"></div><span style="font-size:11px;font-weight:${x.d === tIso ? 700 : 500};color:${x.d === tIso ? "#0F172A" : "#64748B"}">${new Date(x.d).toLocaleDateString("en-IN", { weekday: "short" })}</span></div>`).join("")}</div>
       <div style="margin-top:10px">${dayVals.filter(x => !x.future).map(x => `<div style="display:grid;grid-template-columns:64px 1fr auto;gap:8px;align-items:center;padding:9px 0;border-top:1px solid #F1F5F9;font-size:13px"><span style="font-weight:${x.d === tIso ? 700 : 500}">${new Date(x.d).toLocaleDateString("en-IN", { weekday: "short", day: "numeric" })}</span><span style="color:#64748B;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${n0(x.pcs)} pcs · ${rs(x.e)} · ${rs(x.s)}</span>${pm(x.e - x.s)}</div>`).join("")}
         <div style="display:grid;grid-template-columns:64px 1fr auto;gap:8px;align-items:center;padding:10px 0 0;border-top:1px solid #E2E8F0;font-size:13px"><b>Week</b><span style="color:#64748B;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${n0(pcsOut)} pcs · ${rs(earn)} · ${rs(sal)}</span>${pm(earn - sal)}</div></div></div>
-    ${sec("Staff pay this week")}
-    <div style="${C};padding:2px 14px">${[["supervisor", "user", "Supervisors", "supers"], ["tailor", "scissors", "Tailors", "tailors"], ["helper", "hand", "Helpers", "helpers"]].map(([r, i, l, t]) => { const Lr = roleSum(r);
-      return `<a href="#" data-t="${t}" style="text-decoration:none;color:#0F172A;display:grid;grid-template-columns:auto 1fr auto auto;gap:12px;align-items:center;padding:12px 0;border-top:1px solid #F1F5F9">${ico(i, 18, "#475569")}<div><div style="font-size:14px;font-weight:600">${l}</div><div style="font-size:12px;color:#64748B">${(n => n + (n === 1 ? " person" : " people"))(Lr.filter(x => x.s.active).length)}</div></div><b style="font-size:15px">${rs(Lr.reduce((s2, x) => s2 + x.earned + x.bonus, 0))}</b>${ico("chev", 16, "#94A3B8")}</a>`; }).join("")}</div>
+    ${(() => { const PL = people.filter(x => x.s.id !== ME.id && (x.s.active || x.earned || x.paid) && (x.due > 0.005 || x.paid > 0.005))
+        .sort((x, y) => (y.balance > 0.005) - (x.balance > 0.005) || y.balance - x.balance || x.s.name.localeCompare(y.s.name));
+      const left = PL.reduce((t, x) => t + Math.max(x.balance, 0), 0);
+      return `${sec("Staff pay this week", `<span style="font-size:12px;color:${left > 0.005 ? "#B91C1C" : "#16A34A"};font-weight:700">${left > 0.005 ? rs(left) + " to pay" : "All paid ✓"}</span>`)}
+      <div style="display:flex;flex-direction:column;gap:8px">${PL.map(x => { const bal = Math.max(x.balance, 0), due = bal > 0.005;
+        return `<div style="${C};padding:12px 14px;display:flex;flex-direction:column;gap:10px;border-left:4px solid ${due ? "#DC2626" : "#16A34A"}">
+          <div style="display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:center">
+            <div data-who="${x.s.id}" style="min-width:0;cursor:pointer"><div style="font-size:15px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(x.s.name)} <span style="font-size:11px;color:#94A3B8">▾</span></div>
+              <div style="font-size:12px;color:#64748B">${{ tailor: "Tailor", helper: "Helper", supervisor: "Supervisor" }[x.s.role] || x.s.role} · ${x.s.role === "tailor" ? n0(x.pcs) + " pcs" : x.weekly ? "weekly salary" : x.shifts + " shifts"} · due ${rs(x.due)}</div></div>
+            <div style="text-align:right">${due ? `<div style="font-size:10.5px;color:#B91C1C;font-weight:700;letter-spacing:.4px">TO PAY</div><div style="font-size:17px;font-weight:800;color:#B91C1C;white-space:nowrap">${rs(bal)}</div>` : `<div style="font-size:14px;font-weight:800;color:#16A34A;white-space:nowrap">✓ Paid</div>`}</div></div>
+          ${whoBox(x)}
+          <div style="display:grid;grid-template-columns:${due ? "2fr 1fr" : "1fr"};gap:6px">${due ? payBtn(x, bal) : ""}<button data-wa="${x.s.id}" style="padding:10px 4px;border-radius:12px;font-weight:700;background:#DCFCE7;color:#166534;border:none">💬 Slip</button></div>
+          <div id="pb_${x.s.id}"></div></div>`; }).join("") || `<div style="${C};padding:14px;color:#64748B;font-size:14px">Nobody to pay yet this week</div>`}</div>
+      <div style="display:flex;gap:8px;margin-top:8px">${[["pay", "All pay details"], ["tailors", "Tailors"], ["helpers", "Helpers"]].map(([t, l]) => `<a href="#" data-t="${t}" style="flex:1;text-align:center;text-decoration:none;font-size:13px;font-weight:600;color:#1E3A8A;background:#fff;border:1px solid #E2E8F0;border-radius:10px;padding:8px 4px">${l}</a>`).join("")}</div>`; })()}
     ${sec("Money")}
     <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-bottom:8px">${[["Still to come", rs(pendingCo), "from company", "bill"], ["GST · " + mStart.toLocaleDateString("en-IN", { month: "short" }), rs(gstMonth), "paid " + rs(gstPaid), ""], ["Savings", rs(savBal), cfg.sav + "% each week", ""], ["TDS " + a.getFullYear(), rs(tdsYear), cfg.tds + "% each week", ""]].map(([l, v, sub, t]) => `<${t ? `a href="#" data-t="${t}"` : "div"} style="${C};text-decoration:none;color:#0F172A;padding:12px;min-width:0"><div style="font-size:11px;color:#64748B;font-weight:600;letter-spacing:.4px;text-transform:uppercase">${l}</div><div style="font-size:18px;font-weight:700;margin-top:6px;letter-spacing:-.3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${v}</div><div style="font-size:11.5px;color:#64748B;margin-top:2px">${sub}</div></${t ? "a" : "div"}>`).join("")}</div>`);
   bindLineChips(paneDash);
+  bindPay(D, `${dmy(a)} – ${dmy(b)}`, paneDash);
   const st = document.getElementById("settgt"); if (st) st.onclick = async ev => { ev.preventDefault();
     for (const l of L2) { const v = prompt("Daily target for Line " + l + " (pieces out per day). Clear to remove.", TGT[l] ?? ""); if (v === null) return;
       const n = parseInt(v, 10); const { error } = v.trim() === "" ? await db.from("line_targets").delete().eq("line", l) : n >= 0 ? await db.from("line_targets").upsert({ line: l, daily_pcs: n }) : { error: { message: "Type a number" } };
@@ -2193,13 +2221,12 @@ async function markForTailorCard(){
   box.innerHTML = `<div class="card"><h2>Mark work for a tailor</h2><div class="mut">When a tailor can't scan. It is logged with your name.</div>
     <div class="grid2"><label>Tailor<select id="mt">${(tl || []).map(t => `<option value="${t.id}" ${t.id === lastT ? "selected" : ""}>${esc(t.name)}</option>`).join("")}</select></label>
     <label>Operation<select id="mo">${OPS.map(o => `<option value="${o.id}" ${o.id === lastO ? "selected" : ""}>Line ${o.line} · ${o.seq}. ${esc(o.name)}</option>`).join("")}</select></label></div>
-    <div class="grid2"><button class="pri" id="msc">Scan</button><button id="mph">Photo</button></div>
+    <button class="pri" id="msc">📷 Scan</button>
     <div class="row" style="flex-wrap:nowrap"><input id="mcode" placeholder="or type bundle no."><button class="pri" id="mgo">OK</button></div>
     <div id="mbox"></div><div id="mm" class="hide"></div></div>`;
   const run = (code, how) => { const t = document.getElementById("mt").value, o = document.getElementById("mo").value; localStorage.setItem("sg_mft_t", t); localStorage.setItem("sg_mft_o", o);
     markFlow(code, how, o, t, document.getElementById("mbox"), document.getElementById("mm"), d => { paneToday().then(() => msg(document.getElementById("mm"), `Done for ${d.tailor}: ${d.bundle} · ${d.style || ""} ${d.size || ""} · ${d.qty} pcs`, "ok")); }); };
   document.getElementById("msc").onclick = () => openScanner(c => run(c, "scan"));
-  document.getElementById("mph").onclick = () => photoFlow(run, document.getElementById("mm"));
   document.getElementById("mgo").onclick = () => { const v = document.getElementById("mcode").value.trim(); if (v) run(v, "typed"); };
 }
 
