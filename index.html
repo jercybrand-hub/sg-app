@@ -344,7 +344,7 @@ setInterval(() => flushQueue(), 30000);
 
 /* ---------- tailor ---------- */
 /* ---------- helper (view only, shifts come in a later version) ---------- */
-const APPV = "12.1 · 1 Jan";
+const APPV = "12.2 · 1 Jan";
 let WTAB = "home";
 /* ---------- phone Back button: go to the previous page inside the app ---------- */
 let NAV_POP = false;
@@ -492,7 +492,7 @@ async function tailorView(){
           return `<button data-myop="${o.id}" style="flex:1;min-width:30%;border-radius:12px;padding:10px 6px;font-weight:700;border:3px solid ${c};background:${on ? c : "#fff"};color:${on ? "#fff" : c}">${on ? "● " : ""}${esc(o.name)}</button>`; }).join("")}</div>` : ""}`
         : `<div class="msg warn">Your work is not set yet. Ask the supervisor to set your line and operation.</div>`}
       <button class="pri big" id="scan" style="background:${opColor(asg)}">📷 Scan · ${asg ? esc(asg.name) : "bundle"}</button>
-      ${asg && isInOp(asg) ? `<div class="mut" style="text-align:center;font-size:13px">Scan the bundle sticker · then fill size, bundle no. and pieces</div>` : `<button id="typed" style="padding:14px;font-size:16px;font-weight:700;border-radius:14px">⌨️ Type bundle no.</button>`}
+      ${asg && isInOp(asg) ? `<div id="tinline"></div>` : `<button id="typed" style="padding:14px;font-size:16px;font-weight:700;border-radius:14px">⌨️ Type bundle no.</button>`}
       <div id="typebox" class="hide row" style="flex-wrap:nowrap"><input id="tcode" placeholder="Bundle no. e.g. 308" inputmode="numeric"><button class="pri" id="tgo">OK</button></div>
       <div id="tbox"></div>
       <div id="m" class="hide"></div>
@@ -564,6 +564,8 @@ async function tailorView(){
   const qs = document.getElementById("qsend"); if (qs) qs.onclick = () => flushQueue(true);
   document.querySelectorAll("[data-qf]").forEach(b => b.onclick = () => { const F = getQF(); F.splice(Number(b.dataset.qf), 1); setQF(F); tailorView(); });
   document.getElementById("scan").onclick = () => openScanner(c => submit(c, "scan"), asg && isInOp(asg));
+  const tin = document.getElementById("tinline");
+  if (tin) intakeForm(tin, "", asg.id, "typed", null, data => { data = data || {}; flash("ok", "✓ " + (data.bundle ? "B.no " + data.bundle : "Saved"), [asg.name, [data.style, data.size].filter(Boolean).join(" "), data.qty ? data.qty + " pcs" : ""].filter(Boolean).join(" · ")); tailorView(); }, true);
   const ty = document.getElementById("typed"); if (ty) ty.onclick = () => document.getElementById("typebox").classList.toggle("hide");
   document.getElementById("tgo").onclick = () => { const v = document.getElementById("tcode").value.trim(); if (v) submit(v, "typed"); };
 }
@@ -2204,15 +2206,20 @@ async function pickBundle(box, code, opId, onPick){
 }
 
 /* ---------- new bundle at the first operation (supervisor missed it) ---------- */
-async function intakeForm(box0, code, opId, how, staffId, done){
+async function intakeForm(box0, code, opId, how, staffId, done, inline){
   const op = OPS.find(o => o.id === opId) || {};
+  if (inline) return intakeBody(box0, null, code, opId, how, staffId, done, true);
   // the form opens on top of the screen, so nobody has to scroll down to find it
   document.getElementById("intakeov")?.remove();
+  const inl = document.getElementById("tinline"), hadInl = inl && inl.innerHTML; if (inl) inl.innerHTML = "";
   const ov = document.createElement("div"); ov.id = "intakeov";
   ov.style.cssText = "position:fixed;inset:0;z-index:60;background:rgba(15,23,42,.6);overflow:auto;-webkit-overflow-scrolling:touch;padding:10px 10px 40px";
   ov.innerHTML = `<div style="max-width:520px;margin:0 auto;display:flex;flex-direction:column;gap:8px"><div style="display:flex;justify-content:flex-end"><button id="intakeclose" style="background:#fff;color:#0F172A;border:none;border-radius:999px;padding:8px 16px;font-weight:700">✕ Close</button></div><div id="intakebox"><div class="card mut">Loading…</div></div></div>`;
-  document.body.appendChild(ov); ov.querySelector("#intakeclose").onclick = () => ov.remove();
-  const box = ov.querySelector("#intakebox");
+  document.body.appendChild(ov); ov.querySelector("#intakeclose").onclick = () => { ov.remove(); if (hadInl && ME.role === "tailor") tailorView(); };
+  return intakeBody(ov.querySelector("#intakebox"), ov, code, opId, how, staffId, done, false);
+}
+async function intakeBody(box, ov, code, opId, how, staffId, done, inline){
+  const op = OPS.find(o => o.id === opId) || {};
   const [{ data: styles }, { data: sz0 }, { data: inputs }, { data: bsz }] = await Promise.all([db.from("styles").select("id,style_no,colour").order("style_no"), db.from("style_sizes").select("style_id,size"),
     db.from("line_inputs").select("id,style_id").eq("closed", false).eq("line", op.line).order("created_at", { ascending: false }),
     db.from("bundles").select("style_id,size").eq("line", op.line).order("created_at", { ascending: false }).limit(500)]);
@@ -2223,7 +2230,7 @@ async function intakeForm(box0, code, opId, how, staffId, done){
   const SN = id => { const x = (styles || []).find(s => s.id === id); return x ? `<div style="font-size:12px;color:#64748B;font-weight:600">${esc(x.style_no)}</div><div style="font-size:19px;font-weight:800">${esc(x.colour || "—")}</div>` : "?"; };
   const barcodeLess = !code || how === "typed";
   box.innerHTML = `<div class="card" style="background:#EFF6FF;padding:12px">
-    <b>New bundle</b><div class="mut">${barcodeLess ? "Bundle no. " + esc(code || "") : "Barcode " + esc(code)} · type bundle no. and pieces${running ? "" : " · it goes to the supervisor to check"}</div>
+    ${inline ? `<b>No sticker to scan? Type it here</b>` : `<b>New bundle</b><div class="mut">${barcodeLess ? "Bundle no. " + esc(code || "") : "Barcode " + esc(code)} · fill bundle no., size and pieces${running ? "" : " · it goes to the supervisor to check"}</div>`}
     ${RUN.length > 1 ? `<div style="font-size:12px;font-weight:700;color:#1D4ED8;margin-top:6px">TAP THE STYLE · COLOUR</div><div style="display:grid;grid-template-columns:1fr 1fr;gap:6px">${RUN.map(r => `<button type="button" data-tin="${r.id}" data-ts="${r.style_id}" style="text-align:left;border-radius:14px;padding:12px;border:3px solid ${r.id === inputId ? "#1D4ED8" : "#E2E8F0"};background:${r.id === inputId ? "#DBEAFE" : "#fff"}">${SN(r.style_id)}</button>`).join("")}</div><select id="tis" class="hide"><option value="${running.style_id}" selected></option></select>`
       : running ? `<select id="tis" class="hide"><option value="${running.style_id}" selected></option></select>`
       : `<select id="tis" class="hide"><option value="" selected></option></select>`}
@@ -2233,10 +2240,11 @@ async function intakeForm(box0, code, opId, how, staffId, done){
       <div class="grid2"><label style="margin:0">Style no.<input id="tisn" list="tisnl" autocomplete="off"></label><label style="margin:0">Colour<input id="ticl" list="ticll" autocomplete="off"></label></div>
       <datalist id="tisnl">${[...new Set((styles || []).map(x => x.style_no))].map(v => `<option value="${esc(v)}">`).join("")}</datalist>
       <datalist id="ticll">${[...new Set((styles || []).map(x => x.colour).filter(Boolean))].map(v => `<option value="${esc(v)}">`).join("")}</datalist></div>
+    <label style="margin:0">Bundle no.<input id="tib" inputmode="numeric" value="${esc(barcodeLess ? code || "" : "")}"></label>
     <div style="font-size:13px;font-weight:700;color:#334155">Size</div>
     <div id="tisz" style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px"></div>
     <input id="tisize" autocomplete="off" aria-label="Size">
-    <div class="grid2"><label>Bundle no.<input id="tib" inputmode="numeric" value="${esc(barcodeLess ? code || "" : "")}"></label><label>Pieces in bundle<input id="tiq" inputmode="numeric"></label></div>
+    <label style="margin:0">Pieces in bundle<input id="tiq" inputmode="numeric"></label>
     <button class="pri big" id="tigo">Save bundle · mark done</button><div id="tim" class="hide"></div></div>`;
   let size = "", newMode = !running, sizeTouched = false;
   const drawSizes = () => { const sid = newMode ? "" : document.getElementById("tis").value; const L = [...new Set((sizes || []).filter(z => z.style_id === sid).map(z => z.size))];
@@ -2250,12 +2258,13 @@ async function intakeForm(box0, code, opId, how, staffId, done){
   const nw = document.getElementById("tinew"); if (nw) nw.onclick = ev => { ev.preventDefault(); newMode = !newMode; document.getElementById("tinewbox").classList.toggle("hide", !newMode); nw.textContent = newMode ? "← Use the running style" : "+ Different style / colour"; drawSizes(); };
   document.getElementById("tis").onchange = () => { sizeTouched = false; drawSizes(); }; drawSizes();
   // bring the form to the top of the screen and put the cursor where typing starts
-  setTimeout(() => { const f = newMode ? document.getElementById("tisn") : document.getElementById(barcodeLess ? "tiq" : "tib"); if (f && !f.value) f.focus({ preventScroll: true }); }, 60);
+  if (!inline) setTimeout(() => { const f = newMode ? document.getElementById("tisn") : document.getElementById(barcodeLess ? "tiq" : "tib"); if (f && !f.value) f.focus({ preventScroll: true }); }, 60);
   box.querySelectorAll("[data-tin]").forEach(b => b.onclick = () => { inputId = b.dataset.tin; const sel = document.getElementById("tis"); sel.innerHTML = `<option value="${b.dataset.ts}" selected></option>`;
     box.querySelectorAll("[data-tin]").forEach(x => { const on = x === b; x.style.borderColor = on ? "#1D4ED8" : "#E2E8F0"; x.style.background = on ? "#DBEAFE" : "#fff"; }); drawSizes(); });
   document.getElementById("tigo").onclick = async () => {
     const m = document.getElementById("tim"), qty = parseInt(document.getElementById("tiq").value, 10), bno = document.getElementById("tib").value.trim();
     let sid = document.getElementById("tis").value;
+    if (barcodeLess && !bno) return msg(m, "Type the bundle no.", "err");
     if (!size) return msg(m, "Tap or type the size", "err"); if (!(qty > 0)) return msg(m, "Type the pieces", "err");
     let sn = "", cl = "";
     if (newMode) { sn = document.getElementById("tisn").value.trim(); cl = document.getElementById("ticl").value.trim();
@@ -2266,7 +2275,7 @@ async function intakeForm(box0, code, opId, how, staffId, done){
     const { data, error } = await db.rpc("tailor_intake", { p_barcode: barcodeLess ? null : code, p_style: sid, p_size: size, p_qty: qty, p_bundle_no: bno || null, p_operation: opId, p_how: how, p_staff: staffId || null, p_input: inputId });
     if (error) return msg(m, errText(error), "err");
     localStorage.setItem("sg_tin", JSON.stringify({ style: sid, size, qty, input: inputId, sn, cl }));
-    ov.remove(); done(data);
+    if (ov) ov.remove(); done(data);
   };
 }
 
