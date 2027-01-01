@@ -346,7 +346,7 @@ setInterval(() => flushQueue(), 30000);
 
 /* ---------- tailor ---------- */
 /* ---------- helper (view only, shifts come in a later version) ---------- */
-const APPV = "12.7 · 1 Jan";
+const APPV = "12.8 · 1 Jan";
 let WTAB = "home";
 /* ---------- phone Back button: go to the previous page inside the app ---------- */
 let NAV_POP = false;
@@ -460,15 +460,16 @@ async function tailorView(){
     .select("id,qty,rate,deduct_pct,done_at,how,bundles(id,bundle_no,barcode,size,created_by,created_at,edited_at,styles(style_no,colour)),operations(name)")
     .eq("staff_id", ME.id).gte("done_at", lastStart.toISOString()).order("done_at", { ascending: false }),
     db.rpc("me").then(r => r, () => ({})),
-    db.from("rejections").select("id,pcs,note,cut_amount,created_at,operations(name),bundles(bundle_no,barcode,size,styles(style_no,colour))").eq("staff_id", ME.id).eq("status", "open").order("created_at")])
-    .then(([w, meR, r]) => { if (w.error) throw w.error; if (meR && meR.data) { ME = meR.data; localStorage.setItem("sg_me", JSON.stringify(ME)); }
-      const v = { rows: w.data || [], rj: r.data || [] }; try { localStorage.setItem(CK, JSON.stringify(v)); } catch (e) {} return v; });
+    db.from("rejections").select("id,pcs,note,cut_amount,created_at,operations(name),bundles(bundle_no,barcode,size,styles(style_no,colour))").eq("staff_id", ME.id).eq("status", "open").order("created_at"),
+    db.from("line_inputs").select("line,styles(style_no,colour)").eq("closed", false).then(r => r, () => ({}))])
+    .then(([w, meR, r, li]) => { if (w.error) throw w.error; if (meR && meR.data) { ME = meR.data; localStorage.setItem("sg_me", JSON.stringify(ME)); }
+      const v = { rows: w.data || [], rj: r.data || [], li: (li && li.data) || [] }; try { localStorage.setItem(CK, JSON.stringify(v)); } catch (e) {} return v; });
   let V;
   if (tailorView._pre) { V = tailorView._pre; tailorView._pre = null; }
   else if (cached && !tailorView._warm) { tailorView._warm = true; V = cached;
     fetchIt().then(v => { if (JSON.stringify(v) !== JSON.stringify(cached)) { tailorView._pre = v; tailorView(); } }).catch(() => {}); }
   else { try { V = await fetchIt(); } catch (e) { V = cached || { rows: [], rj: [] }; } }
-  const rows = V.rows, rj = V.rj;
+  const rows = V.rows, rj = V.rj, LI = V.li || [];
   const allRows = rows || [], ws = weekStart().getTime();
   const all = allRows.filter(r => new Date(r.done_at).getTime() >= ws), last = allRows.filter(r => new Date(r.done_at).getTime() < ws);
   const t0 = today().getTime();
@@ -491,13 +492,14 @@ async function tailorView(){
       <div class="sub" style="color:#D1FAE5">${n0(todays.reduce((x, r) => x + Number(r.qty || 0), 0))} pcs today${pending ? " · " + pending + " waiting for rate" : ""}</div>
       </div></div>
     <div class="sec">
-      ${asg ? `${myOpsSet.length > 1 ? "" : `<div style="display:flex;align-items:center;gap:8px;font-size:13px;font-weight:700;color:#334155"><span style="width:10px;height:10px;border-radius:50%;background:${opColor(asg)}"></span>${esc(asg.name)} <span style="color:#94A3B8;font-weight:600">· Line ${asg.line}</span></div>`}
-        ${myOpsSet.length > 1 ? `<span class="cap">My operations · tap to switch</span><div style="display:flex;gap:8px;flex-wrap:wrap">${myOpsSet.map(o => { const c = opColor(o), on = o.id === asg.id;
-          return `<button data-myop="${o.id}" style="flex:1;min-width:30%;border-radius:12px;padding:10px 6px;font-weight:700;border:3px solid ${c};background:${on ? c : "#fff"};color:${on ? "#fff" : c}">${on ? "● " : ""}${esc(o.name)}</button>`; }).join("")}</div>` : ""}`
-        : `<div class="msg warn">Your work is not set yet. Ask the supervisor to set your line and operation.</div>`}
-      ${asg && isInOp(asg) ? `<div id="tinline"><button class="pri big" style="background:${opColor(asg)};width:100%">📷 Scan · ${esc(asg.name)}</button></div>` : `${(() => { const st = (allRows.find(r => r.bundles?.styles) || {}).bundles?.styles; return st ? `<div style="background:#fff;border:1px solid #E2E8F0;border-radius:12px;padding:8px 10px"><div style="font-size:11px;font-weight:700;color:#64748B;letter-spacing:.5px">STYLE NOW</div><div style="font-weight:800;font-size:15px">${esc(st.style_no)} · ${esc(st.colour || "")}</div></div>` : ""; })()}<button class="pri big" id="scan" style="background:${opColor(asg)}">📷 Scan · ${asg ? esc(asg.name) : "bundle"}</button>`}
+      ${asg ? "" : `<div class="msg warn">Your work is not set yet. Ask the supervisor to set your line and operation.</div>`}
+      ${asg && isInOp(asg) ? `<div id="tinline"><button class="pri big" style="background:${opColor(asg)};width:100%">📷 Scan · ${esc(asg.name)}</button></div>` : `${(() => { const run = LI.filter(x => asg && x.line === asg.line && x.styles).map(x => x.styles); const st = run.length ? { style_no: run.map(x => x.style_no).filter((v, i, a) => a.indexOf(v) === i).join(" | "), colour: run.map(x => x.colour).filter((v, i, a) => v && a.indexOf(v) === i).join(" | ") } : (allRows.find(r => r.bundles?.styles) || {}).bundles?.styles; return st ? `<div style="background:#fff;border:1px solid #E2E8F0;border-radius:12px;padding:8px 10px"><div style="font-size:11px;font-weight:700;color:#64748B;letter-spacing:.5px">STYLE NOW</div><div style="font-weight:800;font-size:15px">${esc(st.style_no)} · ${esc(st.colour || "")}</div></div>` : ""; })()}<button class="pri big" id="scan" style="background:${opColor(asg)}">📷 Scan · ${asg ? esc(asg.name) : "bundle"}</button>`}
       ${asg && isInOp(asg) ? "" : `<div style="font-size:12px;font-weight:700;color:#64748B;text-align:center">NO STICKER? TYPE THE BUNDLE NO.</div>
       <div class="row" style="flex-wrap:nowrap;gap:6px"><input id="tcode" inputmode="numeric" aria-label="Bundle no." style="padding:12px"><button class="pri" id="tgo" style="padding:12px 18px;font-weight:800">OK</button></div>`}
+      ${asg ? `
+        ${myOpsSet.length > 1 ? `<span class="cap" style="margin-top:4px">Switch operation</span><div style="display:flex;gap:8px;flex-wrap:wrap">${myOpsSet.map(o => { const c = opColor(o), on = o.id === asg.id;
+          return `<button data-myop="${o.id}" style="flex:1;min-width:30%;border-radius:12px;padding:10px 6px;font-weight:700;border:3px solid ${c};background:${on ? c : "#fff"};color:${on ? "#fff" : c}">${on ? "● " : ""}${esc(o.name)}</button>`; }).join("")}</div>` : ""}`
+        : ""}
       <div id="tbox"></div>
       <div id="m" class="hide"></div>
     </div>
