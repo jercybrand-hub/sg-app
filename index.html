@@ -344,7 +344,7 @@ setInterval(() => flushQueue(), 30000);
 
 /* ---------- tailor ---------- */
 /* ---------- helper (view only, shifts come in a later version) ---------- */
-const APPV = "12.3 · 1 Jan";
+const APPV = "12.4 · 1 Jan";
 let WTAB = "home";
 /* ---------- phone Back button: go to the previous page inside the app ---------- */
 let NAV_POP = false;
@@ -2237,8 +2237,9 @@ async function intakeBody(box, ov, code, opId, how, staffId, done, inline){
     ${running ? `<button type="button" id="tinew" style="border-radius:12px;padding:10px;font-weight:700;background:#fff;color:#1D4ED8;border:2px dashed #93C5FD">➡️ Next style / colour</button>` : ""}
     <div id="tinewbox" class="${running ? "hide" : ""}" style="background:#fff;border:1px solid #BFDBFE;border-radius:12px;padding:10px;display:flex;flex-direction:column;gap:8px">
       ${running ? "" : `<div style="font-size:13px;color:#1D4ED8;font-weight:600">No style running on line ${op.line}. Type the style no. and colour to start.</div>`}
-      ${(() => { const L = (styles || []).filter(x => !x.finished && !(running && x.id === running.style_id)).slice(0, 8);
-        return L.length ? `<div style="font-size:12px;font-weight:700;color:#1D4ED8">TAP A STYLE · or type a new one below</div><div style="display:grid;grid-template-columns:1fr 1fr;gap:6px">${L.map(x => `<button type="button" data-pick="${x.id}" data-sn="${esc(x.style_no)}" data-cl="${esc(x.colour || "")}" style="text-align:left;border-radius:12px;padding:10px;border:2px solid #E2E8F0;background:#fff"><div style="font-size:11px;color:#64748B;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(x.style_no)}</div><div style="font-size:16px;font-weight:800">${esc(x.colour || "—")}</div></button>`).join("")}</div>` : ""; })()}
+      ${(() => { const L = (styles || []).filter(x => !x.finished && !(running && x.id === running.style_id)).slice(0, 10);
+        const curAt = running ? ((styles || []).find(x => x.id === running.style_id) || {}).created_at : null;
+        return L.length ? `<div style="font-size:12px;font-weight:700;color:#1D4ED8">TAP A STYLE · or type a new one below</div><div style="display:grid;grid-template-columns:1fr 1fr;gap:6px">${L.map(x => `<button type="button" data-pick="${x.id}" data-sn="${esc(x.style_no)}" data-cl="${esc(x.colour || "")}" style="text-align:left;border-radius:12px;padding:10px;border:2px solid #E2E8F0;background:#fff"><div style="font-size:11px;color:#64748B;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(x.style_no)}</div><div style="font-size:16px;font-weight:800">${esc(x.colour || "—")}</div>${curAt && x.created_at < curAt ? `<div style="font-size:11px;font-weight:700;color:#92400E">⏪ Earlier style · shortage</div>` : ""}</button>`).join("")}</div>` : ""; })()}
       <div class="grid2"><label style="margin:0">Style no.<input id="tisn" list="tisnl" autocomplete="off"></label><label style="margin:0">Colour<input id="ticl" list="ticll" autocomplete="off"></label></div>
       <datalist id="tisnl">${[...new Set((styles || []).map(x => x.style_no))].map(v => `<option value="${esc(v)}">`).join("")}</datalist>
       <datalist id="ticll">${[...new Set((styles || []).map(x => x.colour).filter(Boolean))].map(v => `<option value="${esc(v)}">`).join("")}</datalist></div>
