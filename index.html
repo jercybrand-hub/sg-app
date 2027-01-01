@@ -10,7 +10,7 @@
 <title>Saravana Garments</title>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
 <style>
 :root{--ink:#0F172A;--mut:#64748B;--line:#E2E8F0;--bg:#F1F5F9;--blue:#2563EB;--blue2:#1E40AF;--soft:#EFF6FF;--red:#B91C1C;--green:#166534}
 *{box-sizing:border-box}
@@ -227,20 +227,35 @@ function loginView(mode = "login"){
   };
 }
 
-async function logout(){ await db.auth.signOut(); ME = null; loginView(); }
+async function logout(){ ["sg_me", "sg_ops", "sg_set"].forEach(k => localStorage.removeItem(k)); Object.keys(localStorage).filter(k => k.startsWith("sg_tv_")).forEach(k => localStorage.removeItem(k)); await db.auth.signOut(); ME = null; loginView(); }
 
 /* ---------- boot ---------- */
 async function boot(){
   if (SUPABASE_URL.startsWith("PASTE")) { h(`<div class="card"><h2>Setup needed</h2><div class="mut">Open index.html and paste the Supabase Project URL and anon key at the top.</div></div>`); return; }
   const { data: { session } } = await db.auth.getSession();
   if (!session) return loginView();
-  const { data, error } = await db.rpc("me");
-  if (error || !data || !data.id) { await db.auth.signOut(); return loginView(); }
-  ME = data;
-  try { await settings(); } catch (e) {}
-  const o = await db.from("operations").select("*").order("line").order("seq");
-  OPS = o.data || [];
-  flushQueue();
+  const cache = k => { try { return JSON.parse(localStorage.getItem(k) || "null"); } catch (e) { return null; } };
+  const cMe = cache("sg_me"), cOps = cache("sg_ops"), cSet = cache("sg_set");
+  const fresh = Promise.all([db.rpc("me"), db.from("operations").select("*").order("line").order("seq"), db.from("settings").select("key,value")]);
+  const apply = ([m, o, st]) => {
+    if (m.error && !/fetch|network|Failed/i.test(errText(m.error))) return "auth";
+    if (!m.error && !(m.data && m.data.id)) return "auth";
+    if (m.data && m.data.id) { ME = m.data; localStorage.setItem("sg_me", JSON.stringify(ME)); }
+    if (o.data) { OPS = o.data; localStorage.setItem("sg_ops", JSON.stringify(OPS)); }
+    if (st.data) { SETTINGS = {}; st.data.forEach(r => SETTINGS[r.key] = r.value); localStorage.setItem("sg_set", JSON.stringify(SETTINGS)); }
+    return "ok"; };
+  if (cMe && cMe.id && cMe.user_id === session.user.id && cOps) {
+    // open at once from the last copy on this phone, then quietly bring it up to date
+    ME = cMe; OPS = cOps; if (cSet) SETTINGS = cSet;
+    fresh.then(async r => { const before = JSON.stringify([ME.role, ME.assigned_ops, ME.assigned_op, OPS.map(o => o.id + o.name + o.rate)]);
+      if (apply(r) === "auth") { await db.auth.signOut(); return loginView(); }
+      flushQueue();
+      if (JSON.stringify([ME.role, ME.assigned_ops, ME.assigned_op, OPS.map(o => o.id + o.name + o.rate)]) !== before) boot(); }).catch(() => {});
+  } else {
+    let r; try { r = await fresh; } catch (e) { return loginView(); }
+    if (apply(r) === "auth" || !ME || !ME.id) { await db.auth.signOut(); return loginView(); }
+    flushQueue();
+  }
   if (ME.role === "tailor") return tailorView();
   if (ME.role === "helper") return helperView();
   TAB = TAB || (ME.role === "owner" ? "dash" : "shome");
@@ -304,21 +319,31 @@ function readPhoto(onCode, onFail){
 const QK = "sg_queue";
 const getQ = () => JSON.parse(localStorage.getItem(QK) || "[]");
 const setQ = q => localStorage.setItem(QK, JSON.stringify(q));
-async function flushQueue(){
-  const q = getQ(); if (!q.length || !navigator.onLine) return;
-  const left = [];
+const getQF = () => JSON.parse(localStorage.getItem("sg_qfail") || "[]");
+const setQF = q => localStorage.setItem("sg_qfail", JSON.stringify(q));
+let flushing = false;
+async function flushQueue(byHand){
+  const q = getQ(); if (!q.length || flushing) return; if (!navigator.onLine && !byHand) return;
+  flushing = true; const left = [], fail = getQF(); let sent = 0, net = false;
   for (const it of q){
-    const { error } = await db.rpc("complete_bundle", { p_barcode: it.code, p_operation: it.op, p_how: it.how });
-    if (error && /fetch|network/i.test(errText(error))) left.push(it);
+    if (net) { left.push(it); continue; }
+    const { error } = await db.rpc("mark_work", { p_barcode: it.code, p_operation: it.op, p_how: it.how || "typed", p_staff: null });
+    if (!error) { sent++; continue; }
+    const t = errText(error);
+    if (/fetch|network|Failed/i.test(t)) { net = true; left.push(it); }
+    else fail.push({ ...it, err: /^MANY:/.test(t) ? "Two bundles have this number. Scan the barcode." : t });
   }
-  setQ(left);
-  if (ME && ME.role === "tailor") tailorView();
+  setQ(left); setQF(fail); flushing = false;
+  if (byHand && net) flash("wait", "Still no internet", left.length + " waiting on this phone");
+  else if (sent && !left.length) flash("ok", "✓ Sent", sent + " saved bundle" + (sent > 1 ? "s" : "") + " sent");
+  if (ME && ME.role === "tailor" && (sent || fail.length)) tailorView();
 }
-window.addEventListener("online", flushQueue);
+window.addEventListener("online", () => flushQueue());
+setInterval(() => flushQueue(), 30000);
 
 /* ---------- tailor ---------- */
 /* ---------- helper (view only, shifts come in a later version) ---------- */
-const APPV = "11.8 · 1 Jan";
+const APPV = "11.9 · 1 Jan";
 let WTAB = "home";
 /* ---------- phone Back button: go to the previous page inside the app ---------- */
 let NAV_POP = false;
@@ -423,12 +448,20 @@ async function tailorView(){
   let opId = "";
   const hidden = localStorage.getItem("sg_hide") === "1";
   const lastStart = addDays(weekStart(), -7);
-  const [{ data: rows }, meR, { data: rj }] = await Promise.all([db.from("work")
+  const CK = "sg_tv_" + ME.id; let cached = null; try { cached = JSON.parse(localStorage.getItem(CK) || "null"); } catch (e) {}
+  const fetchIt = () => Promise.all([db.from("work")
     .select("id,qty,rate,deduct_pct,done_at,how,bundles(bundle_no,barcode,size,styles(style_no,colour)),operations(name)")
     .eq("staff_id", ME.id).gte("done_at", lastStart.toISOString()).order("done_at", { ascending: false }),
     db.rpc("me").then(r => r, () => ({})),
-    db.from("rejections").select("id,pcs,note,cut_amount,created_at,operations(name),bundles(bundle_no,barcode,size,styles(style_no,colour))").eq("staff_id", ME.id).eq("status", "open").order("created_at")]);
-  if (meR && meR.data) ME = meR.data;
+    db.from("rejections").select("id,pcs,note,cut_amount,created_at,operations(name),bundles(bundle_no,barcode,size,styles(style_no,colour))").eq("staff_id", ME.id).eq("status", "open").order("created_at")])
+    .then(([w, meR, r]) => { if (w.error) throw w.error; if (meR && meR.data) { ME = meR.data; localStorage.setItem("sg_me", JSON.stringify(ME)); }
+      const v = { rows: w.data || [], rj: r.data || [] }; try { localStorage.setItem(CK, JSON.stringify(v)); } catch (e) {} return v; });
+  let V;
+  if (tailorView._pre) { V = tailorView._pre; tailorView._pre = null; }
+  else if (cached && !tailorView._warm) { tailorView._warm = true; V = cached;
+    fetchIt().then(v => { if (JSON.stringify(v) !== JSON.stringify(cached)) { tailorView._pre = v; tailorView(); } }).catch(() => {}); }
+  else { try { V = await fetchIt(); } catch (e) { V = cached || { rows: [], rj: [] }; } }
+  const rows = V.rows, rj = V.rj;
   const allRows = rows || [], ws = weekStart().getTime();
   const all = allRows.filter(r => new Date(r.done_at).getTime() >= ws), last = allRows.filter(r => new Date(r.done_at).getTime() < ws);
   const t0 = today().getTime();
@@ -464,6 +497,14 @@ async function tailorView(){
     ${(rj || []).length ? `<div class="sec" style="border:2px solid #FCA5A5;background:#FFF7F7"><div style="display:flex;justify-content:space-between;align-items:center"><h2 style="color:#B91C1C">↩️ To re-stitch</h2><span class="pill" style="background:#FEE2E2;color:#B91C1C">${rj.length}</span></div>
       ${rj.map(r => `<div style="display:grid;grid-template-columns:1fr auto;gap:8px;align-items:center;padding:8px 0;border-top:1px solid #FECACA"><div><b>${esc(r.operations?.name || "")} · B.no ${esc(r.bundles?.bundle_no || r.bundles?.barcode || "")}</b><div class="mut" style="font-size:12px">${esc(r.bundles?.styles?.style_no || "")} ${esc(r.bundles?.styles?.colour || "")} · ${esc(r.bundles?.size || "")} · <b style="color:#B91C1C">${r.pcs} pcs</b>${r.note ? " · " + esc(r.note) : ""}${r.cut_amount ? " · cut " + rs(r.cut_amount) : ""}</div></div>
         <button class="sm" data-rjfix="${r.id}" style="background:#DCFCE7;color:#166534;border-color:#86EFAC">✓ Fixed</button></div>`).join("")}</div>` : ""}
+    ${(() => { const Q = getQ(), F = getQF(); if (!Q.length && !F.length) return "";
+      const opn = id => (OPS.find(o => o.id === id) || {}).name || "";
+      return `<div class="sec" style="border:2px solid ${F.length ? "#FCA5A5" : "#FCD34D"};background:${F.length ? "#FFF7F7" : "#FFFBEB"}">
+        ${Q.length ? `<div style="display:flex;justify-content:space-between;align-items:center"><h2 style="color:#92400E">⏳ Waiting to send · ${Q.length}</h2><button class="sm" id="qsend">Send now</button></div>
+          <div class="mut" style="font-size:13px">Saved on this phone. It goes by itself when internet comes back.</div>
+          ${Q.map(it => `<div class="item"><div><b>B.no ${esc(it.code)}</b> <span class="mut">${esc(opn(it.op))}</span></div><span class="mut">${it.at ? new Date(it.at).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" }) : ""}</span></div>`).join("")}` : ""}
+        ${F.length ? `<h2 style="color:#B91C1C;margin-top:${Q.length ? 10 : 0}px">✕ Not saved · do these again</h2>
+          ${F.map((it, i) => `<div class="item"><div><b>B.no ${esc(it.code)}</b><div class="mut" style="font-size:12px">${esc(it.err || "")}</div></div><button class="sm" data-qf="${i}">OK</button></div>`).join("")}` : ""}</div>`; })()}
     <div class="sec"><div style="display:flex;justify-content:space-between;align-items:center"><h2>✅ Done today</h2><span class="pill" style="background:#DCFCE7;color:#166534">${todays.reduce((a, r) => a + r.qty, 0)} pcs · ${H(sum(todays))}</span></div>
       ${todays.length ? todays.map(r => `<div data-hold="${r.id}" style="display:grid;grid-template-columns:auto 1fr auto;gap:10px;align-items:center;padding:8px 0;border-top:1px solid #F1F5F9;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;border-radius:10px;transition:background .2s">
         <span style="width:40px;text-align:center;font-size:12px;color:#64748B">${new Date(r.done_at).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" })}</span>
@@ -492,7 +533,9 @@ async function tailorView(){
   const submit = async (code, how) => {
     const op = localStorage.getItem("sg_op");
     if (!op) return msg(m, "Your work is not set yet. Ask the supervisor.", "err");
-    if (!navigator.onLine){ const qq = getQ(); qq.push({ code, op, how }); setQ(qq); flash("wait", "Saved on phone", "No internet · it will send by itself"); return tailorView(); }
+    const queue = why => { const qq = getQ(); if (qq.some(it => it.code === code && it.op === op)) { flash("bad", "✕ Already saved", "B.no " + code + " is waiting to send"); return; }
+      qq.push({ code, op, how, at: Date.now() }); setQ(qq); flash("wait", "Saved on phone", why + " · it will send by itself"); tailorView(); };
+    if (!navigator.onLine) return queue("No internet");
     flash("busy", "Checking…", "B.no " + code);
     const done = async data => { data = data || {}; const o0 = OPS.find(x => x.id === op);
       flash("ok", "✓ " + (data.bundle ? "B.no " + data.bundle : "Done"), [o0 ? o0.name : "", [data.style, data.size].filter(Boolean).join(" "), data.qty ? data.qty + " pcs" : ""].filter(Boolean).join(" · "));
@@ -501,11 +544,13 @@ async function tailorView(){
       if (navigator.vibrate) navigator.vibrate(60); };
     const { data: chk, error: ce } = await db.rpc("mark_work", { p_barcode: code, p_operation: op, p_how: how, p_staff: null });
     if (!ce) return done(chk);
-    if (/fetch|network/i.test(errText(ce))){ const qq = getQ(); qq.push({ code, op, how }); setQ(qq); flash("wait", "Saved on phone", "Network slow · it will send by itself"); return tailorView(); }
+    if (/fetch|network|Failed/i.test(errText(ce))) return queue("Network slow");
     const t = errText(ce);
     if (/^MANY:|not in the list/i.test(t)) { flash(); return markFlow(code, how, op, null, document.getElementById("tbox"), m, done); }
     flash("bad", "✕ Not saved", t); return msg(m, t, "err");
   };
+  const qs = document.getElementById("qsend"); if (qs) qs.onclick = () => flushQueue(true);
+  document.querySelectorAll("[data-qf]").forEach(b => b.onclick = () => { const F = getQF(); F.splice(Number(b.dataset.qf), 1); setQF(F); tailorView(); });
   document.getElementById("scan").onclick = () => openScanner(c => submit(c, "scan"));
   document.getElementById("typed").onclick = () => document.getElementById("typebox").classList.toggle("hide");
   document.getElementById("tgo").onclick = () => { const v = document.getElementById("tcode").value.trim(); if (v) submit(v, "typed"); };
@@ -1183,21 +1228,23 @@ function lineFilter(D){
 async function paneDash(){
   pane(`<div class="card mut">Loading…</div>`);
   const [a, b] = wkRange();
-  const D = lineFilter(await weekData(a, b));
-  const cfg = await settings();
-  const people = Object.values(D.P);
   const tIso = ymd(today());
   const mStart = new Date(a.getFullYear(), a.getMonth(), 1), mEnd = new Date(a.getFullYear(), a.getMonth() + 1, 0);
-  const [{ data: ce }, { data: mo }, { data: allCe }, { data: everOut }, { data: bundles }, { data: sizes }, { data: reqs }, { data: styles }] = await Promise.all([
-    db.from("company_entries").select("kind,amount").eq("week_start", D.from),
+  // everything is asked for at the same time, so the page waits for one round trip, not several
+  const [{ data: liveB }, { data: ssp }, rjOpen, D0, cfg, { data: ce }, { data: mo }, { data: allCe }, { data: everOut }, { data: bundles }, { data: sizes }, { data: reqs }, { data: styles }, { data: runIn }] = await Promise.all([
+    db.rpc("live_bundles"), db.rpc("style_size_progress"),
+    db.from("rejections").select("id", { count: "exact", head: true }).eq("status", "open").then(r => r.count || 0, () => 0),
+    weekData(a, b), Promise.all([settings(), loadTargets().catch(() => {})]).then(r => r[0]),
+    db.from("company_entries").select("kind,amount").eq("week_start", ymd(a)),
     db.rpc("out_rows", { p_from: ymd(mStart), p_to: ymd(mEnd) }),
     db.from("company_entries").select("kind,amount,week_start"),
     db.rpc("out_rows", { p_from: "2020-01-01", p_to: ymd(b) }),
     db.from("bundles").select("id,barcode,style_id,line,qty,created_at").order("created_at", { ascending: false }).limit(5000),
     db.from("style_sizes").select("style_id,qty"),
     db.from("advance_requests").select("id").eq("status", "pending"),
-    db.from("styles").select("id,style_no,colour")]);
-  const [{ data: runIn }] = await Promise.all([db.from("line_inputs").select("line,style_id,note").eq("closed", false)]);
+    db.from("styles").select("id,style_no,colour"),
+    db.from("line_inputs").select("line,style_id,note").eq("closed", false)]);
+  const D = lineFilter(D0), people = Object.values(D.P);
   const N = v => Number(v || 0);
   const earn = D.outs.reduce((s, o) => s + N(o.pcs) * N(o.company_rate), 0);
   const pcsOut = D.outs.reduce((s, o) => s + N(o.pcs), 0);
@@ -1264,9 +1311,6 @@ async function paneDash(){
   const W = WEEKOFF.v === 0 ? "This week" : WEEKOFF.v === -1 ? "Last week" : Math.abs(WEEKOFF.v) + " weeks ago";
   const hr = new Date().getHours(), greet = hr < 12 ? "Good morning" : hr < 17 ? "Good afternoon" : "Good evening";
   const outToday = (D.outs || []).filter(o => o.day === tIso).reduce((s2, o) => s2 + N(o.pcs), 0);
-  await loadTargets();
-  const [{ data: liveB }, { data: ssp }] = await Promise.all([db.rpc("live_bundles"), db.rpc("style_size_progress")]);
-  const rjOpen = await db.from("rejections").select("id", { count: "exact", head: true }).eq("status", "open").then(r => r.count || 0, () => 0);
   const C = "background:#fff;border:1px solid #E2E8F0;border-radius:16px";
   const sec = (t, right) => `<div style="display:flex;justify-content:space-between;align-items:baseline;margin:18px 2px 10px"><span style="font-size:11px;font-weight:700;letter-spacing:1.2px;color:#64748B;text-transform:uppercase">${t}</span>${right || ""}</div>`;
   const stat = (l, v, sub) => `<div style="min-width:0;padding:0 10px;border-left:1px solid rgba(255,255,255,.12)"><div style="font-size:10.5px;color:#94A3B8;font-weight:600;letter-spacing:.6px;text-transform:uppercase;white-space:nowrap">${l}</div><div style="font-size:clamp(15px,4.4vw,21px);font-weight:700;margin-top:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;letter-spacing:-.3px">${v}</div><div style="font-size:11px;color:#94A3B8;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${sub}</div></div>`;
@@ -2318,9 +2362,8 @@ function payAdvanceBox(r, after){
 async function paneSupHome(){
   pane(`<div class="card mut">Loading…</div>`);
   const [a, b] = wkRange(), tIso = ymd(today());
-  const D = await weekData(a, b);
+  const [D, { data: live }, A, { data: runIn }] = await Promise.all([weekData(a, b), db.rpc("live_bundles"), Promise.all([alertsData(), loadTargets().catch(() => {})]).then(r => r[0]), db.from("line_inputs").select("line,styles(style_no,colour)").eq("closed", false)]);
   const people = Object.values(D.P), me = D.P[ME.id] || { shifts: 0, unconf: 0, shiftPay: 0, bonus: 0, cut: 0, due: 0 };
-  const [{ data: live }, A, { data: runIn }] = await Promise.all([db.rpc("live_bundles"), alertsData(), db.from("line_inputs").select("line,styles(style_no,colour)").eq("closed", false)]);
   const N = v => Number(v || 0);
   const outToday = D.outs.filter(o => o.day === tIso).reduce((s, o) => s + N(o.pcs), 0);
   const billWeek = D.outs.reduce((s, o) => s + N(o.pcs) * N(o.company_rate), 0), pcsWeek = D.outs.reduce((s, o) => s + N(o.pcs), 0);
@@ -2332,7 +2375,7 @@ async function paneSupHome(){
   const alerts = A.advs.length + A.bn.length;
   pane(`
     ${alerts ? `<a href="#" data-t="alerts" class="banner" style="background:#FEF3C7;color:#92400E;text-decoration:none"><b>${alerts} thing(s) need you</b><span>${A.advs.length ? A.advs.length + " advance · " : ""}${A.bn.length ? A.bn.length + " bundles to check" : ""} ›</span></a>` : ""}
-    ${await loadTargets() && ""}${(() => { const L = [...new Set(OPS.map(o => o.line))].sort((x, y) => x - y);
+    ${(() => { const L = [...new Set(OPS.map(o => o.line))].sort((x, y) => x - y);
       const inL = (live || []).length, outL = l => D.outs.filter(o => o.day === tIso && o.line === l).reduce((x, o) => x + N(o.pcs), 0);
       return `<a href="#" data-t="stock" style="text-decoration:none;color:#fff;display:block;background:linear-gradient(135deg,#0F172A,#1E3A8A);border-radius:20px;padding:14px;margin-bottom:12px">
         <div class="row"><div><div style="font-size:12px;letter-spacing:.6px;color:#93C5FD">⏱️ LIVE OUTPUT · TODAY</div><div style="font-size:34px;font-weight:800;line-height:1.1">${n0(outToday)} <span style="font-size:15px;font-weight:600;color:#BFDBFE">pcs out</span></div></div>
