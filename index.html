@@ -346,7 +346,7 @@ setInterval(() => flushQueue(), 30000);
 
 /* ---------- tailor ---------- */
 /* ---------- helper (view only, shifts come in a later version) ---------- */
-const APPV = "12.5 · 1 Jan";
+const APPV = "12.6 · 1 Jan";
 let WTAB = "home";
 /* ---------- phone Back button: go to the previous page inside the app ---------- */
 let NAV_POP = false;
@@ -446,7 +446,7 @@ function flash(kind, title, sub){
   f.style.cssText = `position:fixed;inset:0;z-index:90;background:${bg};color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:24px;text-align:center`;
   f.innerHTML = `<div style="font-size:${kind === "busy" ? 30 : 44}px;font-weight:900;line-height:1.15">${esc(title)}</div>${sub ? `<div style="font-size:20px;font-weight:600;opacity:.95;max-width:340px">${esc(sub)}</div>` : ""}${kind === "bad" ? `<div style="margin-top:18px;background:#fff;color:#DC2626;border-radius:14px;padding:12px 28px;font-weight:800;font-size:18px">Tap to close</div>` : ""}`;
   if (navigator.vibrate) navigator.vibrate(kind === "ok" ? 80 : kind === "bad" ? [200, 100, 200] : 0);
-  if (kind === "ok" || kind === "wait") flashT = setTimeout(() => f.style.display = "none", 1500);
+  if (kind === "ok" || kind === "wait") flashT = setTimeout(() => f.style.display = "none", kind === "ok" ? 1100 : 1500);
 }
 async function tailorView(){
   if (await workerCommon("tailor")) return;
@@ -493,9 +493,9 @@ async function tailorView(){
         ${myOpsSet.length > 1 ? `<span class="cap">My operations · tap to switch</span><div style="display:flex;gap:8px;flex-wrap:wrap">${myOpsSet.map(o => { const c = opColor(o), on = o.id === asg.id;
           return `<button data-myop="${o.id}" style="flex:1;min-width:30%;border-radius:12px;padding:10px 6px;font-weight:700;border:3px solid ${c};background:${on ? c : "#fff"};color:${on ? "#fff" : c}">${on ? "● " : ""}${esc(o.name)}</button>`; }).join("")}</div>` : ""}`
         : `<div class="msg warn">Your work is not set yet. Ask the supervisor to set your line and operation.</div>`}
-      ${asg && isInOp(asg) ? `<div id="tinline"><button class="pri big" style="background:${opColor(asg)};width:100%">📷 Scan · ${esc(asg.name)}</button></div>` : `<button class="pri big" id="scan" style="background:${opColor(asg)}">📷 Scan · ${asg ? esc(asg.name) : "bundle"}</button>`}
-      ${asg && isInOp(asg) ? "" : `<button id="typed" style="padding:14px;font-size:16px;font-weight:700;border-radius:14px">⌨️ Type bundle no.</button>`}
-      <div id="typebox" class="hide row" style="flex-wrap:nowrap"><input id="tcode" placeholder="Bundle no. e.g. 308" inputmode="numeric"><button class="pri" id="tgo">OK</button></div>
+      ${asg && isInOp(asg) ? `<div id="tinline"><button class="pri big" style="background:${opColor(asg)};width:100%">📷 Scan · ${esc(asg.name)}</button></div>` : `${(() => { const st = (allRows.find(r => r.bundles?.styles) || {}).bundles?.styles; return st ? `<div style="background:#fff;border:1px solid #E2E8F0;border-radius:12px;padding:8px 10px"><div style="font-size:11px;font-weight:700;color:#64748B;letter-spacing:.5px">STYLE NOW</div><div style="font-weight:800;font-size:15px">${esc(st.style_no)} · ${esc(st.colour || "")}</div></div>` : ""; })()}<button class="pri big" id="scan" style="background:${opColor(asg)}">📷 Scan · ${asg ? esc(asg.name) : "bundle"}</button>`}
+      ${asg && isInOp(asg) ? "" : `<div style="font-size:12px;font-weight:700;color:#64748B;text-align:center">NO STICKER? TYPE THE BUNDLE NO.</div>
+      <div class="row" style="flex-wrap:nowrap;gap:6px"><input id="tcode" inputmode="numeric" aria-label="Bundle no." style="padding:12px"><button class="pri" id="tgo" style="padding:12px 18px;font-weight:800">OK</button></div>`}
       <div id="tbox"></div>
       <div id="m" class="hide"></div>
     </div>
@@ -552,6 +552,7 @@ async function tailorView(){
     if (!ce) return done(chk);
     if (/fetch|network|Failed/i.test(errText(ce))) return queue("Network slow");
     const t = errText(ce);
+    if (/not in the list/i.test(t) && isInOp(OPS.find(x => x.id === op))) { flash("ok", "✓ Scanned", "Now fill bundle no., size and pieces"); return markFlow(code, how, op, null, document.getElementById("tbox"), m, done); }
     if (/^MANY:|not in the list/i.test(t)) { flash(); return markFlow(code, how, op, null, document.getElementById("tbox"), m, done); }
     flash("bad", "✕ Not saved", t); return msg(m, t, "err");
   };
@@ -565,12 +566,12 @@ async function tailorView(){
       flash("ok", "✓ Fixed", "B.no " + document.getElementById("tfn_" + id).value + " · " + document.getElementById("tfq_" + id).value + " pcs"); tailorView(); }; });
   const qs = document.getElementById("qsend"); if (qs) qs.onclick = () => flushQueue(true);
   document.querySelectorAll("[data-qf]").forEach(b => b.onclick = () => { const F = getQF(); F.splice(Number(b.dataset.qf), 1); setQF(F); tailorView(); });
-  const sc0 = document.getElementById("scan"); if (sc0) sc0.onclick = scanIt;
   const tin = document.getElementById("tinline");
   const scanIt = () => openScanner(c => submit(c, "scan"), asg && isInOp(asg));
+  const sc0 = document.getElementById("scan"); if (sc0) sc0.onclick = scanIt;
   if (tin) intakeForm(tin, "", asg.id, "typed", null, data => { data = data || {}; flash("ok", "✓ " + (data.bundle ? "B.no " + data.bundle : "Saved"), [asg.name, [data.style, data.size].filter(Boolean).join(" "), data.qty ? data.qty + " pcs" : ""].filter(Boolean).join(" · ")); tailorView(); }, { scan: scanIt, color: opColor(asg) });
   const ty = document.getElementById("typed"); if (ty) ty.onclick = () => document.getElementById("typebox").classList.toggle("hide");
-  document.getElementById("tgo").onclick = () => { const v = document.getElementById("tcode").value.trim(); if (v) submit(v, "typed"); };
+  const tg = document.getElementById("tgo"); if (tg) tg.onclick = () => { const v = document.getElementById("tcode").value.trim(); if (v) submit(v, "typed"); };
 }
 
 const ownAutos = earned => earned > 0 ? AUTOCUT.filter(([k]) => Number(ME[k]) > 0).map(([k, l, ic]) => ({ l, ic, amount: Number(ME[k]) })) : [];
