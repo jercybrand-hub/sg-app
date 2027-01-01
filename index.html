@@ -268,8 +268,9 @@ function header(sub){
 
 /* ---------- scanner (camera + photo) ---------- */
 let scanner = null, scanCb = null, scanTimer = null, torchOn = false;
-function openScanner(onCode){
+function openScanner(onCode, noType){
   scanCb = onCode; torchOn = false;
+  document.getElementById("scantype").classList.toggle("hide", !!noType);
   const box = document.getElementById("scanbox"); box.style.display = "flex";
   const sm = document.getElementById("scanmsg"); sm.textContent = "Hold the barcode inside the box, 15–20 cm away";
   document.getElementById("scantorch").classList.add("hide");
@@ -288,7 +289,7 @@ function openScanner(onCode){
       if (caps && caps.focusMode && caps.focusMode.includes("continuous")) scanner.applyVideoConstraints({ advanced: [{ focusMode: "continuous" }] }).catch(() => {}); } catch (e) {} };
   const fail = e => { const t = String((e && (e.name || e.message)) || e);
     sm.textContent = /NotAllowed|Permission/i.test(t) ? "Camera permission is blocked. Tap the 🔒 lock near the address bar → Camera → Allow, then try again."
-      : /NotReadable|TrackStart|in use/i.test(t) ? "Camera is busy with another app. Close it and try again and try again, or type the bundle no." : "Camera did not open on this phone. Tap Type bundle no."; };
+      : /NotReadable|TrackStart|in use/i.test(t) ? "Camera is busy with another app. Close it and try again, or type the bundle no." : "Camera did not open on this phone. Tap Type bundle no."; };
   scanner.start({ facingMode: "environment" }, { ...cfg, videoConstraints: hd }, ok, () => {}).then(afterStart)
     .catch(() => scanner.start({ facingMode: "environment" }, cfg, ok, () => {}).then(afterStart)
       .catch(async e1 => { try { const cams = await Html5Qrcode.getCameras(); if (!cams || !cams.length) throw e1;
@@ -343,7 +344,7 @@ setInterval(() => flushQueue(), 30000);
 
 /* ---------- tailor ---------- */
 /* ---------- helper (view only, shifts come in a later version) ---------- */
-const APPV = "11.9 · 1 Jan";
+const APPV = "12.0 · 1 Jan";
 let WTAB = "home";
 /* ---------- phone Back button: go to the previous page inside the app ---------- */
 let NAV_POP = false;
@@ -430,6 +431,8 @@ async function workerCommon(role){
 
 const OPCOL = ["#2563EB", "#EA580C", "#16A34A", "#9333EA", "#DC2626", "#0891B2", "#CA8A04", "#DB2777", "#4F46E5", "#059669"];
 const opColor = o => { if (!o) return "#2563EB"; const L = OPS.filter(x => x.line === o.line).sort((a, b) => a.seq - b.seq); return OPCOL[Math.max(0, L.findIndex(x => x.id === o.id)) % OPCOL.length]; };
+const canFix = r => r.bundles && r.bundles.id && r.bundles.created_by === ME.id && Date.now() - new Date(r.bundles.created_at).getTime() < 300000;
+const isBoss = () => ME && (ME.role === "owner" || ME.role === "supervisor");
 /* full-screen result after a scan: green = saved, red = not saved */
 let flashT = null;
 function flash(kind, title, sub){
@@ -450,7 +453,7 @@ async function tailorView(){
   const lastStart = addDays(weekStart(), -7);
   const CK = "sg_tv_" + ME.id; let cached = null; try { cached = JSON.parse(localStorage.getItem(CK) || "null"); } catch (e) {}
   const fetchIt = () => Promise.all([db.from("work")
-    .select("id,qty,rate,deduct_pct,done_at,how,bundles(bundle_no,barcode,size,styles(style_no,colour)),operations(name)")
+    .select("id,qty,rate,deduct_pct,done_at,how,bundles(id,bundle_no,barcode,size,created_by,created_at,styles(style_no,colour)),operations(name)")
     .eq("staff_id", ME.id).gte("done_at", lastStart.toISOString()).order("done_at", { ascending: false }),
     db.rpc("me").then(r => r, () => ({})),
     db.from("rejections").select("id,pcs,note,cut_amount,created_at,operations(name),bundles(bundle_no,barcode,size,styles(style_no,colour))").eq("staff_id", ME.id).eq("status", "open").order("created_at")])
@@ -489,7 +492,7 @@ async function tailorView(){
           return `<button data-myop="${o.id}" style="flex:1;min-width:30%;border-radius:12px;padding:10px 6px;font-weight:700;border:3px solid ${c};background:${on ? c : "#fff"};color:${on ? "#fff" : c}">${on ? "● " : ""}${esc(o.name)}</button>`; }).join("")}</div>` : ""}`
         : `<div class="msg warn">Your work is not set yet. Ask the supervisor to set your line and operation.</div>`}
       <button class="pri big" id="scan" style="background:${opColor(asg)}">📷 Scan · ${asg ? esc(asg.name) : "bundle"}</button>
-      <button id="typed" style="padding:14px;font-size:16px;font-weight:700;border-radius:14px">⌨️ Type bundle no.</button>
+      ${asg && isInOp(asg) ? `<div class="mut" style="text-align:center;font-size:13px">Scan the bundle sticker · then fill size, bundle no. and pieces</div>` : `<button id="typed" style="padding:14px;font-size:16px;font-weight:700;border-radius:14px">⌨️ Type bundle no.</button>`}
       <div id="typebox" class="hide row" style="flex-wrap:nowrap"><input id="tcode" placeholder="Bundle no. e.g. 308" inputmode="numeric"><button class="pri" id="tgo">OK</button></div>
       <div id="tbox"></div>
       <div id="m" class="hide"></div>
@@ -509,7 +512,8 @@ async function tailorView(){
       ${todays.length ? todays.map(r => `<div data-hold="${r.id}" style="display:grid;grid-template-columns:auto 1fr auto;gap:10px;align-items:center;padding:8px 0;border-top:1px solid #F1F5F9;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;border-radius:10px;transition:background .2s">
         <span style="width:40px;text-align:center;font-size:12px;color:#64748B">${new Date(r.done_at).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" })}</span>
         <div style="min-width:0"><b><span style="color:${opColor(OPS.find(o => o.name === r.operations?.name && o.line === (asg ? asg.line : o.line)))}">●</span> ${esc(r.operations?.name)}</b> <span class="mut">· B.no ${esc(r.bundles?.bundle_no || r.bundles?.barcode)}</span><div class="mut" style="font-size:12px">${esc(r.bundles?.styles?.style_no)} ${esc(r.bundles?.styles?.colour || "")} · ${esc(r.bundles?.size || "")} · ${r.qty} × ${r.rate == null ? "rate pending" : rs(r.rate)}${Number(r.deduct_pct) ? " − " + Number(r.deduct_pct) + "%" : ""}</div></div>
-        <strong>${hidden ? "•••" : (r.rate == null ? "—" : rs(payOf(r)))}</strong></div>`).join("") + `<div class="mut" style="font-size:12px;text-align:center;padding-top:6px">Wrong entry? Press and hold it for 1 second to remove.</div>` : `<div class="mut">Nothing yet today. Scan your first bundle above.</div>`}
+        <strong>${hidden ? "•••" : (r.rate == null ? "—" : rs(payOf(r)))}</strong></div>
+        ${canFix(r) ? `<div style="display:flex;justify-content:flex-end;margin-top:-4px"><button class="sm" data-tfix="${r.bundles.id}" data-bn="${esc(r.bundles.bundle_no || "")}" data-q="${r.qty}" data-sz="${esc(r.bundles.size || "")}" style="background:#FEF3C7;color:#92400E;border-color:#FCD34D">✏️ Fix bundle no. / pieces · ${Math.max(1, Math.ceil((300000 - (Date.now() - new Date(r.bundles.created_at).getTime())) / 60000))} min left</button></div><div id="tfx_${r.bundles.id}"></div>` : ""}`).join("") + `<div class="mut" style="font-size:12px;text-align:center;padding-top:6px">Wrong entry? Press and hold it for 1 second to remove.</div>` : `<div class="mut">Nothing yet today. Scan your first bundle above.</div>`}
     </div>
     `, "tailor");
   const m = document.getElementById("m");
@@ -549,10 +553,18 @@ async function tailorView(){
     if (/^MANY:|not in the list/i.test(t)) { flash(); return markFlow(code, how, op, null, document.getElementById("tbox"), m, done); }
     flash("bad", "✕ Not saved", t); return msg(m, t, "err");
   };
+  document.querySelectorAll("[data-tfix]").forEach(b => b.onclick = () => { const id = b.dataset.tfix, f = document.getElementById("tfx_" + id); if (f.innerHTML) { f.innerHTML = ""; return; }
+    f.innerHTML = `<div style="background:#FFFBEB;border:1px solid #FCD34D;border-radius:12px;padding:10px;display:flex;flex-direction:column;gap:8px;margin:6px 0">
+      <div class="grid3"><label style="margin:0">Bundle no.<input id="tfn_${id}" inputmode="numeric" value="${esc(b.dataset.bn)}"></label><label style="margin:0">Pieces<input id="tfq_${id}" inputmode="numeric" value="${esc(b.dataset.q)}"></label><label style="margin:0">Size<input id="tfs_${id}" value="${esc(b.dataset.sz)}"></label></div>
+      <button class="pri" id="tfsave_${id}">Save</button><div id="tfm_${id}" class="hide"></div></div>`;
+    document.getElementById("tfsave_" + id).onclick = async () => { const m = document.getElementById("tfm_" + id);
+      const { error } = await db.rpc("edit_bundle", { p_bundle: id, p_bundle_no: document.getElementById("tfn_" + id).value, p_qty: parseInt(document.getElementById("tfq_" + id).value, 10), p_size: document.getElementById("tfs_" + id).value });
+      if (error) { flash("bad", "✕ Not changed", errText(error)); return msg(m, errText(error), "err"); }
+      flash("ok", "✓ Fixed", "B.no " + document.getElementById("tfn_" + id).value + " · " + document.getElementById("tfq_" + id).value + " pcs"); tailorView(); }; });
   const qs = document.getElementById("qsend"); if (qs) qs.onclick = () => flushQueue(true);
   document.querySelectorAll("[data-qf]").forEach(b => b.onclick = () => { const F = getQF(); F.splice(Number(b.dataset.qf), 1); setQF(F); tailorView(); });
-  document.getElementById("scan").onclick = () => openScanner(c => submit(c, "scan"));
-  document.getElementById("typed").onclick = () => document.getElementById("typebox").classList.toggle("hide");
+  document.getElementById("scan").onclick = () => openScanner(c => submit(c, "scan"), asg && isInOp(asg));
+  const ty = document.getElementById("typed"); if (ty) ty.onclick = () => document.getElementById("typebox").classList.toggle("hide");
   document.getElementById("tgo").onclick = () => { const v = document.getElementById("tcode").value.trim(); if (v) submit(v, "typed"); };
 }
 
@@ -2044,6 +2056,7 @@ async function paneLive(){
     const since = prev.length ? Math.max(...prev.map(d => new Date(d.at).getTime())) : new Date(b.created_at).getTime();
     at[next.id].push({ ...b, since });
   });
+  const bRow = (x, right) => `<div class="item"><div style="min-width:0"><b>${esc(x.bundle_no || x.barcode)}</b> <span class="mut">${esc(x.style_no)} ${esc(x.colour || "")} · ${esc(x.size || "")} · ${x.qty} pcs</span></div><span style="display:flex;gap:8px;align-items:center">${right}${isBoss() ? `<button class="sm" data-bed="${x.bundle_id}">✏️ Edit</button>` : ""}</span></div><div id="bef_${x.bundle_id}"></div>`;
   const hrs = ms => { const m = Math.round(ms / 60000); return m < 60 ? m + " min" : Math.floor(m / 60) + " h " + (m % 60) + " m"; };
   const open = localStorage.getItem("sg_liveop");
   pane(`<div class="sec"><div class="row"><h2 style="font-size:20px">Live line</h2><button class="sm" id="lvr">Refresh</button></div>
@@ -2053,7 +2066,22 @@ async function paneLive(){
         return `<button class="opbox ${old ? "late" : ""}" data-lo="${o.id}"><span>${o.seq} · ${esc(o.name)}</span><b>${L.length}</b><span>${L.length ? n0(L.reduce((s, x) => s + x.qty, 0)) + " pcs" : "—"}${old ? " · " + old + " late" : ""}</span></button>`; }).join("")}</div>
       <div class="mut">${B.length} bundles in line · ${n0(B.reduce((s, x) => s + x.qty, 0))} pcs</div></div>
     ${open && at[open] ? `<div class="card"><h2>${esc(ops.find(o => o.id === open)?.name || "")} · waiting</h2>
-      ${at[open].sort((a, b) => a.since - b.since).map(x => `<div class="item"><div><b>${esc(x.bundle_no || x.barcode)}</b> <span class="mut">${esc(x.style_no)} ${esc(x.colour || "")} · ${esc(x.size || "")} · ${x.qty} pcs</span></div><span style="color:${now - x.since > 7200000 ? "#B91C1C" : "#64748B"};font-weight:600">${hrs(now - x.since)}</span></div>`).join("") || `<div class="mut">Nothing waiting</div>`}</div>` : ""}`);
+      ${at[open].sort((a, b) => a.since - b.since).map(x => bRow(x, `<span style="color:${now - x.since > 7200000 ? "#B91C1C" : "#64748B"};font-weight:600">${hrs(now - x.since)}</span>`)).join("") || `<div class="mut">Nothing waiting</div>`}</div>` : ""}
+    ${isBoss() ? `<div class="card"><h2>✏️ Fix a bundle</h2><div class="mut">Wrong bundle no. or pieces? Find it here and change it. Work already done on it stays.</div>
+      <input id="bfind" inputmode="numeric" autocomplete="off" aria-label="Bundle no." placeholder="Bundle no. or barcode"><div id="bfound"></div></div>` : ""}`);
+  const bindEdit = root => root.querySelectorAll("[data-bed]").forEach(b => b.onclick = () => { const id = b.dataset.bed, f = document.getElementById("bef_" + id); if (f.innerHTML) { f.innerHTML = ""; return; }
+    const x = (data || []).find(y => y.bundle_id === id) || {};
+    f.innerHTML = `<div style="background:#EFF6FF;border-radius:12px;padding:10px;display:flex;flex-direction:column;gap:8px;margin:6px 0">
+      <div class="grid3"><label style="margin:0">Bundle no.<input id="ben_${id}" value="${esc(x.bundle_no || "")}"></label><label style="margin:0">Pieces<input id="beq_${id}" inputmode="numeric" value="${x.qty || ""}"></label><label style="margin:0">Size<input id="bes_${id}" value="${esc(x.size || "")}"></label></div>
+      <button class="pri" id="bes2_${id}">Save change</button><div id="bem_${id}" class="hide"></div></div>`;
+    document.getElementById("bes2_" + id).onclick = async () => { const m = document.getElementById("bem_" + id);
+      const { data: r, error } = await db.rpc("edit_bundle", { p_bundle: id, p_bundle_no: document.getElementById("ben_" + id).value, p_qty: parseInt(document.getElementById("beq_" + id).value, 10), p_size: document.getElementById("bes_" + id).value });
+      if (error) return msg(m, errText(error), "err");
+      flash("ok", "✓ Bundle changed", r && r.work_fixed ? r.work_fixed + " work entr" + (r.work_fixed > 1 ? "ies" : "y") + " got the new pieces" : ""); paneLive(); }; });
+  bindEdit(document);
+  const bf = document.getElementById("bfind"); if (bf) bf.oninput = () => { const t = bf.value.trim().toLowerCase(), out = document.getElementById("bfound");
+    const L = t ? (data || []).filter(b => String(b.bundle_no || "").toLowerCase() === t || String(b.barcode || "").toLowerCase().includes(t)).slice(0, 10) : [];
+    out.innerHTML = t ? (L.map(x => bRow(x, `<span class="mut">Line ${x.line}</span>`)).join("") || `<div class="mut">No bundle in the lines with this number</div>`) : ""; bindEdit(out); };
   document.querySelectorAll("[data-ll]").forEach(b => b.onclick = () => { localStorage.setItem("sg_liveline", b.dataset.ll); localStorage.removeItem("sg_liveop"); paneLive(); });
   document.querySelectorAll("[data-lo]").forEach(b => b.onclick = () => { localStorage.setItem("sg_liveop", b.dataset.lo === open ? "" : b.dataset.lo); paneLive(); });
   document.getElementById("lvr").onclick = paneLive;
@@ -2176,8 +2204,15 @@ async function pickBundle(box, code, opId, onPick){
 }
 
 /* ---------- new bundle at the first operation (supervisor missed it) ---------- */
-async function intakeForm(box, code, opId, how, staffId, done){
+async function intakeForm(box0, code, opId, how, staffId, done){
   const op = OPS.find(o => o.id === opId) || {};
+  // the form opens on top of the screen, so nobody has to scroll down to find it
+  document.getElementById("intakeov")?.remove();
+  const ov = document.createElement("div"); ov.id = "intakeov";
+  ov.style.cssText = "position:fixed;inset:0;z-index:60;background:rgba(15,23,42,.6);overflow:auto;-webkit-overflow-scrolling:touch;padding:10px 10px 40px";
+  ov.innerHTML = `<div style="max-width:520px;margin:0 auto;display:flex;flex-direction:column;gap:8px"><div style="display:flex;justify-content:flex-end"><button id="intakeclose" style="background:#fff;color:#0F172A;border:none;border-radius:999px;padding:8px 16px;font-weight:700">✕ Close</button></div><div id="intakebox"><div class="card mut">Loading…</div></div></div>`;
+  document.body.appendChild(ov); ov.querySelector("#intakeclose").onclick = () => ov.remove();
+  const box = ov.querySelector("#intakebox");
   const [{ data: styles }, { data: sz0 }, { data: inputs }, { data: bsz }] = await Promise.all([db.from("styles").select("id,style_no,colour").order("style_no"), db.from("style_sizes").select("style_id,size"),
     db.from("line_inputs").select("id,style_id").eq("closed", false).eq("line", op.line).order("created_at", { ascending: false }),
     db.from("bundles").select("style_id,size").eq("line", op.line).order("created_at", { ascending: false }).limit(500)]);
@@ -2201,18 +2236,21 @@ async function intakeForm(box, code, opId, how, staffId, done){
     <div style="font-size:13px;font-weight:700;color:#334155">Size</div>
     <div id="tisz" style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px"></div>
     <input id="tisize" autocomplete="off" aria-label="Size">
-    <div class="grid2"><label>Pieces in bundle<input id="tiq" inputmode="numeric"></label><label>Bundle no.<input id="tib" inputmode="numeric" value="${esc(barcodeLess ? code || "" : "")}"></label></div>
+    <div class="grid2"><label>Bundle no.<input id="tib" inputmode="numeric" value="${esc(barcodeLess ? code || "" : "")}"></label><label>Pieces in bundle<input id="tiq" inputmode="numeric"></label></div>
     <button class="pri big" id="tigo">Save bundle · mark done</button><div id="tim" class="hide"></div></div>`;
-  let size = "", newMode = !running;
+  let size = "", newMode = !running, sizeTouched = false;
   const drawSizes = () => { const sid = newMode ? "" : document.getElementById("tis").value; const L = [...new Set((sizes || []).filter(z => z.style_id === sid).map(z => z.size))];
     const el = document.getElementById("tisz");
+    if (!sizeTouched) size = L.includes(last.size) ? last.size : (L[0] || last.size || "");
     el.style.display = L.length ? "grid" : "none";
     el.innerHTML = L.map(z => `<button type="button" class="${z === size ? "pri" : ""}" data-sz="${esc(z)}" style="padding:12px 2px;font-size:16px;font-weight:800;border-radius:12px">${esc(z)}</button>`).join("");
     document.getElementById("tisize").value = size;
-    el.querySelectorAll("[data-sz]").forEach(x => x.onclick = () => { size = x.dataset.sz; drawSizes(); }); };
-  document.getElementById("tisize").oninput = e => { size = e.target.value.trim().toUpperCase(); document.querySelectorAll("#tisz [data-sz]").forEach(x => x.classList.toggle("pri", x.dataset.sz === size)); };
+    el.querySelectorAll("[data-sz]").forEach(x => x.onclick = () => { size = x.dataset.sz; sizeTouched = true; drawSizes(); }); };
+  document.getElementById("tisize").oninput = e => { sizeTouched = true; size = e.target.value.trim().toUpperCase(); document.querySelectorAll("#tisz [data-sz]").forEach(x => x.classList.toggle("pri", x.dataset.sz === size)); };
   const nw = document.getElementById("tinew"); if (nw) nw.onclick = ev => { ev.preventDefault(); newMode = !newMode; document.getElementById("tinewbox").classList.toggle("hide", !newMode); nw.textContent = newMode ? "← Use the running style" : "+ Different style / colour"; drawSizes(); };
-  document.getElementById("tis").onchange = drawSizes; drawSizes();
+  document.getElementById("tis").onchange = () => { sizeTouched = false; drawSizes(); }; drawSizes();
+  // bring the form to the top of the screen and put the cursor where typing starts
+  setTimeout(() => { const f = newMode ? document.getElementById("tisn") : document.getElementById(barcodeLess ? "tiq" : "tib"); if (f && !f.value) f.focus({ preventScroll: true }); }, 60);
   box.querySelectorAll("[data-tin]").forEach(b => b.onclick = () => { inputId = b.dataset.tin; const sel = document.getElementById("tis"); sel.innerHTML = `<option value="${b.dataset.ts}" selected></option>`;
     box.querySelectorAll("[data-tin]").forEach(x => { const on = x === b; x.style.borderColor = on ? "#1D4ED8" : "#E2E8F0"; x.style.background = on ? "#DBEAFE" : "#fff"; }); drawSizes(); });
   document.getElementById("tigo").onclick = async () => {
@@ -2228,7 +2266,7 @@ async function intakeForm(box, code, opId, how, staffId, done){
     const { data, error } = await db.rpc("tailor_intake", { p_barcode: barcodeLess ? null : code, p_style: sid, p_size: size, p_qty: qty, p_bundle_no: bno || null, p_operation: opId, p_how: how, p_staff: staffId || null, p_input: inputId });
     if (error) return msg(m, errText(error), "err");
     localStorage.setItem("sg_tin", JSON.stringify({ style: sid, size, qty, input: inputId, sn, cl }));
-    box.innerHTML = ""; done(data);
+    ov.remove(); done(data);
   };
 }
 
